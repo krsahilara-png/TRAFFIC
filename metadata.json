@@ -1,0 +1,6 @@
+{
+  "name": "UrbanFlow — Bhopal Traffic Intelligence Platform",
+  "description": "Smart-city traffic simulation, adaptive signal control, predictive ETA, emergency preemption, and analytics command center for Bhopal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
