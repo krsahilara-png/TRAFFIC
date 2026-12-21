@@ -3,9 +3,29 @@ import type {
   AnonymousVehicleTrack,
   BoundingBox,
   CalibrationEvaluation,
+  MovementType,
   VehicleDetection,
 } from './types.ts';
 import { computeBoxIoU } from './yoloDetector.ts';
+
+/**
+ * Integration interface for future server-side multi-object trackers (e.g., ByteTrack / BoT-SORT).
+ * The browser runtime currently executes AnonymousVehicleTracker (constant-velocity IoU/centroid).
+ */
+export interface ExternalTrackerAdapter {
+  readonly name: 'bytetrack' | 'botsort' | 'deepsort';
+  readonly implementedInBrowser: false;
+  readonly requiresBackendWorker: true;
+  describe(): string;
+}
+
+export const BYTETRACK_BACKEND_PLACEHOLDER: ExternalTrackerAdapter = {
+  name: 'bytetrack',
+  implementedInBrowser: false,
+  requiresBackendWorker: true,
+  describe: () =>
+    'ByteTrack requires a dedicated backend CV worker (Python/C++ OpenCV + YOLO); browser tracking uses lightweight constant-velocity IoU/centroid association.',
+};
 
 export interface TrackerConfig {
   /** Minimum IoU to associate detection with predicted track box. */
@@ -40,6 +60,38 @@ export function classifyMovementDirection(
     return vyPxPerSec < 0 ? 'N' : 'S';
   }
   return vxPxPerSec >= 0 ? 'E' : 'W';
+}
+
+/**
+ * Estimates turning movement (straight / left / right / u-turn) from entry-vs-exit heading delta.
+ * Strictly a 2D image-plane estimate — never claims verified lane-level maneuver detection.
+ */
+export function estimateMovementFromHistory(
+  history: Array<{ x: number; y: number; timestampSec: number }>,
+): MovementType {
+  if (history.length < 5) return 'unknown';
+  const start = history[0];
+  const mid = history[Math.floor(history.length / 2)];
+  const end = history[history.length - 1];
+
+  const v1x = mid.x - start.x;
+  const v1y = mid.y - start.y;
+  const v2x = end.x - mid.x;
+  const v2y = end.y - mid.y;
+
+  const mag1 = Math.hypot(v1x, v1y);
+  const mag2 = Math.hypot(v2x, v2y);
+  if (mag1 < 12 || mag2 < 12) return 'unknown';
+
+  const dot = (v1x * v2x + v1y * v2y) / (mag1 * mag2);
+  const clampedDot = Math.max(-1, Math.min(1, dot));
+  const angleDeg = (Math.acos(clampedDot) * 180) / Math.PI;
+  const crossZ = v1x * v2y - v1y * v2x;
+
+  if (angleDeg < 35) return 'straight';
+  if (angleDeg > 140) return 'u_turn';
+  // Image Y points downward: positive crossZ turns clockwise (right turn relative to heading)
+  return crossZ > 0 ? 'right_turn' : 'left_turn';
 }
 
 /**
@@ -164,18 +216,27 @@ export class AnonymousVehicleTracker {
         { x: det.centroid.x, y: det.centroid.y, timestampSec },
       ].slice(-this.cfg.maxHistoryLength);
 
+      const nextAge = tr.ageFrames + 1;
+      const prevConf = tr.trackConfidence ?? tr.confidence;
+      const trackConfidence = Number(((prevConf * (nextAge - 1) + det.confidence) / nextAge).toFixed(3));
+      const estimatedMovement = estimateMovementFromHistory(history);
+
       updatedTracks.push({
         ...tr,
         vehicleClass: det.confidence >= tr.confidence - 0.1 ? det.vehicleClass : tr.vehicleClass,
+        rawLabel: det.confidence >= tr.confidence - 0.1 ? det.rawLabel ?? tr.rawLabel : tr.rawLabel,
         confidence: det.confidence,
+        trackConfidence,
+        trackState: nextAge >= 2 ? 'confirmed' : 'tentative',
         bbox: det.bbox,
         centroid: det.centroid,
         history,
         vxPxPerSec: Number(vx.toFixed(2)),
         vyPxPerSec: Number(vy.toFixed(2)),
         direction,
+        estimatedMovement,
         estimatedSpeedKmh,
-        ageFrames: tr.ageFrames + 1,
+        ageFrames: nextAge,
         missedFrames: 0,
         stationaryFrames,
         isQueued: stationaryFrames >= 2,
@@ -191,6 +252,7 @@ export class AnonymousVehicleTracker {
         const pred = predictedBoxes.get(tr.numericId)!;
         updatedTracks.push({
           ...tr,
+          trackState: 'occluded',
           bbox: pred.bbox,
           centroid: { x: pred.cx, y: pred.cy },
           missedFrames: missed,
@@ -207,13 +269,17 @@ export class AnonymousVehicleTracker {
         trackId: `TRK-${String(numericId).padStart(3, '0')}`,
         numericId,
         vehicleClass: det.vehicleClass,
+        rawLabel: det.rawLabel,
         confidence: det.confidence,
+        trackConfidence: det.confidence,
+        trackState: 'tentative',
         bbox: det.bbox,
         centroid: det.centroid,
         history: [{ x: det.centroid.x, y: det.centroid.y, timestampSec }],
         vxPxPerSec: 0,
         vyPxPerSec: 0,
         direction: 'STATIONARY',
+        estimatedMovement: 'unknown',
         estimatedSpeedKmh: null,
         ageFrames: 1,
         missedFrames: 0,

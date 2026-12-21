@@ -1,7 +1,22 @@
 import { useState } from 'react';
 import type { User } from 'firebase/auth';
-import { AlertTriangle, Ban, CheckCircle2, Map as MapIcon, Navigation, Unlock } from 'lucide-react';
-import { DataProvenanceLine } from '../components/DataProvenanceLine.tsx';
+import { Ban, Map as MapIcon, Navigation, Unlock } from 'lucide-react';
+import {
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  ConfirmDialog,
+  EmptyState,
+  INPUT_CLS,
+  NoticeBanner,
+  PageHeader,
+  ProvenanceChip,
+  SectionCard,
+  SegmentedTabs,
+  SELECT_CLS,
+  StatusBadge,
+} from '../components/ui/ControlRoomPrimitives.tsx';
+import { RoadHealthPanel } from '../components/intelligence/RoadHealthPanel.tsx';
+import { useToast } from '../components/ui/ToastProvider.tsx';
 import {
   applySessionClosure,
   computeBalancedRouteApi,
@@ -39,6 +54,8 @@ export function RouteManagementPage({
   onShowRouteOnMap,
   onNavigate,
 }: RouteManagementPageProps) {
+  const { pushToast } = useToast();
+  const [activeTab, setActiveTab] = useState<'routing' | 'road_health'>('routing');
   const [originId, setOriginId] = useState('lalghati');
   const [destinationId, setDestinationId] = useState('aiims-bhopal');
   const [algorithm, setAlgorithm] = useState<'astar' | 'dijkstra'>('astar');
@@ -71,7 +88,9 @@ export function RouteManagementPage({
       setRoute(res);
       setBalancedPlan(balanced);
     } catch (err) {
-      setRouteError(err instanceof Error ? err.message : 'Failed to compute predictive route.');
+      const msg = err instanceof Error ? err.message : 'Failed to compute predictive route.';
+      setRouteError(msg);
+      pushToast({ tone: 'error', title: 'Routing failed', detail: msg });
     } finally {
       setRouteLoading(false);
     }
@@ -98,12 +117,18 @@ export function RouteManagementPage({
           severity: closureSeverity,
         });
         await onRefreshDb();
-        setClosureNotice('Road closure persisted to PostgreSQL and active vehicles updated.');
+        const msg = 'Road closure persisted to Cloud SQL and active vehicles updated.';
+        setClosureNotice(msg);
+        pushToast({ tone: 'success', title: 'Closure applied', detail: msg });
       } else {
-        setClosureNotice('Road closure active in isolated sandbox session (sign in to persist).');
+        const msg = 'Road closure active in isolated sandbox session (sign in to persist).';
+        setClosureNotice(msg);
+        pushToast({ tone: 'info', title: 'Sandbox closure applied', detail: msg });
       }
     } catch (err) {
-      setClosureError(err instanceof Error ? err.message : 'Failed to close segment.');
+      const msg = err instanceof Error ? err.message : 'Failed to close segment.';
+      setClosureError(msg);
+      pushToast({ tone: 'error', title: 'Closure failed', detail: msg });
     } finally {
       setClosureBusy(false);
     }
@@ -128,9 +153,13 @@ export function RouteManagementPage({
       }
       setConfirmReopenId(null);
       const segName = network.segments.find((s) => s.id === segmentId)?.name ?? segmentId;
-      setClosureNotice(`Reopened road segment "${segName}" and updated network routing.`);
+      const msg = `Reopened road segment "${segName}" and updated network routing.`;
+      setClosureNotice(msg);
+      pushToast({ tone: 'success', title: 'Segment reopened', detail: msg });
     } catch (err) {
-      setClosureError(err instanceof Error ? err.message : 'Failed to reopen road segment.');
+      const msg = err instanceof Error ? err.message : 'Failed to reopen road segment.';
+      setClosureError(msg);
+      pushToast({ tone: 'error', title: 'Reopen failed', detail: msg });
     } finally {
       setReopeningId(null);
     }
@@ -138,37 +167,77 @@ export function RouteManagementPage({
 
   const activeClosures = snapshot?.activeClosures ?? [];
 
-  return (
-    <div className="space-y-6">
-      <div className="border-b border-slate-800 pb-5">
-        <h2 className="text-xl font-semibold text-slate-50">
-          Dynamic Routing, Predictive ETA &amp; Road Closures
-        </h2>
-        <DataProvenanceLine
-          source="PREDICTED"
-          details={[
-            'Algorithms: Dijkstra & A* (Haversine heuristic)',
-            'Delay Model: BPR Congestion + Downstream Signal Wait',
-            `${activeClosures.length} active road closures · ${snapshot?.summary.reroutedTrips ?? 0} rerouted trips`,
-          ]}
-          className="mt-1"
-        />
-      </div>
+  const activeConfirmSegment = confirmReopenId
+    ? network.segments.find((s) => s.id === confirmReopenId) ?? null
+    : null;
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        meta={
+          <>
+            <span>Bhopal Graph Routing</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">{network.intersections.length} Junctions</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">{activeClosures.length} Active Closures</span>
+          </>
+        }
+        title="Dynamic Routing, Predictive ETA & Road Closures"
+        description={`Closure-aware Dijkstra & A* routing with BPR congestion delay · ${activeClosures.length} active closures · ${snapshot?.summary.reroutedTrips ?? 0} rerouted trips.`}
+        badges={
+          <>
+            <ProvenanceChip kind="SIMULATED" />
+            <ProvenanceChip kind="OSM" />
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedTabs
+              ariaLabel="Route module view"
+              value={activeTab}
+              onChange={setActiveTab}
+              items={[
+                { id: 'routing', label: 'Routing & Closures' },
+                { id: 'road_health', label: 'Road Health & Maintenance' },
+              ]}
+            />
+            <button
+              type="button"
+              onClick={() => onNavigate('map')}
+              className={BUTTON_SECONDARY}
+            >
+              <MapIcon className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <span>Open Traffic Map</span>
+            </button>
+          </div>
+        }
+      />
+
+      {activeTab === 'road_health' ? (
+        <RoadHealthPanel
+          network={network}
+          snapshot={snapshot}
+          persistedClosures={persistedClosures}
+          onShowRouteOnMap={onShowRouteOnMap}
+          onNavigate={onNavigate}
+        />
+      ) : (
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Route & Predictive ETA Calculator */}
-        <div className="xl:col-span-6 rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-5">
+        <SectionCard
+          className="xl:col-span-6"
+          title="Shortest-Time Route & Predictive ETA Engine"
+          subtitle="BPR congestion + downstream signal wait estimation"
+        >
           <form onSubmit={handleComputeRoute} className="space-y-4">
-            <h3 className="text-sm font-semibold text-slate-100">
-              Shortest-Time Route &amp; Predictive ETA Engine
-            </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <label className="space-y-1 block">
-                <span className="text-slate-400">Origin Junction</span>
+                <span className="text-[var(--uf-text-secondary)]">Origin Junction</span>
                 <select
                   value={originId}
                   onChange={(e) => setOriginId(e.target.value)}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                  className={SELECT_CLS}
                 >
                   {network.intersections.map((n) => (
                     <option key={n.id} value={n.id}>
@@ -179,11 +248,11 @@ export function RouteManagementPage({
               </label>
 
               <label className="space-y-1 block">
-                <span className="text-slate-400">Destination Junction</span>
+                <span className="text-[var(--uf-text-secondary)]">Destination Junction</span>
                 <select
                   value={destinationId}
                   onChange={(e) => setDestinationId(e.target.value)}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                  className={SELECT_CLS}
                 >
                   {network.intersections.map((n) => (
                     <option key={n.id} value={n.id}>
@@ -195,82 +264,66 @@ export function RouteManagementPage({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex items-center p-0.5 rounded-md bg-[#0B1120] border border-slate-800 text-xs">
-                {(['astar', 'dijkstra'] as const).map((alg) => (
-                  <button
-                    key={alg}
-                    type="button"
-                    onClick={() => setAlgorithm(alg)}
-                    className={`px-3 py-1.5 rounded transition-colors ${
-                      algorithm === alg
-                        ? 'bg-blue-600 text-white font-medium'
-                        : 'text-slate-400 hover:text-slate-100'
-                    }`}
-                  >
-                    {alg === 'astar' ? 'A* (Heuristic)' : 'Dijkstra'}
-                  </button>
-                ))}
-              </div>
+              <SegmentedTabs
+                ariaLabel="Routing algorithm"
+                value={algorithm}
+                onChange={setAlgorithm}
+                items={[
+                  { id: 'astar', label: 'A* (Heuristic)' },
+                  { id: 'dijkstra', label: 'Dijkstra' },
+                ]}
+              />
 
-              <button
-                type="submit"
-                disabled={routeLoading}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium whitespace-nowrap disabled:opacity-50"
-              >
+              <button type="submit" disabled={routeLoading} className={BUTTON_PRIMARY}>
                 <Navigation className="w-3.5 h-3.5" />
                 <span>{routeLoading ? 'Computing...' : 'Compute Predictive Route'}</span>
               </button>
             </div>
           </form>
 
-          {routeError && (
-            <div className="rounded-md bg-red-950/50 border border-red-800/70 px-3 py-2 text-xs text-red-200 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
-              <span>{routeError}</span>
-            </div>
-          )}
+          {routeError && <NoticeBanner tone="error">{routeError}</NoticeBanner>}
 
           {route && (
-            <div className="border-t border-slate-800 pt-4 space-y-4">
+            <div className="border-t border-[var(--uf-border)] pt-4 space-y-4">
               {!route.reachable ? (
-                <div className="text-xs text-red-400">
+                <div className="text-xs text-[#FCA5A5]">
                   No reachable path found between these junctions with the current active road
                   closures. Reopen a road segment on the right to restore connectivity.
                 </div>
               ) : (
                 <>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                    <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                      <div className="text-slate-400">Predicted ETA</div>
-                      <div className="mt-1 text-base font-mono tabular-nums font-semibold text-blue-400">
+                    <div className="bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] rounded-lg p-3">
+                      <div className="text-[var(--uf-text-secondary)]">Predicted ETA</div>
+                      <div className="mt-1 text-base font-mono tabular-nums font-semibold text-[var(--uf-accent)]">
                         {Math.floor(route.predictedEtaSeconds / 60)}m {route.predictedEtaSeconds % 60}s
                       </div>
                     </div>
-                    <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                      <div className="text-slate-400">Distance</div>
-                      <div className="mt-1 text-base font-mono tabular-nums font-semibold text-slate-100">
+                    <div className="bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] rounded-lg p-3">
+                      <div className="text-[var(--uf-text-secondary)]">Distance</div>
+                      <div className="mt-1 text-base font-mono tabular-nums font-semibold text-[var(--uf-text-primary)]">
                         {(route.totalDistanceMeters / 1000).toFixed(2)} km
                       </div>
                     </div>
-                    <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                      <div className="text-slate-400">BPR Delay</div>
-                      <div className="mt-1 text-base font-mono tabular-nums font-semibold text-amber-400">
+                    <div className="bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] rounded-lg p-3">
+                      <div className="text-[var(--uf-text-secondary)]">BPR Delay</div>
+                      <div className="mt-1 text-base font-mono tabular-nums font-semibold text-[#F59E0B]">
                         +{route.congestionDelaySeconds}s
                       </div>
                     </div>
-                    <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                      <div className="text-slate-400">Signal Delay</div>
-                      <div className="mt-1 text-base font-mono tabular-nums font-semibold text-slate-200">
+                    <div className="bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] rounded-lg p-3">
+                      <div className="text-[var(--uf-text-secondary)]">Signal Delay</div>
+                      <div className="mt-1 text-base font-mono tabular-nums font-semibold text-[var(--uf-text-primary)]">
                         +{route.signalDelaySeconds}s
                       </div>
                     </div>
                   </div>
 
                   <div className="text-xs space-y-1.5">
-                    <div className="text-slate-400 font-medium">
+                    <div className="text-[var(--uf-text-secondary)] font-medium">
                       Corridor Sequence ({route.nodeIds.length} junctions · {route.algorithm.toUpperCase()})
                     </div>
-                    <div className="text-slate-200 leading-relaxed">
+                    <div className="text-[var(--uf-text-primary)] leading-relaxed">
                       {route.nodeIds.map(nameOfNode).join(' → ')}
                     </div>
                   </div>
@@ -281,35 +334,34 @@ export function RouteManagementPage({
                       onShowRouteOnMap(route);
                       onNavigate('map');
                     }}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-xs font-medium text-slate-200"
+                    className={BUTTON_SECONDARY}
                   >
-                    <MapIcon className="w-3.5 h-3.5 text-blue-400" />
+                    <MapIcon className="w-3.5 h-3.5 text-[#22D3EE]" />
                     <span>Overlay Route on Bhopal Map</span>
                   </button>
 
-                  {/* Module 7: Balanced Multi-Corridor Redistribution & Hysteresis Guard */}
                   {balancedPlan && balancedPlan.alternatives.length > 0 && (
-                    <div className="border-t border-slate-800 pt-4 space-y-2.5 text-xs">
+                    <div className="border-t border-[var(--uf-border)] pt-4 space-y-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold text-slate-100">
+                        <span className="font-semibold text-[var(--uf-text-primary)]">
                           Cooperative Corridor Load Redistribution
                         </span>
-                        <span className="font-mono text-[11px] text-cyan-400">
+                        <span className="font-mono text-[11px] text-[var(--uf-accent)]">
                           Hysteresis: ≥{balancedPlan.hysteresisThresholdPct}% /{' '}
                           {balancedPlan.hysteresisCooldownTicks}-tick guard
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                      <p className="text-[11px] text-[var(--uf-text-secondary)] leading-relaxed">
                         {balancedPlan.summary}
                       </p>
                       <div className="space-y-2">
                         {balancedPlan.alternatives.map((alt) => (
                           <div
                             key={alt.routeIndex}
-                            className="rounded-md bg-[#0B1120] border border-slate-800 p-3 space-y-1.5"
+                            className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3 space-y-1.5"
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-mono font-semibold text-slate-100">
+                              <span className="font-mono font-semibold text-[var(--uf-text-primary)]">
                                 Route Option #{alt.routeIndex + 1} · Share {alt.assignedSharePct}%
                                 {alt.recommended ? ' [PRIMARY]' : ''}
                               </span>
@@ -319,20 +371,20 @@ export function RouteManagementPage({
                                   onShowRouteOnMap(alt.route);
                                   onNavigate('map');
                                 }}
-                                className="text-[11px] text-blue-400 hover:text-blue-300 underline"
+                                className="text-[11px] text-[var(--uf-accent)] hover:underline"
                               >
                                 Show on Map
                               </button>
                             </div>
-                            <div className="font-mono text-[11px] text-slate-400">
+                            <div className="font-mono tabular-nums text-[11px] text-[var(--uf-text-secondary)]">
                               ETA {alt.predictedEtaSec}s · Cap-Adj Cost {alt.capacityAdjustedCostSec}s ·
                               Mean Occ {alt.meanOccupancyPct}% · Min Recv Cap{' '}
                               {alt.minDownstreamCapacityPct}%
                             </div>
-                            <div className="text-[11px] text-slate-300">
+                            <div className="text-[11px] text-[var(--uf-text-primary)]">
                               {alt.route.nodeIds.map(nameOfNode).join(' → ')}
                             </div>
-                            <div className="text-[11px] text-slate-500">{alt.rationale}</div>
+                            <div className="text-[11px] text-[var(--uf-text-muted)]">{alt.rationale}</div>
                           </div>
                         ))}
                       </div>
@@ -342,21 +394,22 @@ export function RouteManagementPage({
               )}
             </div>
           )}
-        </div>
+        </SectionCard>
 
         {/* Road Closure & Dynamic Rerouting Panel */}
-        <div className="xl:col-span-6 rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-5">
+        <SectionCard
+          className="xl:col-span-6"
+          title="Road Closure & Dynamic Diversion Manager"
+          subtitle="Block or throttle Bhopal segments with immediate diversion"
+        >
           <form onSubmit={handleAddClosure} className="space-y-4">
-            <h3 className="text-sm font-semibold text-slate-100">
-              Road Closure &amp; Dynamic Diversion Manager
-            </h3>
             <div className="space-y-3 text-xs">
               <label className="space-y-1 block">
-                <span className="text-slate-400">Bhopal Road Segment</span>
+                <span className="text-[var(--uf-text-secondary)]">Bhopal Road Segment</span>
                 <select
                   value={closureSegmentId}
                   onChange={(e) => setClosureSegmentId(e.target.value)}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                  className={SELECT_CLS}
                 >
                   {network.segments.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -368,11 +421,11 @@ export function RouteManagementPage({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">Closure Severity</span>
+                  <span className="text-[var(--uf-text-secondary)]">Closure Severity</span>
                   <select
                     value={closureSeverity}
                     onChange={(e) => setClosureSeverity(e.target.value as 'full' | 'partial')}
-                    className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    className={SELECT_CLS}
                   >
                     <option value="full">Full Closure (Impassable)</option>
                     <option value="partial">Partial Closure (50% Cap &amp; Speed)</option>
@@ -380,105 +433,103 @@ export function RouteManagementPage({
                 </label>
 
                 <label className="space-y-1 block">
-                  <span className="text-slate-400">Closure Reason</span>
+                  <span className="text-[var(--uf-text-secondary)]">Closure Reason</span>
                   <input
                     type="text"
                     required
                     maxLength={180}
                     value={closureReason}
                     onChange={(e) => setClosureReason(e.target.value)}
-                    className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    className={INPUT_CLS}
                   />
                 </label>
               </div>
             </div>
 
-            {closureError && (
-              <div className="rounded-md bg-red-950/50 border border-red-800/70 px-3 py-2 text-xs text-red-200 flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
-                <span>{closureError}</span>
-              </div>
-            )}
-            {closureNotice && (
-              <div className="rounded-md bg-emerald-950/40 border border-emerald-800/60 px-3 py-2 text-xs text-emerald-200 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                <span>{closureNotice}</span>
-              </div>
-            )}
+            {closureError && <NoticeBanner tone="error">{closureError}</NoticeBanner>}
+            {closureNotice && <NoticeBanner tone="success">{closureNotice}</NoticeBanner>}
 
             <button
               type="submit"
               disabled={closureBusy}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 min-h-[36px] px-4 py-1.5 rounded-lg bg-[#F59E0B] hover:bg-[#D97706] text-[#0B1220] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               <Ban className="w-3.5 h-3.5" />
               <span>{closureBusy ? 'Applying...' : 'Apply Closure & Reroute'}</span>
             </button>
           </form>
 
-          <div className="border-t border-slate-800 pt-4 space-y-3">
+          <div className="border-t border-[var(--uf-border)] pt-4 space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-slate-200">Active Closures</span>
-              <span className="font-mono tabular-nums text-slate-400">
+              <span className="font-medium text-[var(--uf-text-primary)]">Active Closures</span>
+              <span className="font-mono tabular-nums text-[var(--uf-text-secondary)]">
                 {activeClosures.length} active
               </span>
             </div>
 
             {activeClosures.length === 0 ? (
-              <div className="py-5 text-xs text-slate-500">
-                No road segments are currently closed. Full closures divert vehicles onto alternate
-                road segments; partial closures halve lane capacity and speed limits.
-              </div>
+              <EmptyState
+                title="All 20 road segments open"
+                description="Full closures divert vehicles onto alternate corridors; partial closures halve lane capacity and speed limits."
+              />
             ) : (
-              <div className="divide-y divide-slate-800/70 text-xs">
+              <div className="divide-y divide-[var(--uf-border)]/70 text-xs">
                 {activeClosures.map((c) => {
                   const seg = network.segments.find((s) => s.id === c.segmentId);
                   return (
                     <div key={c.segmentId} className="py-2.5 flex items-center justify-between gap-3">
-                      <div>
-                        <div className={c.severity === 'full' ? 'font-medium text-red-400' : 'font-medium text-amber-400'}>
-                          {seg?.name ?? c.segmentId} · {c.severity === 'full' ? 'Full' : 'Partial 50%'}
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-[var(--uf-text-primary)]">
+                            {seg?.name ?? c.segmentId}
+                          </span>
+                          <StatusBadge tone={c.severity === 'full' ? 'critical' : 'warning'}>
+                            {c.severity === 'full' ? 'Full Closure' : 'Partial 50%'}
+                          </StatusBadge>
                         </div>
-                        <div className="text-slate-400">{c.reason || 'Active diversion'}</div>
+                        <div className="text-[var(--uf-text-secondary)] truncate">
+                          {c.reason || 'Active diversion'}
+                        </div>
                       </div>
-                      {confirmReopenId === c.segmentId ? (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={reopeningId === c.segmentId}
-                            onClick={() => void handleReopenSegment(c.segmentId)}
-                            className="px-2.5 py-1.5 rounded border border-emerald-700/70 bg-emerald-950/50 hover:bg-emerald-900/50 text-emerald-200 whitespace-nowrap disabled:opacity-50"
-                          >
-                            {reopeningId === c.segmentId ? 'Reopening...' : 'Confirm Reopen'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={reopeningId === c.segmentId}
-                            onClick={() => setConfirmReopenId(null)}
-                            className="px-2 py-1.5 rounded border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-slate-300"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={reopeningId !== null}
-                          onClick={() => setConfirmReopenId(c.segmentId)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-slate-200 whitespace-nowrap disabled:opacity-50"
-                        >
-                          <Unlock className="w-3.5 h-3.5 text-emerald-400" />
-                          <span>Reopen</span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={reopeningId !== null}
+                        onClick={() => setConfirmReopenId(c.segmentId)}
+                        className={BUTTON_SECONDARY}
+                      >
+                        <Unlock className="w-3.5 h-3.5 text-[#22C55E]" />
+                        <span>Reopen</span>
+                      </button>
                     </div>
                   );
                 })}
               </div>
             )}
           </div>
-        </div>
+        </SectionCard>
       </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmReopenId !== null}
+        title="Reopen road segment?"
+        description={
+          activeConfirmSegment
+            ? `Remove active diversion on "${activeConfirmSegment.name}" and restore standard Bhopal graph routing.`
+            : 'Remove active diversion on this segment and restore standard Bhopal graph routing.'
+        }
+        confirmLabel={reopeningId !== null ? 'Reopening...' : 'Reopen Segment'}
+        tone="primary"
+        busy={reopeningId !== null}
+        onConfirm={() => {
+          if (confirmReopenId) {
+            void handleReopenSegment(confirmReopenId);
+          }
+        }}
+        onCancel={() => {
+          if (reopeningId === null) setConfirmReopenId(null);
+        }}
+      />
     </div>
   );
 }

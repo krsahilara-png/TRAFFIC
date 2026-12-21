@@ -1,5 +1,6 @@
 import { INTERSECTION_BY_ID, SEGMENT_BY_ID } from '../traffic/bhopalNetwork.ts';
 import { CORRIDOR_BY_ID } from '../coordination/corridors.ts';
+import type { CityLookupMaps } from '../cities/types.ts';
 import type {
   CardinalDirection,
   ClosureSeverity,
@@ -2438,6 +2439,59 @@ export function validatePilotConfigPayload(input: unknown): ValidationResult<{
       endDateIso,
       notes,
       isActive: body.isActive === undefined ? true : Boolean(body.isActive),
+    },
+  };
+}
+
+const CITY_ID_PARAM_PATTERN = /^[a-z0-9][a-z0-9_-]{1,47}$/;
+
+export function validateCityIdParam(raw: unknown): ValidationResult<string> {
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'cityId must be a string.' };
+  }
+  const trimmed = raw.trim().toLowerCase();
+  if (!CITY_ID_PARAM_PATTERN.test(trimmed)) {
+    return {
+      ok: false,
+      error: 'Invalid cityId format. Expected lowercase alphanumeric slug (2-48 chars).',
+    };
+  }
+  return { ok: true, value: trimmed };
+}
+
+export function validateRoutePayloadForCity(
+  input: unknown,
+  lookup: CityLookupMaps,
+): ValidationResult<{
+  originId: string;
+  destinationId: string;
+  algorithm: 'dijkstra' | 'astar';
+}> {
+  const body = asRecord(input);
+  if (!body) return { ok: false, error: 'Request body must be a JSON object.' };
+
+  if (typeof body.originId !== 'string' || !lookup.intersectionById.has(body.originId)) {
+    return {
+      ok: false,
+      error: `Unknown or invalid ${lookup.city.displayName} originId.`,
+    };
+  }
+  if (typeof body.destinationId !== 'string' || !lookup.intersectionById.has(body.destinationId)) {
+    return {
+      ok: false,
+      error: `Unknown or invalid ${lookup.city.displayName} destinationId.`,
+    };
+  }
+  const alg = body.algorithm ?? 'astar';
+  if (alg !== 'dijkstra' && alg !== 'astar') {
+    return { ok: false, error: 'algorithm must be "dijkstra" or "astar".' };
+  }
+  return {
+    ok: true,
+    value: {
+      originId: body.originId,
+      destinationId: body.destinationId,
+      algorithm: alg,
     },
   };
 }

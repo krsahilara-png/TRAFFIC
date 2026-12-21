@@ -1,8 +1,5 @@
-import {
-  BHOPAL_NETWORK,
-  INTERSECTION_BY_ID,
-  SEGMENT_BY_ID,
-} from '../traffic/bhopalNetwork.ts';
+import { CITY_REGISTRY } from '../cities/cityRegistry.ts';
+import type { CityNetworkDefinition } from '../cities/types.ts';
 import {
   ALL_RED_CLEARANCE_SECONDS,
   MAX_GREEN_SECONDS,
@@ -21,7 +18,9 @@ import type {
   ArrivalScheduleEntry,
   BenchmarkResult,
   BenchmarkSeriesPoint,
+  BhopalNetworkGraph,
   EmergencyCorridor,
+  IntersectionNode,
   RoadSegment,
   SegmentMetrics,
   SignalControlMode,
@@ -115,7 +114,16 @@ const PROFILE_BY_CLASS: Record<VehicleClass, VehicleProfile> = {
   fire_tender: { cls: 'fire_tender', weight: 0, speedFactor: 1.05, pcuWeight: 2.5, lengthMeters: 9.0 },
 };
 
-const CORRIDOR_OFFSETS = computeCorridorProgressionOffsets(BHOPAL_NETWORK, 'board-office');
+function toNetworkGraph(city: CityNetworkDefinition): BhopalNetworkGraph {
+  return {
+    city: city.displayName,
+    center: [city.center[0], city.center[1]],
+    defaultZoom: city.defaultZoom,
+    dataSource: city.metadata.dataSource,
+    intersections: [...city.intersections],
+    segments: [...city.segments],
+  };
+}
 
 function interpolatePolyline(
   waypoints: [number, number][],
@@ -166,20 +174,18 @@ export function generateDeterministicArrivalSchedule(params: {
   demandMultiplier: number;
   steps: number;
   initialCount?: number;
+  city?: CityNetworkDefinition;
 }): ArrivalScheduleEntry[] {
+  const activeCity = params.city ?? CITY_REGISTRY.getDefaultCity();
   const { seed, demandMultiplier, steps, initialCount = Math.round(55 * demandMultiplier) } = params;
   const rng = createSeededRng(seed);
-  const nodes = BHOPAL_NETWORK.intersections;
+  const nodes = activeCity.intersections;
 
-  // Concentrate 45% of peak trips along major central Bhopal corridors so realistic queues & spillback form
-  const highDemandHubs = [
-    'board-office',
-    'mp-nagar',
-    'rani-kamlapati',
-    'roshanpura',
-    'isbt',
-    'nadra-bus',
-  ];
+  // Concentrate 45% of peak trips along major central hubs so realistic queues & spillback form
+  const highDemandHubs =
+    activeCity.highDemandHubIds.length > 0
+      ? activeCity.highDemandHubIds
+      : nodes.slice(0, Math.min(6, nodes.length)).map((n) => n.id);
 
   const pickNode = () => {
     if (rng() < 0.45) {
@@ -262,8 +268,15 @@ export class UrbanFlowSimulationEngine {
   private externalSchedule: ArrivalScheduleEntry[] | null = null;
   private scheduleCursor = 0;
 
+  // City Network Configuration (parameterized via CityRegistry, defaulting to Bhopal)
+  public readonly city: CityNetworkDefinition;
+  private readonly cityGraph: BhopalNetworkGraph;
+  private readonly intersectionById: Map<string, IntersectionNode>;
+  private readonly segmentById: Map<string, RoadSegment>;
+  private readonly corridorOffsets: Record<string, number>;
+
   // Module 5: Camera-Driven Predictive Traffic Control state
-  private telemetryManager = new CameraTelemetryManager(DEFAULT_STALE_TELEMETRY_SEC);
+  private telemetryManager: CameraTelemetryManager;
   private deterministicBaseMs: number | null = null;
   private pureSimQueues: Record<string, { NS: number; EW: number }> = {};
   private trafficStates: Record<string, IntersectionTrafficStateEstimate> = {};
@@ -317,16 +330,27 @@ export class UrbanFlowSimulationEngine {
     initialControllerParams?: ControllerParameters,
     initialConfigVersion?: string,
     enableCooperativeCoordination = false,
+    city?: CityNetworkDefinition,
   ) {
+    this.city = city ?? CITY_REGISTRY.getDefaultCity();
+    this.cityGraph = toNetworkGraph(this.city);
+    this.intersectionById = new Map(this.city.intersections.map((n) => [n.id, n]));
+    this.segmentById = new Map(this.city.segments.map((s) => [s.id, s]));
+    this.corridorOffsets = computeCorridorProgressionOffsets(
+      this.cityGraph,
+      this.city.referenceHubIntersectionId,
+    );
+    this.telemetryManager = new CameraTelemetryManager(
+      staleThresholdSec ?? DEFAULT_STALE_TELEMETRY_SEC,
+      this.city,
+    );
+
     this.rng = createSeededRng(seed);
     this.networkControlMode = initialControlMode;
     this.cooperativeModeEnabled = enableCooperativeCoordination;
     this.externalSchedule = externalSchedule ? [...externalSchedule] : null;
     if (deterministicBaseMs !== undefined) {
       this.deterministicBaseMs = deterministicBaseMs;
-    }
-    if (staleThresholdSec !== undefined) {
-      this.telemetryManager = new CameraTelemetryManager(staleThresholdSec);
     }
     if (initialControllerParams) {
       this.activeControllerParams = validateControllerParameters(initialControllerParams, {
@@ -341,11 +365,19 @@ export class UrbanFlowSimulationEngine {
     if (this.externalSchedule) {
       this.spawnScheduledForTick(0);
     } else {
-      this.seedInitialVehicles(64);
+      const initCount =
+        this.city.intersections.length === 14
+          ? 64
+          : Math.max(64, Math.round((this.city.intersections.length / 14) * 64));
+      this.seedInitialVehicles(initCount);
     }
     this.recomputePredictiveStates(this.getCurrentClockMs());
     this.recomputeCooperativeCoordination(this.getCurrentClockMs());
     this.seedInitialDecisionExplanations();
+  }
+
+  public getCityId(): string {
+    return this.city.cityId;
   }
 
   public setCooperativeCoordinationEnabled(enabled: boolean): void {
@@ -358,7 +390,7 @@ export class UrbanFlowSimulationEngine {
   }
 
   public injectNeighborFault(fault: NeighborLinkFault): void {
-    if (!INTERSECTION_BY_ID.has(fault.intersectionId)) {
+    if (!this.intersectionById.has(fault.intersectionId)) {
       throw new Error(`Unknown intersectionId: ${fault.intersectionId}`);
     }
     this.neighborFaults.set(fault.intersectionId, fault);
@@ -393,6 +425,7 @@ export class UrbanFlowSimulationEngine {
       trafficStates: this.trafficStates,
       divertedLoadBySegment: this.divertedLoadBySegment,
       nowIso: new Date(this.getCurrentClockMs()).toISOString(),
+      city: this.city,
     });
   }
 
@@ -440,7 +473,7 @@ export class UrbanFlowSimulationEngine {
   }
 
   public getPredictionAccuracyReport(): PredictionAccuracyReport {
-    return this.predictionTracker.getReport(this.getCurrentClockMs());
+    return this.predictionTracker.getReport(this.getCurrentClockMs(), this.intersectionById);
   }
 
   private recordDecisionExplanation(explanation: SignalDecisionExplanation): void {
@@ -468,6 +501,7 @@ export class UrbanFlowSimulationEngine {
         controllerParams: this.activeControllerParams,
         configVersion: this.activeConfigVersion,
         recordedAtIso: nowIso,
+        intersectionNameOverride: this.intersectionById.get(sig.intersectionId)?.name,
       });
       this.latestDecisionsByIntersection[sig.intersectionId] = plan.explanation;
       this.previousTotalQueueByIntersection[sig.intersectionId] =
@@ -566,8 +600,8 @@ export class UrbanFlowSimulationEngine {
 
   private initializeSignals() {
     this.signals = {};
-    BHOPAL_NETWORK.intersections.forEach((node, idx) => {
-      const offsetSeconds = CORRIDOR_OFFSETS[node.id] ?? 0;
+    this.city.intersections.forEach((node, idx) => {
+      const offsetSeconds = this.corridorOffsets[node.id] ?? 0;
       const startAxis: 'NS' | 'EW' = idx % 2 === 0 ? 'NS' : 'EW';
       const nextAxis: 'NS' | 'EW' = startAxis === 'NS' ? 'EW' : 'NS';
       const initialGreen = Math.max(MIN_GREEN_SECONDS, Math.min(35, 18 + (offsetSeconds % 16)));
@@ -617,7 +651,7 @@ export class UrbanFlowSimulationEngine {
     a: string,
     b: string,
   ): { segment: RoadSegment; direction: 'forward' | 'reverse' } | null {
-    for (const seg of BHOPAL_NETWORK.segments) {
+    for (const seg of this.city.segments) {
       if (seg.fromId === a && seg.toId === b) return { segment: seg, direction: 'forward' };
       if (seg.bidirectional && seg.toId === a && seg.fromId === b) {
         return { segment: seg, direction: 'reverse' };
@@ -639,6 +673,7 @@ export class UrbanFlowSimulationEngine {
       segmentMetrics: this.segmentMetrics,
       signals: this.signals,
       closuresBySegment: this.activeClosures,
+      graph: this.cityGraph,
     });
 
     if (this.cooperativeModeEnabled) {
@@ -651,6 +686,7 @@ export class UrbanFlowSimulationEngine {
         closures: this.activeClosures,
         trafficStates: this.trafficStates,
         divertedLoadBySegment: this.divertedLoadBySegment,
+        city: this.city,
       });
       if (distributed.selectedRoute.reachable) {
         if (distributed.selectedRoute.segmentIds.join('>') !== route.segmentIds.join('>')) {
@@ -719,8 +755,11 @@ export class UrbanFlowSimulationEngine {
   }
 
   private spawnRandomVehicle(initialProgress = 0.02): SimulatedVehicle | null {
-    const nodes = BHOPAL_NETWORK.intersections;
-    const hubs = ['board-office', 'mp-nagar', 'rani-kamlapati', 'roshanpura', 'isbt', 'nadra-bus'];
+    const nodes = this.city.intersections;
+    const hubs =
+      this.city.highDemandHubIds.length > 0
+        ? this.city.highDemandHubIds
+        : nodes.slice(0, Math.min(6, nodes.length)).map((n) => n.id);
     const pickNode = () =>
       this.rng() < 0.45
         ? hubs[Math.floor(this.rng() * hubs.length)]
@@ -772,7 +811,7 @@ export class UrbanFlowSimulationEngine {
     greenEwSeconds: number;
     spillbackGuard: boolean;
   }) {
-    if (!INTERSECTION_BY_ID.has(params.intersectionId)) {
+    if (!this.intersectionById.has(params.intersectionId)) {
       throw new Error(`Unknown intersectionId: ${params.intersectionId}`);
     }
     if (
@@ -990,7 +1029,7 @@ export class UrbanFlowSimulationEngine {
     this.telemetryManager.evaluateFreshness(nowMs);
 
     const nextStates: Record<string, IntersectionTrafficStateEstimate> = {};
-    for (const node of BHOPAL_NETWORK.intersections) {
+    for (const node of this.city.intersections) {
       const sig = this.signals[node.id];
       if (!sig) continue;
       const pureQ = this.pureSimQueues[node.id] ?? { NS: 0, EW: 0 };
@@ -1023,7 +1062,7 @@ export class UrbanFlowSimulationEngine {
   public setClosedSegments(closures: ActiveClosureInfo[]) {
     this.activeClosures.clear();
     for (const c of closures) {
-      if (SEGMENT_BY_ID.has(c.segmentId)) {
+      if (this.segmentById.has(c.segmentId)) {
         this.activeClosures.set(c.segmentId, {
           segmentId: c.segmentId,
           reason: c.reason,
@@ -1038,7 +1077,7 @@ export class UrbanFlowSimulationEngine {
       const currentClosure = this.activeClosures.get(v.segmentId);
       if (currentClosure?.severity === 'full') {
         const destId = v.routeNodeIds[v.routeNodeIds.length - 1];
-        const seg = SEGMENT_BY_ID.get(v.segmentId);
+        const seg = this.segmentById.get(v.segmentId);
         const startNode = seg
           ? v.direction === 'forward'
             ? seg.fromId
@@ -1051,6 +1090,7 @@ export class UrbanFlowSimulationEngine {
           segmentMetrics: this.segmentMetrics,
           signals: this.signals,
           closuresBySegment: this.activeClosures,
+          graph: this.cityGraph,
         });
         if (reroute.reachable && reroute.nodeIds.length >= 2) {
           const nextLeg = this.findSegmentBetween(reroute.nodeIds[0], reroute.nodeIds[1]);
@@ -1089,6 +1129,7 @@ export class UrbanFlowSimulationEngine {
       segmentMetrics: this.segmentMetrics,
       signals: this.signals,
       closuresBySegment: this.activeClosures,
+      graph: this.cityGraph,
     });
 
     if (!route.reachable || route.nodeIds.length < 2 || route.segmentIds.length < 1) return null;
@@ -1208,6 +1249,7 @@ export class UrbanFlowSimulationEngine {
           closures: this.activeClosures,
           trafficStates: this.trafficStates,
           faultsByIntersection: this.neighborFaults,
+          city: this.city,
         });
         if (replanCheck.needsReplan && replanCheck.newRouteNodeIds && replanCheck.newRouteSegmentIds) {
           corridor.routeNodeIds = replanCheck.newRouteNodeIds;
@@ -1229,6 +1271,7 @@ export class UrbanFlowSimulationEngine {
         closures: this.activeClosures,
         trafficStates: this.trafficStates,
         replannedByCorridorId: this.replannedEmergencyReasons,
+        city: this.city,
       });
       this.latestEmergencyCorridorPlans = coopEmergency.plans;
       this.latestEmergencyConflicts = coopEmergency.conflicts;
@@ -1262,7 +1305,7 @@ export class UrbanFlowSimulationEngine {
           if (segIdx >= corridor.routeSegmentIds.length || nodeIdx >= corridor.routeNodeIds.length) {
             break;
           }
-          const incomingSeg = SEGMENT_BY_ID.get(corridor.routeSegmentIds[segIdx]);
+          const incomingSeg = this.segmentById.get(corridor.routeSegmentIds[segIdx]);
           const targetNodeId = corridor.routeNodeIds[nodeIdx];
           if (!incomingSeg || !targetNodeId) continue;
 
@@ -1330,8 +1373,16 @@ export class UrbanFlowSimulationEngine {
     if (this.externalSchedule) {
       this.spawnScheduledForTick(this.tick);
     } else {
-      const targetPopulation = Math.round(130 * this.demandMultiplier);
-      const maxSpawnsPerTick = Math.max(1, Math.round(1.6 * this.demandMultiplier));
+      const baseTarget =
+        this.city.intersections.length === 14
+          ? 130
+          : Math.max(130, Math.round(this.city.intersections.length * 9));
+      const baseSpawns =
+        this.city.intersections.length === 14
+          ? 1.6
+          : (this.city.intersections.length / 14) * 1.6;
+      const targetPopulation = Math.round(baseTarget * this.demandMultiplier);
+      const maxSpawnsPerTick = Math.max(1, Math.round(baseSpawns * this.demandMultiplier));
       for (let k = 0; k < maxSpawnsPerTick; k++) {
         if (this.vehicles.length < targetPopulation) {
           const spawnProb = Math.min(0.95, 0.45 * this.demandMultiplier);
@@ -1406,7 +1457,7 @@ export class UrbanFlowSimulationEngine {
             sig.remainingSeconds = 24;
             sig.spillbackGated = false;
             sig.lastDecisionReason = `Preempted GREEN (${sig.activeAxis}) active after 3s Yellow + 2s All-Red clearance`;
-            const nodeName = INTERSECTION_BY_ID.get(sig.intersectionId)?.name ?? sig.intersectionId;
+            const nodeName = this.intersectionById.get(sig.intersectionId)?.name ?? sig.intersectionId;
             this.recordDecisionExplanation(
               buildSignalDecisionExplanation({
                 intersectionId: sig.intersectionId,
@@ -1455,7 +1506,7 @@ export class UrbanFlowSimulationEngine {
             sig.recoveryTargetAxis = null;
             sig.spillbackGated = false;
             sig.lastDecisionReason = `Recovery phase serving interrupted ${sig.activeAxis} cross-direction (${recoveryGreen}s)`;
-            const nodeName = INTERSECTION_BY_ID.get(sig.intersectionId)?.name ?? sig.intersectionId;
+            const nodeName = this.intersectionById.get(sig.intersectionId)?.name ?? sig.intersectionId;
             this.recordDecisionExplanation(
               buildSignalDecisionExplanation({
                 intersectionId: sig.intersectionId,
@@ -1534,6 +1585,7 @@ export class UrbanFlowSimulationEngine {
               cooperativeGreenAdjustmentSec: useCoopTiming
                 ? coopNode!.recommendedGreenAdjustmentSec
                 : 0,
+              intersectionNameOverride: this.intersectionById.get(sig.intersectionId)?.name,
             });
             sig.remainingSeconds = plan.greenSeconds;
             sig.spillbackGated = plan.gated;
@@ -1600,7 +1652,7 @@ export class UrbanFlowSimulationEngine {
 
       for (const veh of group) {
         veh.travelSeconds += dtSec;
-        const seg = SEGMENT_BY_ID.get(veh.segmentId);
+        const seg = this.segmentById.get(veh.segmentId);
         if (!seg) {
           this.cancelledTrips += 1;
           continue;
@@ -1716,6 +1768,7 @@ export class UrbanFlowSimulationEngine {
               segmentMetrics: this.segmentMetrics,
               signals: this.signals,
               closuresBySegment: this.activeClosures,
+              graph: this.cityGraph,
             });
             if (reroute.reachable && reroute.nodeIds.length >= 2) {
               const altLeg = this.findSegmentBetween(reroute.nodeIds[0], reroute.nodeIds[1]);
@@ -1825,8 +1878,8 @@ export class UrbanFlowSimulationEngine {
     seg: RoadSegment,
     dir: 'forward' | 'reverse',
   ): 'N' | 'S' | 'E' | 'W' {
-    const a = INTERSECTION_BY_ID.get(seg.fromId);
-    const b = INTERSECTION_BY_ID.get(seg.toId);
+    const a = this.intersectionById.get(seg.fromId);
+    const b = this.intersectionById.get(seg.toId);
     if (!a || !b) return 'N';
     const dLat = dir === 'forward' ? b.lat - a.lat : a.lat - b.lat;
     const dLng = dir === 'forward' ? b.lng - a.lng : a.lng - b.lng;
@@ -1842,7 +1895,7 @@ export class UrbanFlowSimulationEngine {
    */
   public computeDownstreamOccupancy(intersectionId: string, axis: 'NS' | 'EW'): number {
     let maxOcc = 0;
-    for (const seg of BHOPAL_NETWORK.segments) {
+    for (const seg of this.city.segments) {
       if (seg.axis !== axis) continue;
       const m = this.segmentMetrics[seg.id];
       if (!m) continue;
@@ -1863,7 +1916,7 @@ export class UrbanFlowSimulationEngine {
       string,
       { count: number; speedSum: number; pcuForward: number; pcuReverse: number }
     >();
-    for (const seg of BHOPAL_NETWORK.segments) {
+    for (const seg of this.city.segments) {
       buckets.set(seg.id, { count: 0, speedSum: 0, pcuForward: 0, pcuReverse: 0 });
     }
 
@@ -1877,7 +1930,7 @@ export class UrbanFlowSimulationEngine {
       }
     }
 
-    for (const seg of BHOPAL_NETWORK.segments) {
+    for (const seg of this.city.segments) {
       const b = buckets.get(seg.id) ?? { count: 0, speedSum: 0, pcuForward: 0, pcuReverse: 0 };
       const closure = this.activeClosures.get(seg.id);
       const { effectiveSpeedLimitKmh, jamPcuPerKm } = getEffectiveSegmentCapacity(seg, closure);
@@ -1918,7 +1971,7 @@ export class UrbanFlowSimulationEngine {
     }
 
     // Update each intersection's downstream receiving occupancy
-    for (const node of BHOPAL_NETWORK.intersections) {
+    for (const node of this.city.intersections) {
       const sig = this.signals[node.id];
       if (!sig) continue;
       const nsDown = this.computeDownstreamOccupancy(node.id, 'NS');
@@ -1952,6 +2005,8 @@ export class UrbanFlowSimulationEngine {
         predictiveControl: predictiveSummary,
         previousTotalQueue: this.previousTotalQueueByIntersection[sig.intersectionId] ?? 0,
         analyzedAtIso: nowIso,
+        intersectionNameOverride: this.intersectionById.get(sig.intersectionId)?.name,
+        networkSegments: this.city.segments,
       });
     }
 
@@ -1969,7 +2024,7 @@ export class UrbanFlowSimulationEngine {
       activeParameters: { ...this.activeControllerParams },
       latestDecisionsByIntersection: { ...this.latestDecisionsByIntersection },
       recentDecisions: this.recentDecisions.slice(0, 24),
-      predictionAccuracy: this.predictionTracker.getReport(nowMs),
+      predictionAccuracy: this.predictionTracker.getReport(nowMs, this.intersectionById),
       rootCauseByIntersection,
       topCongestedRootCauses,
     };
@@ -1985,6 +2040,7 @@ export class UrbanFlowSimulationEngine {
       segmentMetrics: this.segmentMetrics,
       trafficStates: this.trafficStates,
       faultsByIntersection: this.neighborFaults,
+      city: this.city,
     });
 
     this.latestCorridorPlans = computeCorridorGreenWavePlans({
@@ -1997,6 +2053,7 @@ export class UrbanFlowSimulationEngine {
       trafficStates: this.trafficStates,
       neighborMessages: this.latestNeighborMessages,
       faultsByIntersection: this.neighborFaults,
+      city: this.city,
     });
 
     this.latestCooperativeNodeStates = buildCooperativeNodeStates({
@@ -2006,6 +2063,7 @@ export class UrbanFlowSimulationEngine {
       trafficStates: this.trafficStates,
       downstreamForecasts: this.downstreamForecasts,
       faultsByIntersection: this.neighborFaults,
+      city: this.city,
     });
 
     const propagation = analyzeCongestionPropagation({
@@ -2017,6 +2075,7 @@ export class UrbanFlowSimulationEngine {
       trafficStates: this.trafficStates,
       downstreamForecasts: this.downstreamForecasts,
       previousQueueByIntersection: this.previousTotalQueueByIntersection,
+      city: this.city,
     });
 
     const sigValues = Object.values(this.signals);
@@ -2033,7 +2092,7 @@ export class UrbanFlowSimulationEngine {
       0,
     );
 
-    // Record explainable coordination decision for primary corridor (Hoshangabad trunk or highest-demand corridor)
+    // Record explainable coordination decision for primary corridor (highest-demand corridor)
     const featuredCorridor =
       [...this.latestCorridorPlans].sort(
         (a, b) =>
@@ -2080,6 +2139,7 @@ export class UrbanFlowSimulationEngine {
       trafficStates: this.trafficStates,
       downstreamForecasts: this.downstreamForecasts,
       previousQueueByIntersection: this.previousTotalQueueByIntersection,
+      city: this.city,
     });
 
     const regionalBalance = computeRegionalDemandBalance({
@@ -2089,6 +2149,7 @@ export class UrbanFlowSimulationEngine {
       vehicles: this.vehicles,
       closures: this.activeClosures,
       previousZoneUtilization: this.previousZoneUtilization,
+      city: this.city,
     });
     for (const z of regionalBalance.zones) {
       this.previousZoneUtilization[z.zoneId] = z.utilizationPct;
@@ -2099,6 +2160,7 @@ export class UrbanFlowSimulationEngine {
       divertedLoadBySegment: this.divertedLoadBySegment,
       activeDiversionsCount: this.activeDiversionsCount,
       hysteresisSuppressedCount: this.hysteresisSuppressedCount,
+      city: this.city,
     });
 
     const freshLinks = this.latestNeighborMessages.filter((m) => !m.isStale && !m.isDisconnected).length;
@@ -2121,7 +2183,7 @@ export class UrbanFlowSimulationEngine {
       timestampIso: nowIso,
       cooperativeModeEnabled: this.cooperativeModeEnabled,
       overallStatus,
-      connectedIntersectionCount: BHOPAL_NETWORK.intersections.length,
+      connectedIntersectionCount: this.city.intersections.length,
       freshNeighborLinksCount: freshLinks,
       staleOrDisconnectedLinksCount: staleLinks,
       neighborMessages: this.latestNeighborMessages,

@@ -4,6 +4,7 @@ import type {
   CvFrameTelemetry,
   CvVehicleClass,
   LineCrossingEvent,
+  MovementType,
   VehicleDetection,
   VirtualCountingLine,
 } from './types.ts';
@@ -12,7 +13,9 @@ import {
   QUEUE_ESTIMATION_LIMITATION_NOTE,
   computeCalibratedAverageSpeed,
   createEmptyClassCounts,
+  createEmptyDirectionClassCounts,
   createEmptyDirectionCounts,
+  createEmptyMovementCounts,
   estimateQueueAndCongestion,
   evaluateCameraCalibration,
   evaluateCountingLineCrossings,
@@ -33,9 +36,13 @@ export interface FrameDetectorInterface {
 export class TrafficVideoProcessor {
   private readonly tracker = new AnonymousVehicleTracker();
   private frameIndex = 0;
+  private totalDetections = 0;
   private totalCrossings = 0;
   private directionCounts: Record<CardinalDirection, number> = createEmptyDirectionCounts();
   private classCounts: Record<CvVehicleClass, number> = createEmptyClassCounts();
+  private directionClassCounts: Record<CardinalDirection, Record<CvVehicleClass, number>> =
+    createEmptyDirectionClassCounts();
+  private movementCounts: Record<MovementType, number> = createEmptyMovementCounts();
   private recentCrossings: LineCrossingEvent[] = [];
   private fpsSamples: number[] = [];
   private confidenceSum = 0;
@@ -46,9 +53,12 @@ export class TrafficVideoProcessor {
   public reset(): void {
     this.tracker.reset();
     this.frameIndex = 0;
+    this.totalDetections = 0;
     this.totalCrossings = 0;
     this.directionCounts = createEmptyDirectionCounts();
     this.classCounts = createEmptyClassCounts();
+    this.directionClassCounts = createEmptyDirectionClassCounts();
+    this.movementCounts = createEmptyMovementCounts();
     this.recentCrossings = [];
     this.fpsSamples = [];
     this.confidenceSum = 0;
@@ -73,11 +83,19 @@ export class TrafficVideoProcessor {
 
     return {
       processedFrames: this.frameIndex,
+      totalDetections: this.totalDetections,
       avgProcessingFps,
       meanConfidence,
       totalCrossings: this.totalCrossings,
       directionCounts: { ...this.directionCounts },
       classCounts: { ...this.classCounts },
+      directionClassCounts: {
+        N: { ...this.directionClassCounts.N },
+        S: { ...this.directionClassCounts.S },
+        E: { ...this.directionClassCounts.E },
+        W: { ...this.directionClassCounts.W },
+      },
+      movementCounts: { ...this.movementCounts },
       maxQueueCount: this.maxQueueCount,
       recentCrossings: [...this.recentCrossings],
     };
@@ -133,6 +151,9 @@ export class TrafficVideoProcessor {
       this.totalCrossings += 1;
       this.directionCounts[ev.direction] += 1;
       this.classCounts[ev.vehicleClass] += 1;
+      this.directionClassCounts[ev.direction][ev.vehicleClass] += 1;
+      const mv: MovementType = ev.estimatedMovement ?? 'unknown';
+      this.movementCounts[mv] += 1;
       this.recentCrossings.unshift(ev);
     }
     if (this.recentCrossings.length > 40) {
@@ -140,6 +161,7 @@ export class TrafficVideoProcessor {
     }
 
     for (const det of detections) {
+      this.totalDetections += 1;
       this.confidenceSum += det.confidence;
       this.confidenceCount += 1;
     }
@@ -190,6 +212,13 @@ export class TrafficVideoProcessor {
       totalCrossings: this.totalCrossings,
       directionCounts: { ...this.directionCounts },
       classCounts: { ...this.classCounts },
+      directionClassCounts: {
+        N: { ...this.directionClassCounts.N },
+        S: { ...this.directionClassCounts.S },
+        E: { ...this.directionClassCounts.E },
+        W: { ...this.directionClassCounts.W },
+      },
+      movementCounts: { ...this.movementCounts },
       meanConfidence: frameMeanConfidence,
       calibratedAvgSpeedKmh,
       calibrationStatus,

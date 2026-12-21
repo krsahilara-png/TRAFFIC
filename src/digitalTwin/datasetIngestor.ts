@@ -1,8 +1,7 @@
-import { BHOPAL_CORRIDORS } from '../coordination/corridors.ts';
+import { CITY_REGISTRY, createLookupMapsForCity } from '../cities/cityRegistry.ts';
+import type { CityLookupMaps } from '../cities/types.ts';
 import {
-  BHOPAL_NETWORK,
   INTERSECTION_BY_ID,
-  SEGMENT_BY_ID,
   haversineMeters,
 } from '../traffic/bhopalNetwork.ts';
 import type { CardinalDirection } from '../types/traffic.ts';
@@ -13,25 +12,26 @@ import type {
   ParsedTrafficDatasetResult,
 } from './types.ts';
 
-// Bhopal Metropolitan Road Network bounding box (with small margin for roadside sensors)
-const BHOPAL_MIN_LAT = 23.10;
-const BHOPAL_MAX_LAT = 23.38;
-const BHOPAL_MIN_LNG = 77.28;
-const BHOPAL_MAX_LNG = 77.56;
 const MAX_NODE_DISTANCE_METERS = 2500;
 const MAX_DATASET_RECORDS = 1000;
 const MAX_ERROR_LOG = 100;
 
 const ALLOWED_DIRECTIONS: readonly CardinalDirection[] = ['N', 'S', 'E', 'W'];
 
-function findCorridorIdForIntersection(intersectionId: string): string | null {
+function findCorridorIdForIntersection(
+  intersectionId: string,
+  lookup: CityLookupMaps,
+): string | null {
   return (
-    BHOPAL_CORRIDORS.find((c) => c.intersectionIds.includes(intersectionId))?.id ?? null
+    lookup.city.corridors.find((c) => c.intersectionIds.includes(intersectionId))?.id ?? null
   );
 }
 
-function findNearestAdjacentSegment(intersectionId: string): string | null {
-  const seg = BHOPAL_NETWORK.segments.find(
+function findNearestAdjacentSegment(
+  intersectionId: string,
+  lookup: CityLookupMaps,
+): string | null {
+  const seg = lookup.city.segments.find(
     (s) => s.fromId === intersectionId || s.toId === intersectionId,
   );
   return seg?.id ?? null;
@@ -161,6 +161,7 @@ function validateAndNormalizeRow(
   defaultSource: string,
   seenKeys: Set<string>,
   errors: DatasetImportError[],
+  lookup: CityLookupMaps,
 ): { observation: ExternalTrafficObservation | null; duplicate: boolean } {
   const pushErr = (
     field: string,
@@ -171,6 +172,8 @@ function validateAndNormalizeRow(
       errors.push({ rowIndex, field, code, message });
     }
   };
+  const cityName = lookup.city.displayName;
+  const bounds = lookup.city.bounds;
 
   const rawIntersection =
     raw.intersectionId ?? raw.intersection_id ?? raw.junction_id ?? raw.node_id;
@@ -179,12 +182,12 @@ function validateAndNormalizeRow(
     return { observation: null, duplicate: false };
   }
   const intersectionId = rawIntersection.trim();
-  const node = INTERSECTION_BY_ID.get(intersectionId);
+  const node = lookup.intersectionById.get(intersectionId);
   if (!node) {
     pushErr(
       'intersection_id',
       'UNKNOWN_INTERSECTION',
-      `Unknown Bhopal intersection ID "${intersectionId}".`,
+      `Unknown ${cityName} intersection ID "${intersectionId}".`,
     );
     return { observation: null, duplicate: false };
   }
@@ -215,9 +218,9 @@ function validateAndNormalizeRow(
   let segmentId: string | null = null;
   if (rawSeg !== undefined && rawSeg !== null && String(rawSeg).trim().length > 0) {
     const segCandidate = String(rawSeg).trim();
-    const seg = SEGMENT_BY_ID.get(segCandidate);
+    const seg = lookup.segmentById.get(segCandidate);
     if (!seg) {
-      pushErr('segment_id', 'UNKNOWN_SEGMENT', `Unknown Bhopal segment ID "${segCandidate}".`);
+      pushErr('segment_id', 'UNKNOWN_SEGMENT', `Unknown ${cityName} segment ID "${segCandidate}".`);
       return { observation: null, duplicate: false };
     }
     if (seg.fromId !== intersectionId && seg.toId !== intersectionId) {
@@ -230,7 +233,7 @@ function validateAndNormalizeRow(
     }
     segmentId = segCandidate;
   } else {
-    segmentId = findNearestAdjacentSegment(intersectionId);
+    segmentId = findNearestAdjacentSegment(intersectionId, lookup);
   }
 
   // Approach direction
@@ -241,7 +244,7 @@ function validateAndNormalizeRow(
   }
   const approach = rawDir as CardinalDirection;
 
-  // Coordinates: validate if provided; fallback to mapped Bhopal node coordinates when omitted
+  // Coordinates: validate if provided; fallback to mapped node coordinates when omitted
   let lat = node.lat;
   let lng = node.lng;
   const hasLat = raw.lat !== undefined && raw.lat !== null && String(raw.lat).trim() !== '';
@@ -252,15 +255,15 @@ function validateAndNormalizeRow(
     if (
       !Number.isFinite(parsedLat) ||
       !Number.isFinite(parsedLng) ||
-      parsedLat < BHOPAL_MIN_LAT ||
-      parsedLat > BHOPAL_MAX_LAT ||
-      parsedLng < BHOPAL_MIN_LNG ||
-      parsedLng > BHOPAL_MAX_LNG
+      parsedLat < bounds.minLat ||
+      parsedLat > bounds.maxLat ||
+      parsedLng < bounds.minLng ||
+      parsedLng > bounds.maxLng
     ) {
       pushErr(
         'coordinates',
         'INVALID_COORDINATES',
-        `Coordinates (${raw.lat}, ${raw.lng}) fall outside the Bhopal bounding box.`,
+        `Coordinates (${raw.lat}, ${raw.lng}) fall outside the ${cityName} bounding box.`,
       );
       return { observation: null, duplicate: false };
     }
@@ -362,7 +365,7 @@ function validateAndNormalizeRow(
       intersectionId,
       intersectionName: node.name,
       segmentId,
-      corridorId: findCorridorIdForIntersection(intersectionId),
+      corridorId: findCorridorIdForIntersection(intersectionId, lookup),
       approach,
       observedAtIso,
       observedAtMs: parsedTimeMs,
@@ -383,7 +386,7 @@ function validateAndNormalizeRow(
 
 /**
  * Parses and rigorously validates an external CSV or GeoJSON traffic dataset against
- * Bhopal's 14 intersections and 20 road segments.
+ * a registered CityNetworkDefinition (defaulting to Bhopal).
  */
 export function parseTrafficDataset(input: {
   name: string;
@@ -391,8 +394,13 @@ export function parseTrafficDataset(input: {
   content: string;
   sourceAttribution?: string;
   versionLabel?: string;
+  cityId?: string;
 }): ParsedTrafficDatasetResult {
-  const cleanName = input.name.trim().slice(0, 120) || 'Imported Bhopal Dataset';
+  const city = input.cityId
+    ? CITY_REGISTRY.requireCity(input.cityId)
+    : CITY_REGISTRY.getDefaultCity();
+  const lookup = CITY_REGISTRY.getLookup(city.cityId) ?? createLookupMapsForCity(city);
+  const cleanName = input.name.trim().slice(0, 120) || `Imported ${city.displayName} Dataset`;
   const defaultSource =
     input.sourceAttribution?.trim().slice(0, 120) || 'External CSV/GeoJSON Upload';
   const versionLabel = input.versionLabel?.trim().slice(0, 40) || 'v1.0';
@@ -427,7 +435,7 @@ export function parseTrafficDataset(input: {
         headers.forEach((header, colIdx) => {
           obj[header] = cells[colIdx] ?? '';
         });
-        const res = validateAndNormalizeRow(obj, idx + 2, defaultSource, seenKeys, errors);
+        const res = validateAndNormalizeRow(obj, idx + 2, defaultSource, seenKeys, errors, lookup);
         if (res.duplicate) duplicateCount += 1;
         if (res.observation) {
           if (!res.observation.calibrated) uncalibratedCount += 1;
@@ -498,7 +506,7 @@ export function parseTrafficDataset(input: {
           return;
         }
 
-        const res = validateAndNormalizeRow(props, idx + 1, defaultSource, seenKeys, errors);
+        const res = validateAndNormalizeRow(props, idx + 1, defaultSource, seenKeys, errors, lookup);
         if (res.duplicate) duplicateCount += 1;
         if (res.observation) {
           if (!res.observation.calibrated) uncalibratedCount += 1;

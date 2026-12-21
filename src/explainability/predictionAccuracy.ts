@@ -222,7 +222,10 @@ export class PredictionAccuracyTracker {
     return this.pending.length;
   }
 
-  public getReport(evaluatedAtMs = Date.now()): PredictionAccuracyReport {
+  public getReport(
+    evaluatedAtMs = Date.now(),
+    intersectionNameLookup?: ReadonlyMap<string, { name: string }>,
+  ): PredictionAccuracyReport {
     const overall = computeAccuracyMetrics(this.matched, this.pending.length, this.expiredCount);
 
     const byHorizon: HorizonAccuracyBreakdown[] = SUPPORTED_HORIZONS.map((horizonSec) => {
@@ -252,7 +255,10 @@ export class PredictionAccuracyTracker {
         ).length;
         return {
           intersectionId,
-          intersectionName: INTERSECTION_BY_ID.get(intersectionId)?.name ?? intersectionId,
+          intersectionName:
+            intersectionNameLookup?.get(intersectionId)?.name ??
+            INTERSECTION_BY_ID.get(intersectionId)?.name ??
+            intersectionId,
           approachAxis,
           metrics: computeAccuracyMetrics(subset, pendingSub, 0),
         };

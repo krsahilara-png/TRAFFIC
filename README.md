@@ -9,16 +9,18 @@ urbanflow/
   src/
     components/          # Layout shell, data-source badges, shared controls
     map/                 # Interactive dark Leaflet + OpenStreetMap Bhopal map
-    pages/               # All 10 command-center operational views
+    pages/               # All 17 command-center operational views
+    cities/              # Validated immutable CityRegistry (Bhopal operational + non-op fixtures)
+    realtime/            # Versioned WebSocket 2.0-delta encoding & state sync
     simulation/          # Discrete-time traffic engine, Dijkstra/A*, adaptive signals, benchmarks
     traffic/             # Real Bhopal 14-junction, 20-segment OSM road graph
     services/            # Typed REST API client
     hooks/               # Real-time WebSocket + Firebase Auth + DB sync hook
     db/                  # Drizzle ORM PostgreSQL schema, pool, and query layer
     lib/                 # Firebase Auth client & Admin token verifier
-    middleware/          # Express Bearer ID-token auth middleware
+    middleware/          # Express Bearer ID-token auth & rate-limit middleware
     types/               # Shared domain TypeScript interfaces
-  server.ts              # Live Express + WebSocket + Vite full-stack server (port 3000)
+  server.ts              # Live Express + WebSocket (2.0-delta) + Vite full-stack server (port 3000)
   backend/               # Standalone Python FastAPI + OpenCV + Algorithms backend
     app/
       core/              # Environment settings

@@ -1,18 +1,18 @@
 import type { DataSourceTag } from '../types/traffic.ts';
 
 const LABELS: Record<DataSourceTag, { text: string; tone: string }> = {
-  REAL_OSM_GEOMETRY: { text: 'Real OSM Geometry', tone: 'text-emerald-400' },
-  REAL_CV_INFERENCE: { text: 'Real CV Model Inference (ONNX YOLOv8n)', tone: 'text-cyan-400' },
-  IMPORTED_DATASET: { text: 'Imported External Dataset', tone: 'text-teal-400' },
-  CALIBRATED_MODEL: { text: 'Bounded Calibrated Model', tone: 'text-indigo-400' },
-  SHADOW_MODE: { text: 'Shadow Mode (Non-Actuating)', tone: 'text-amber-300' },
-  SIMULATED: { text: 'Simulated Traffic Engine', tone: 'text-sky-400' },
-  MANUAL: { text: 'Manual Operator Control', tone: 'text-violet-400' },
-  PREDICTED: { text: 'Predicted Model Output', tone: 'text-amber-400' },
-  SAMPLE_TEST_MODE: { text: 'Test Mode / No Live Hardware', tone: 'text-amber-300' },
-  PERSISTED_DB: { text: 'Persisted PostgreSQL', tone: 'text-emerald-400' },
-  SYSTEM_TELEMETRY: { text: 'Measured System Telemetry', tone: 'text-sky-400' },
-  UNCONFIGURED_FEED: { text: 'External Feed Unconfigured', tone: 'text-slate-400' },
+  REAL_OSM_GEOMETRY: { text: 'REAL OSM GEOMETRY', tone: 'text-[#22C55E]' },
+  REAL_CV_INFERENCE: { text: 'CAMERA · ONNX CV', tone: 'text-[#22D3EE]' },
+  IMPORTED_DATASET: { text: 'IMPORTED DATASET', tone: 'text-[#22D3EE]' },
+  CALIBRATED_MODEL: { text: 'CALIBRATED MODEL', tone: 'text-[#3B82F6]' },
+  SHADOW_MODE: { text: 'SHADOW MODE — NO ACTUATION', tone: 'text-[#F59E0B]' },
+  SIMULATED: { text: 'SIMULATED', tone: 'text-[#F59E0B]' },
+  MANUAL: { text: 'MANUAL', tone: 'text-[#3B82F6]' },
+  PREDICTED: { text: 'PREDICTED (SIM)', tone: 'text-[#F59E0B]' },
+  SAMPLE_TEST_MODE: { text: 'TEST FIXTURE — NOT OPERATIONAL', tone: 'text-[#F59E0B]' },
+  PERSISTED_DB: { text: 'CLOUD SQL POSTGRESQL', tone: 'text-[#22C55E]' },
+  SYSTEM_TELEMETRY: { text: 'SYSTEM TELEMETRY', tone: 'text-[#22D3EE]' },
+  UNCONFIGURED_FEED: { text: 'NOT CONNECTED — REQUIRES AUTH', tone: 'text-[#94A3B8]' },
 };
 
 interface DataProvenanceLineProps {
@@ -29,12 +29,14 @@ export function DataProvenanceLine({
   const meta = LABELS[source];
   return (
     <div
-      className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400 ${className}`}
+      className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#94A3B8] ${className}`}
     >
-      <span className={`font-medium ${meta.tone}`}>{meta.text}</span>
+      <span className={`font-mono text-[11px] font-semibold tracking-wide ${meta.tone}`}>
+        {meta.text}
+      </span>
       {details.map((item, idx) => (
         <span key={idx} className="inline-flex items-center gap-2">
-          <span aria-hidden="true" className="text-slate-600">
+          <span aria-hidden="true" className="text-[#64748B]">
             ·
           </span>
           <span className="tabular-nums">{item}</span>

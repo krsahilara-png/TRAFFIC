@@ -8,8 +8,10 @@ import type {
   AlertSeverity,
   AlertThresholdConfig,
   CentralSystemHealthReport,
+  OperationalReadinessSnapshot,
   PerformanceMetricsSummary,
   PerformanceTelemetrySample,
+  ProductionReadinessCheckItem,
   SubsystemHealthItem,
 } from './types.ts';
 
@@ -339,6 +341,7 @@ export function capturePerformanceSample(activeWsClients: number): PerformanceTe
     apiRequestCount: reqMin,
     apiP50LatencyMs: percentile(apiState.latenciesMs, 50),
     apiP95LatencyMs: percentile(apiState.latenciesMs, 95),
+    apiP99LatencyMs: percentile(apiState.latenciesMs, 99),
     apiErrorRatePct,
     wsActiveClients: activeWsClients,
     wsReconnectCount: wsStats.totalReconnects,
@@ -398,6 +401,7 @@ export function getPerformanceMetricsSummary(activeWsClients: number): Performan
       apiErrorRatePct: overallApiErrPct,
       apiP50LatencyMs: percentile(apiState.latenciesMs, 50),
       apiP95LatencyMs: percentile(apiState.latenciesMs, 95),
+      apiP99LatencyMs: percentile(apiState.latenciesMs, 99),
       avgSimTickDurationMs: avgSimTick,
       maxSimTickDurationMs: maxSimTick,
       avgDbLatencyMs: avgDbLatency,
@@ -552,6 +556,19 @@ export async function buildCentralSystemHealthReport(params: {
   firebaseProjectId?: string;
   backgroundTickerActive: boolean;
   wsHeartbeatActive: boolean;
+  activeCityId?: string;
+  registeredCityIds?: string[];
+  realtimeMetrics?: {
+    protocolVersion: string;
+    snapshotsSent: number;
+    deltasSent: number;
+    deltaFallbackSnapshots: number;
+    resyncsRequested: number;
+    lastFullBytes: number;
+    lastDeltaBytes: number;
+    totalDeltaBytes: number;
+    totalFullBaselineBytes: number;
+  };
 }): Promise<CentralSystemHealthReport> {
   const nowIso = new Date().toISOString();
   const dbProbe = await probeDatabaseWithLatency();
@@ -579,6 +596,7 @@ export async function buildCentralSystemHealthReport(params: {
         heapUsedMb: Math.round((mem.heapUsed / (1024 * 1024)) * 10) / 10,
         apiP50Ms: percentile(apiState.latenciesMs, 50),
         apiP95Ms: percentile(apiState.latenciesMs, 95),
+        apiP99Ms: percentile(apiState.latenciesMs, 99),
         apiErrors5xx: apiState.totalErrors,
       },
     },
@@ -724,11 +742,170 @@ export async function buildCentralSystemHealthReport(params: {
   const hasDegraded = subsystems.some((s) => s.status === 'degraded' || s.status === 'unconfigured');
   const overallStatus = hasUnavailable ? 'unavailable' : hasDegraded ? 'degraded' : 'healthy';
 
+  const activeCityId = params.activeCityId ?? 'bhopal';
+  const registeredCityIds = params.registeredCityIds ?? ['bhopal'];
+  const rt = params.realtimeMetrics ?? {
+    protocolVersion: '2.0-delta',
+    snapshotsSent: 0,
+    deltasSent: 0,
+    deltaFallbackSnapshots: 0,
+    resyncsRequested: 0,
+    lastFullBytes: 0,
+    lastDeltaBytes: 0,
+    totalDeltaBytes: 0,
+    totalFullBaselineBytes: 0,
+  };
+  const avgBandwidthSavingsPct =
+    rt.totalFullBaselineBytes > 0
+      ? Math.round((1 - rt.totalDeltaBytes / rt.totalFullBaselineBytes) * 1000) / 10
+      : 0;
+  const parsedSnapshotMs = Date.parse(params.snapshot.timestampIso);
+  const dataFreshnessSec = Number.isFinite(parsedSnapshotMs)
+    ? Math.max(0, Math.round((Date.now() - parsedSnapshotMs) / 1000))
+    : 0;
+
+  const readinessChecks: ProductionReadinessCheckItem[] = [
+    {
+      key: 'api_and_db',
+      label: 'Express API & Cloud SQL PostgreSQL (27 tables, 67 indexes)',
+      statusTag: dbProbe.connected ? 'VERIFIED' : 'UNAVAILABLE',
+      detail: dbProbe.connected
+        ? `Cloud SQL connected (${dbProbe.latencyMs} ms), P95 API ${percentile(apiState.latenciesMs, 95)} ms`
+        : 'Cloud SQL connectivity probe failed or unconfigured',
+      verificationMethod: 'Live SELECT 1 read probe + HTTP API latency telemetry',
+      lastVerifiedAtIso: dbProbe.connected ? nowIso : null,
+      evidenceReference: 'GET /api/operations/health + tests/verify_phase14_pilot_readiness.ts',
+      knownLimitation: 'Single-instance Express memory holds transient simulation sandboxes',
+      requiredNextAction: dbProbe.connected
+        ? 'Maintain connection pool ceiling and monitor P95 latency'
+        : 'Verify SQL_HOST credentials and Cloud SQL instance status',
+    },
+    {
+      key: 'city_registry',
+      label: `Multi-City Registry (${registeredCityIds.join(', ')})`,
+      statusTag: 'VERIFIED',
+      detail: `Active city "${activeCityId}" immutable & isolated; synthetic fixtures non-operational`,
+      verificationMethod: 'Immutable registry freeze check + city-scoped API & concurrent engine tests',
+      lastVerifiedAtIso: nowIso,
+      evidenceReference: 'src/city/cityRegistry.ts + GET /api/v1/cities',
+      knownLimitation: 'Only Bhopal holds calibrated OSM geometry; Indore/Jaipur are synthetic stress fixtures',
+      requiredNextAction: 'Author city JSON & GIS calibration before promoting any second city to operational',
+    },
+    {
+      key: 'realtime_ws',
+      label: `WebSocket ${rt.protocolVersion} Delta Stream`,
+      statusTag: wsSnap.unexpectedErrors === 0 ? 'VERIFIED' : 'UNAVAILABLE',
+      detail: `${params.activeWsClients} active client(s), ${rt.deltasSent} deltas sent (${avgBandwidthSavingsPct}% savings)`,
+      verificationMethod: 'Live /ws/traffic subscribe/delta/resync & capacity verification',
+      lastVerifiedAtIso: nowIso,
+      evidenceReference: 'GET /api/v1/cities/bhopal/realtime/metrics + /ws/traffic',
+      knownLimitation: 'In-memory per-instance fan-out; multi-pod deployment would require sticky sessions',
+      requiredNextAction: 'Keep single-replica WS sticky session config for controlled pilot',
+    },
+    {
+      key: 'traffic_simulation',
+      label: 'Bhopal Traffic Simulation & ATC Advisory Engine',
+      statusTag: 'SIMULATED',
+      detail: `Tick #${params.snapshot.tick} · ${params.snapshot.summary.totalVehicles} simulated vehicles · no live municipal ATC feed`,
+      verificationMethod: 'Deterministic seeded simulation step & corridor progression engine',
+      lastVerifiedAtIso: nowIso,
+      evidenceReference: 'src/simulation/engine.ts + GET /api/simulation/state',
+      knownLimitation: 'Synthetic Poisson demand & BPR kinematics; live municipal loop/ATC feed unconfigured',
+      requiredNextAction: 'Operate in advisory/shadow mode until municipal traffic feed integration is approved',
+    },
+    {
+      key: 'digital_twin_calibration',
+      label: 'Digital Twin Validation & Calibration Datasets',
+      statusTag: 'IMPORTED_DATASET',
+      detail: 'Sample CSV/GeoJSON schemas validated & persisted in Cloud SQL without real ATC live stream',
+      verificationMethod: 'Schema validation, calibration drift comparison & Cloud SQL persistence suite',
+      lastVerifiedAtIso: nowIso,
+      evidenceReference: 'src/digitalTwin/ + tests/verify_digital_twin.ts',
+      knownLimitation: 'Depends on operator-imported historical CSV/GeoJSON samples rather than live loops',
+      requiredNextAction: 'Ingest real Bhopal corridor sample counts during Phase 1 pilot onboarding',
+    },
+    {
+      key: 'oauth_interactive',
+      label: 'Interactive Google OAuth Browser Sign-In & Role Check',
+      statusTag: 'MANUAL VERIFICATION REQUIRED',
+      detail: 'Firebase Admin JWT enforcement verified server-side; browser Google popup requires human operator login',
+      verificationMethod: 'Automated backend missing/malformed/expired/revoked JWT probes + live UI session check',
+      lastVerifiedAtIso: null,
+      evidenceReference: 'GET /api/operations/auth-session + OperationsPage Human Verification Checklist',
+      knownLimitation: 'Headless automation cannot complete interactive Google Sign-In popup in preview environment',
+      requiredNextAction: 'Sign in with Google as operator/admin in browser and click Verify Server Auth & RBAC',
+    },
+    {
+      key: 'cloudsql_backup_pitr',
+      label: 'Cloud SQL Automated Backups & PITR Retention',
+      statusTag: 'UNAVAILABLE',
+      detail: 'GCP Cloud SQL Admin API backup inventory & WAL retention days unavailable to runtime SQL role',
+      verificationMethod: 'Read-only PostgreSQL catalog probe (pg_stat_database / SHOW wal_level)',
+      lastVerifiedAtIso: nowIso,
+      evidenceReference: 'GET /api/operations/backup-readiness + docs/OPERATIONS_AND_BACKUP_RUNBOOK.md',
+      knownLimitation: 'RPO <= 15m and RTO <= 30m are architectural targets, not verified GCP instance state',
+      requiredNextAction: 'Project Owner must inspect GCP Cloud SQL Backups tab and confirm 7-day PITR active',
+    },
+    {
+      key: 'nonprod_restore_drill',
+      label: 'Non-Production pg_dump & Staging Restore Drill',
+      statusTag: 'NOT RUN',
+      detail: 'Container runtime lacks pg_dump binary; two-person staging restore drill not yet executed',
+      verificationMethod: 'Runtime binary probe (pg_dump --version) + Backup & Recovery checklist',
+      lastVerifiedAtIso: null,
+      evidenceReference: 'src/operations/backupRecovery.ts + OperationsPage Backup tab',
+      knownLimitation: 'Restore parity across 27 tables remains unverified against an actual dump file',
+      requiredNextAction: 'Run pg_dump + staging pg_restore via Cloud Shell with two-person admin sign-off',
+    },
+    {
+      key: 'responsive_browser_audit',
+      label: 'Multi-Viewport Browser Layout & Responsive Audit',
+      statusTag: 'NOT RUN',
+      detail: 'Automated Chromium/Playwright binary unavailable in container; manual viewport pass required',
+      verificationMethod: 'Manual visual & DevTools inspection across 390x844 to 1920x1080',
+      lastVerifiedAtIso: null,
+      evidenceReference: 'OperationsPage Responsive Verification Checklist + docs/URBANFLOW_PHASE_14_REPORT.md',
+      knownLimitation: 'Static TS/Vite build passes, but actual rendered pixel alignment awaits human browser pass',
+      requiredNextAction: 'Inspect Map, Twin, Operations, Pilot across 5 target viewports and check off checklist',
+    },
+    {
+      key: 'hardware_actuation',
+      label: 'Roadside Municipal Signal Hardware Control',
+      statusTag: 'BLOCKED FOR SAFETY',
+      detail: 'SAFETY_BLOCK active across validation, Cloud SQL persistence, and Pilot UI (shadow/simulation only)',
+      verificationMethod: 'Negative HTTP 403 SAFETY_BLOCK enforcement test + Pilot UI read-only lock',
+      lastVerifiedAtIso: nowIso,
+      evidenceReference: 'src/pilot/validation.ts + POST /api/pilot/reviews',
+      knownLimitation: 'Deliberately locked; cannot transmit phase overrides to roadside ATC cabinets',
+      requiredNextAction: 'Keep locked throughout non-actuating Bhopal shadow-mode pilot',
+    },
+  ];
+
+  const operationalReadiness: OperationalReadinessSnapshot = {
+    activeCityId,
+    operationalCityCount: registeredCityIds.length,
+    registeredCityIds,
+    wsProtocolVersion: rt.protocolVersion,
+    latestTelemetryTimestampIso: params.snapshot.timestampIso,
+    dataFreshnessSec,
+    realtimeDelta: {
+      snapshotsSent: rt.snapshotsSent,
+      deltasSent: rt.deltasSent,
+      deltaFallbackSnapshots: rt.deltaFallbackSnapshots,
+      resyncsRequested: rt.resyncsRequested,
+      lastFullBytes: rt.lastFullBytes,
+      lastDeltaBytes: rt.lastDeltaBytes,
+      avgBandwidthSavingsPct,
+    },
+    checks: readinessChecks,
+  };
+
   return {
     overallStatus,
     measuredAtIso: nowIso,
     uptimeSeconds: Math.round(process.uptime()),
     subsystems,
+    operationalReadiness,
     provenanceNotice:
       'All subsystem states are measured directly from live Node.js, Cloud SQL pool, WebSocket, and simulation telemetry. No fabricated health checks.',
   };

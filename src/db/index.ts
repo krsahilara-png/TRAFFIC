@@ -1,5 +1,6 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import { getSafePostgresErrorSummary, resolvePostgresConfig } from './config.ts';
 import * as schema from './schema.ts';
 
 declare global {
@@ -8,11 +9,14 @@ declare global {
 
 export const createPool = () => {
   if (!global._postgresPool) {
+    const config = resolvePostgresConfig(process.env);
     global._postgresPool = new Pool({
-      host: process.env['SQL_HOST'],
-      user: process.env['SQL_USER'],
-      password: process.env['SQL_PASSWORD'],
-      database: process.env['SQL_DB_NAME'],
+      host: config.host,
+      port: config.port,
+      user: config.user,
+      password: config.password,
+      database: config.database,
+      ssl: config.ssl,
       max: 12,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 15_000,
@@ -20,7 +24,10 @@ export const createPool = () => {
     });
 
     global._postgresPool.on('error', (err) => {
-      console.error('Unexpected error on idle SQL pool client:', err);
+      console.error(
+        'Unexpected error on idle SQL pool client:',
+        getSafePostgresErrorSummary(err),
+      );
     });
   }
   return global._postgresPool;

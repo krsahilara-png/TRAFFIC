@@ -1,4 +1,5 @@
 import { authFetch } from '../lib/firebase.ts';
+import { resolveApiUrl } from '../lib/runtimeConfig.ts';
 import type {
   BenchmarkResult,
   BhopalNetworkGraph,
@@ -59,6 +60,7 @@ import type {
 import type {
   AlertThresholdConfig,
   AuditLogRecord,
+  AuthSessionVerificationDto,
   BackupReadinessReport,
   CentralSystemHealthReport,
   OperationalAlertRecord,
@@ -102,6 +104,47 @@ export function getSandboxId(): string {
   }
 }
 
+const DEFAULT_API_TIMEOUT_MS = 15_000;
+const HEAVY_COMPUTE_TIMEOUT_MS = 60_000;
+
+export async function fetchWithTimeout(
+  input: string,
+  init: RequestInit = {},
+  timeoutMs = DEFAULT_API_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  let timedOut = false;
+  const callerSignal = init.signal;
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort();
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+  const timer =
+    Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? globalThis.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, timeoutMs)
+      : null;
+
+  const resolvedUrl = resolveApiUrl(input);
+  try {
+    return await fetch(resolvedUrl, { ...init, signal: controller.signal });
+  } catch (err: unknown) {
+    if (timedOut) {
+      throw new Error(`Request timed out after ${timeoutMs}ms while contacting ${resolvedUrl}.`);
+    }
+    throw err;
+  } finally {
+    if (timer !== null) globalThis.clearTimeout(timer);
+    if (callerSignal) callerSignal.removeEventListener('abort', onCallerAbort);
+  }
+}
+
 function sandboxHeaders(extra: Record<string, string> = {}): Record<string, string> {
   return {
     'X-UrbanFlow-Sandbox-Id': getSandboxId(),
@@ -125,19 +168,19 @@ async function parseJson<T>(res: Response): Promise<T> {
 
 export async function fetchHealth(probeDb = false): Promise<HealthStatus> {
   const url = probeDb ? '/api/health?probe=db' : '/api/health';
-  return parseJson<HealthStatus>(await fetch(url));
+  return parseJson<HealthStatus>(await fetchWithTimeout(url));
 }
 
 export async function fetchNetworkAndModules(): Promise<{
   network: BhopalNetworkGraph;
   modules: ModuleStatusItem[];
 }> {
-  return parseJson(await fetch('/api/network'));
+  return parseJson(await fetchWithTimeout('/api/network'));
 }
 
 export async function fetchSimulationState(): Promise<SimulationSnapshot> {
   return parseJson(
-    await fetch('/api/simulation/state', {
+    await fetchWithTimeout('/api/simulation/state', {
       headers: sandboxHeaders(),
     }),
   );
@@ -153,7 +196,7 @@ export async function updateSimulationControl(payload: {
   seed?: number;
 }): Promise<SimulationSnapshot> {
   return parseJson(
-    await fetch('/api/simulation/control', {
+    await fetchWithTimeout('/api/simulation/control', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -169,7 +212,7 @@ export async function applySessionSignalOverride(payload: {
   spillbackGuard: boolean;
 }): Promise<SimulationSnapshot> {
   return parseJson(
-    await fetch('/api/simulation/signals/override', {
+    await fetchWithTimeout('/api/simulation/signals/override', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -184,7 +227,7 @@ export async function applySessionClosure(payload: {
   active: boolean;
 }): Promise<{ closures: RoadClosureRecord[]; snapshot: SimulationSnapshot }> {
   return parseJson(
-    await fetch('/api/simulation/closures', {
+    await fetchWithTimeout('/api/simulation/closures', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -199,7 +242,7 @@ export async function dispatchSimulationEmergency(payload: {
   destinationId: string;
 }): Promise<{ corridor: EmergencyCorridor; snapshot: SimulationSnapshot }> {
   return parseJson(
-    await fetch('/api/simulation/emergency/dispatch', {
+    await fetchWithTimeout('/api/simulation/emergency/dispatch', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -211,7 +254,7 @@ export async function clearSimulationEmergency(
   corridorId: string,
 ): Promise<{ snapshot: SimulationSnapshot }> {
   return parseJson(
-    await fetch(`/api/simulation/emergency/${encodeURIComponent(corridorId)}`, {
+    await fetchWithTimeout(`/api/simulation/emergency/${encodeURIComponent(corridorId)}`, {
       method: 'DELETE',
       headers: sandboxHeaders(),
     }),
@@ -224,7 +267,7 @@ export async function computeRouteApi(payload: {
   algorithm: 'dijkstra' | 'astar';
 }): Promise<RoutePrediction> {
   return parseJson(
-    await fetch('/api/routes/compute', {
+    await fetchWithTimeout('/api/routes/compute', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -240,11 +283,15 @@ export async function runBenchmarkApi(payload: {
   adaptiveMode: 'adaptive' | 'coordinated' | 'drl_experimental';
 }): Promise<BenchmarkResult> {
   return parseJson(
-    await fetch('/api/benchmarks/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    await fetchWithTimeout(
+      '/api/benchmarks/run',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      HEAVY_COMPUTE_TIMEOUT_MS,
+    ),
   );
 }
 
@@ -399,7 +446,7 @@ export async function ingestCvIntersectionTelemetry(
   snapshot: SimulationSnapshot;
 }> {
   return parseJson(
-    await fetch('/api/cv/telemetry', {
+    await fetchWithTimeout('/api/cv/telemetry', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -414,7 +461,7 @@ export async function reportCvCameraFailure(payload: {
   reason?: string;
 }): Promise<{ ingestion: TelemetryIngestionResult; snapshot: SimulationSnapshot }> {
   return parseJson(
-    await fetch('/api/cv/telemetry/failure', {
+    await fetchWithTimeout('/api/cv/telemetry/failure', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -431,11 +478,15 @@ export async function runCameraControlBenchmarkApi(payload: {
   recordedTelemetry?: RecordedTelemetryEvent[];
 }): Promise<CameraControlBenchmarkResult> {
   return parseJson(
-    await fetch('/api/benchmarks/camera-control', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    await fetchWithTimeout(
+      '/api/benchmarks/camera-control',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      HEAVY_COMPUTE_TIMEOUT_MS,
+    ),
   );
 }
 
@@ -470,7 +521,7 @@ export async function applyControllerParametersApi(payload: {
   snapshot: SimulationSnapshot;
 }> {
   return parseJson(
-    await fetch('/api/simulation/parameters', {
+    await fetchWithTimeout('/api/simulation/parameters', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -490,11 +541,15 @@ export async function runOptimizationExperimentApi(payload: {
   customCandidates?: Array<{ label?: string; parameters: Partial<ControllerParameters> }>;
 }): Promise<OptimizationExperimentResult> {
   return parseJson(
-    await fetch('/api/optimization/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    await fetchWithTimeout(
+      '/api/optimization/run',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      HEAVY_COMPUTE_TIMEOUT_MS,
+    ),
   );
 }
 
@@ -509,11 +564,15 @@ export async function runFourWayBenchmarkApi(payload: {
   optimizedConfigVersion?: string;
 }): Promise<FourWayBenchmarkResult> {
   return parseJson(
-    await fetch('/api/benchmarks/four-way', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    await fetchWithTimeout(
+      '/api/benchmarks/four-way',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      HEAVY_COMPUTE_TIMEOUT_MS,
+    ),
   );
 }
 
@@ -623,7 +682,7 @@ export async function setCooperativeModeApi(
   cooperativeModeEnabled: boolean,
 ): Promise<{ cooperativeModeEnabled: boolean; snapshot: SimulationSnapshot }> {
   return parseJson(
-    await fetch('/api/coordination/mode', {
+    await fetchWithTimeout('/api/coordination/mode', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ cooperativeModeEnabled }),
@@ -639,7 +698,7 @@ export async function updateNeighborFaultApi(payload: {
   reason?: string;
 }): Promise<{ snapshot: SimulationSnapshot }> {
   return parseJson(
-    await fetch('/api/coordination/fault', {
+    await fetchWithTimeout('/api/coordination/fault', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -653,7 +712,7 @@ export async function computeBalancedRouteApi(payload: {
   algorithm: 'dijkstra' | 'astar';
 }): Promise<BalancedRoutePlan> {
   return parseJson(
-    await fetch('/api/routes/balanced', {
+    await fetchWithTimeout('/api/routes/balanced', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -671,11 +730,15 @@ export async function runNetworkBenchmarkApi(payload: {
   emergencyDestinationId?: string;
 }): Promise<NetworkBenchmarkExperimentResult> {
   return parseJson(
-    await fetch('/api/benchmarks/network', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    await fetchWithTimeout(
+      '/api/benchmarks/network',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      HEAVY_COMPUTE_TIMEOUT_MS,
+    ),
   );
 }
 
@@ -785,7 +848,7 @@ export async function fetchSampleDigitalTwinCsv(): Promise<{
   versionLabel: string;
   content: string;
 }> {
-  return parseJson(await fetch('/api/digital-twin/sample-csv'));
+  return parseJson(await fetchWithTimeout('/api/digital-twin/sample-csv'));
 }
 
 export async function validateDigitalTwinDatasetApi(payload: {
@@ -796,7 +859,7 @@ export async function validateDigitalTwinDatasetApi(payload: {
   versionLabel: string;
 }): Promise<ParsedTrafficDatasetResult> {
   return parseJson(
-    await fetch('/api/digital-twin/validate', {
+    await fetchWithTimeout('/api/digital-twin/validate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -813,7 +876,7 @@ export async function compareDigitalTwinDatasetApi(payload: {
   calibrationParameters?: TwinCalibrationParameters;
 }): Promise<{ dataset: ParsedTrafficDatasetResult; report: DigitalTwinComparisonReport }> {
   return parseJson(
-    await fetch('/api/digital-twin/compare', {
+    await fetchWithTimeout('/api/digital-twin/compare', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -831,11 +894,15 @@ export async function runDigitalTwinCalibrationApi(payload: {
   steps?: number;
 }): Promise<CalibrationExperimentResult> {
   return parseJson(
-    await fetch('/api/digital-twin/calibrate', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    }),
+    await fetchWithTimeout(
+      '/api/digital-twin/calibrate',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      },
+      HEAVY_COMPUTE_TIMEOUT_MS,
+    ),
   );
 }
 
@@ -847,7 +914,7 @@ export async function evaluateShadowModeApi(payload: {
   versionLabel: string;
 }): Promise<ShadowModeEvaluationResult> {
   return parseJson(
-    await fetch('/api/digital-twin/shadow-mode', {
+    await fetchWithTimeout('/api/digital-twin/shadow-mode', {
       method: 'POST',
       headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
@@ -929,15 +996,15 @@ export async function persistShadowModeRecords(payload: {
 // ── Module 10: Operations, Observability & Reliability ──
 
 export async function fetchCentralSystemHealthApi(): Promise<CentralSystemHealthReport> {
-  return parseJson(await fetch('/api/operations/health', { headers: sandboxHeaders() }));
+  return parseJson(await fetchWithTimeout('/api/operations/health', { headers: sandboxHeaders() }));
 }
 
 export async function fetchOperationalMetricsApi(): Promise<PerformanceMetricsSummary> {
-  return parseJson(await fetch('/api/operations/metrics', { headers: sandboxHeaders() }));
+  return parseJson(await fetchWithTimeout('/api/operations/metrics', { headers: sandboxHeaders() }));
 }
 
 export async function fetchBackupReadinessApi(): Promise<BackupReadinessReport> {
-  return parseJson(await fetch('/api/operations/backup-readiness'));
+  return parseJson(await fetchWithTimeout('/api/operations/backup-readiness'));
 }
 
 export async function fetchOperationalThresholdsApi(): Promise<{
@@ -1001,6 +1068,18 @@ export async function fetchAuditLogsApi(): Promise<{
   return parseJson(await authFetch('/api/operations/audit'));
 }
 
+export async function verifyAuthSessionApi(): Promise<AuthSessionVerificationDto> {
+  return parseJson(await authFetch('/api/operations/auth-session'));
+}
+
+export async function verifyAdminAccessApi(): Promise<{
+  allowed: boolean;
+  role: 'admin' | 'operator';
+  checkedAtIso: string;
+}> {
+  return parseJson(await authFetch('/api/operations/admin-check'));
+}
+
 // ── Module 11: Pilot Operations, Incidents & Recommendation Review ──
 
 export async function fetchOperatorWorkspaceApi(
@@ -1009,7 +1088,7 @@ export async function fetchOperatorWorkspaceApi(
   if (authenticated) {
     return parseJson(await authFetch('/api/pilot/workspace', { headers: sandboxHeaders() }));
   }
-  return parseJson(await fetch('/api/pilot/workspace', { headers: sandboxHeaders() }));
+  return parseJson(await fetchWithTimeout('/api/pilot/workspace', { headers: sandboxHeaders() }));
 }
 
 export async function fetchTrafficIncidentsApi(): Promise<{ incidents: TrafficIncidentRecord[] }> {
@@ -1109,6 +1188,7 @@ export async function generatePilotReportApi(payload: {
   return parseJson(
     await authFetch('/api/pilot/reports/generate', {
       method: 'POST',
+      timeoutMs: 30_000,
       headers: sandboxHeaders(),
       body: JSON.stringify(payload),
     }),
@@ -1119,4 +1199,212 @@ export async function deletePilotReportApi(reportId: number): Promise<void> {
   await parseJson(await authFetch(`/api/pilot/reports/${reportId}`, { method: 'DELETE' }));
 }
 
+// =========================================================================
+// UrbanFlow Intelligence Upgrade API Helpers
+// =========================================================================
 
+export async function fetchCongestionForecastApi(
+  horizonMinutes: 15 | 30 | 60 = 30,
+): Promise<import('../intelligence/congestionForecast.ts').CongestionForecastReport> {
+  return parseJson(
+    await fetchWithTimeout(`/api/intelligence/forecast?horizon=${horizonMinutes}`, {
+      headers: sandboxHeaders(),
+    }),
+  );
+}
+
+export async function fetchEmergencyRouteOptionsApi(payload: {
+  originId: string;
+  destinationId: string;
+  algorithm?: 'astar' | 'dijkstra';
+  vehicleType?: 'ambulance' | 'fire_tender' | 'police_escort';
+}): Promise<import('../intelligence/emergencyIntelligence.ts').EmergencyRouteComparison> {
+  return parseJson(
+    await fetchWithTimeout('/api/intelligence/emergency-routes', {
+      method: 'POST',
+      headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    }),
+  );
+}
+
+export async function runTwinScenarioComparisonApi(payload: {
+  seed?: number;
+  steps?: number;
+  strategyMode?: SignalControlMode;
+  closureSegmentId?: string;
+  selectedKeys?: import('../intelligence/twinScenarios.ts').TwinScenarioKey[];
+}): Promise<import('../intelligence/twinScenarios.ts').TwinScenarioComparisonReport> {
+  return parseJson(
+    await fetchWithTimeout(
+      '/api/intelligence/twin-scenarios',
+      {
+        method: 'POST',
+        headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      },
+      HEAVY_COMPUTE_TIMEOUT_MS,
+    ),
+  );
+}
+
+export interface CopilotStatusResponse {
+  configured: boolean;
+  provider: 'gemini' | 'unconfigured';
+  model: string | null;
+  requiresConfigurationMessage: string | null;
+  safetyLock: 'SAFETY_BLOCK_ENFORCED';
+  actuationAllowed: false;
+}
+
+export interface CopilotAskResponse {
+  answer: string;
+  provider: 'gemini';
+  model: string;
+  generatedAtIso: string;
+  dataSource: 'SIMULATED_GROUNDED_AI';
+  safetyNotice: string;
+  referencedCorridors: Array<{
+    corridorId: string;
+    name: string;
+    currentScore: number;
+    predicted30mScore: number;
+  }>;
+  referencedIntersections: Array<{
+    id: string;
+    name: string;
+    queue: number;
+    occupancyPct: number;
+    spillbackGated: boolean;
+  }>;
+  activeClosuresCount: number;
+  activeEmergenciesCount: number;
+}
+
+export async function fetchCopilotStatusApi(): Promise<CopilotStatusResponse> {
+  return parseJson(await fetchWithTimeout('/api/intelligence/copilot/status'));
+}
+
+export async function askCopilotApi(payload: {
+  question: string;
+  history: Array<{ role: 'user' | 'assistant'; content: string }>;
+}): Promise<CopilotAskResponse> {
+  // Attach optional Firebase ID token if signed in (never blocks guest sandbox users)
+  try {
+    return await parseJson(
+      await authFetch('/api/intelligence/copilot/ask', {
+        method: 'POST',
+        timeoutMs: 30_000,
+        headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      }),
+    );
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      err.message.includes('Operator sign-in is required')
+    ) {
+      return parseJson(
+        await fetchWithTimeout(
+          '/api/intelligence/copilot/ask',
+          {
+            method: 'POST',
+            headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(payload),
+          },
+          30_000,
+        ),
+      );
+    }
+    throw err;
+  }
+}
+
+export async function fetchFourWayIntelligenceApi(intersectionId?: string): Promise<{
+  intersection?: import('../intelligence/fourWayIntelligence.ts').FourWayJunctionIntelligence;
+  junctions?: import('../intelligence/fourWayIntelligence.ts').FourWayJunctionIntelligence[];
+  count?: number;
+  safetyLock: 'SAFETY_BLOCK_ENFORCED';
+}> {
+  const qs = intersectionId ? `?intersectionId=${encodeURIComponent(intersectionId)}` : '';
+  return parseJson(
+    await fetchWithTimeout(`/api/intelligence/four-way${qs}`, {
+      headers: sandboxHeaders(),
+    }),
+  );
+}
+
+export async function fetchCameraAdapterStatusApi(): Promise<{
+  supportedSources: {
+    uploadedVideo: boolean;
+    browserWebcamPermissionBased: boolean;
+    rtspCctv: boolean;
+    ipHttpHlsOnvif: boolean;
+    municipalCctvConnected: boolean;
+  };
+  rtspAdapter: {
+    connected: false;
+    status: 'unconfigured';
+    reason: string;
+    externalRequirements: string[];
+  };
+  activeCameraIntersections: string[];
+  fallbackIntersections: string[];
+  cameraStates: Array<{
+    intersectionId: string;
+    cameraId: string | null;
+    health: string;
+    activeControlSource: string;
+    fallbackActive: boolean;
+    telemetryAgeSec: number | null;
+    confidence: number;
+    lastMeasuredAtIso: string | null;
+  }>;
+}> {
+  return parseJson(
+    await fetchWithTimeout('/api/intelligence/cameras/status', {
+      headers: sandboxHeaders(),
+    }),
+  );
+}
+
+export async function fetchQueueSpillbackApi(params: {
+  intersectionId: string;
+  calibratedMetersPerPixel?: number | null;
+}): Promise<{
+  report: import('../intelligence/queueSpillback.ts').JunctionQueueSpillbackReport;
+  safetyLock: 'SAFETY_BLOCK_ENFORCED';
+}> {
+  const qs = new URLSearchParams({ intersectionId: params.intersectionId });
+  if (
+    typeof params.calibratedMetersPerPixel === 'number' &&
+    Number.isFinite(params.calibratedMetersPerPixel) &&
+    params.calibratedMetersPerPixel > 0
+  ) {
+    qs.set('calibratedMetersPerPixel', String(params.calibratedMetersPerPixel));
+  }
+  return parseJson(
+    await fetchWithTimeout(`/api/intelligence/queue-spillback?${qs.toString()}`, {
+      headers: sandboxHeaders(),
+    }),
+  );
+}
+
+export async function runStrategyComparisonApi(payload: {
+  scenarioKey?: import('../intelligence/twinScenarios.ts').TwinScenarioKey;
+  seed?: number;
+  steps?: number;
+  closureSegmentId?: string;
+}): Promise<import('../intelligence/strategySimulator.ts').FourStrategyComparisonReport> {
+  return parseJson(
+    await fetchWithTimeout(
+      '/api/intelligence/strategy-comparison',
+      {
+        method: 'POST',
+        headers: sandboxHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      },
+      HEAVY_COMPUTE_TIMEOUT_MS,
+    ),
+  );
+}

@@ -11,6 +11,12 @@ import {
   INTERSECTION_BY_ID,
   URBANFLOW_MODULE_STATUS,
 } from './src/traffic/bhopalNetwork.ts';
+import { CITY_REGISTRY, toCitySummaryDto } from './src/cities/cityRegistry.ts';
+import {
+  buildSnapshotEnvelope,
+  computeSimulationDelta,
+  WS_PROTOCOL_VERSION,
+} from './src/realtime/deltaProtocol.ts';
 import { computeRoute } from './src/simulation/algorithms.ts';
 import {
   UrbanFlowSimulationEngine,
@@ -24,6 +30,27 @@ import { runNetworkWideOptimizationBenchmark } from './src/coordination/networkB
 import { adminAuth, FIREBASE_PROJECT_ID } from './src/lib/firebase-admin.ts';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import { createRateLimiter } from './src/middleware/rateLimit.ts';
+import {
+  generateCongestionForecast,
+  type ForecastHorizonMinutes,
+} from './src/intelligence/congestionForecast.ts';
+import { computeEmergencyRouteOptions } from './src/intelligence/emergencyIntelligence.ts';
+import {
+  runShadowModeScenarioComparison,
+  type TwinScenarioKey,
+} from './src/intelligence/twinScenarios.ts';
+import { buildCopilotGroundingContext } from './src/intelligence/copilotContext.ts';
+import {
+  copilotProvider,
+  type CopilotMessageTurn,
+} from './src/intelligence/copilotProvider.ts';
+import {
+  buildAllFourWayIntelligence,
+  buildFourWayJunctionIntelligence,
+} from './src/intelligence/fourWayIntelligence.ts';
+import { buildQueueSpillbackReport } from './src/intelligence/queueSpillback.ts';
+import { runFourStrategyComparison } from './src/intelligence/strategySimulator.ts';
+import { UNCONFIGURED_RTSP_ADAPTER } from './src/cv/cameraSources.ts';
 import { pool } from './src/db/index.ts';
 import {
   activateOrRollbackCalibrationExperiment,
@@ -143,6 +170,7 @@ import {
   validateCameraBenchmarkRequest,
   validateCameraFailurePayload,
   validateCameraSourcePayload,
+  validateCityIdParam,
   validateControllerParametersPayload,
   validateCoordinationModePayload,
   validateCreateIncidentPayload,
@@ -171,6 +199,7 @@ import {
   validateRecommendationReviewPayload,
   validateRoadClosurePayload,
   validateRoutePayload,
+  validateRoutePayloadForCity,
   validateSignalOverridePayload,
   validateSimulationControlPayload,
   validateUpdateIncidentPayload,
@@ -180,6 +209,7 @@ import type {
   HealthStatus,
   RoadClosureRecord,
   SignalControlMode,
+  SimulationSnapshot,
 } from './src/types/traffic.ts';
 
 dotenv.config();
@@ -192,6 +222,7 @@ const isProd = process.env['NODE_ENV'] === 'production';
 
 interface SandboxSession {
   key: string;
+  cityId: string;
   engine: UrbanFlowSimulationEngine;
   closures: Map<string, RoadClosureRecord>;
   closureSeq: number;
@@ -221,6 +252,26 @@ const defaultReadEngine = new UrbanFlowSimulationEngine(
 );
 let defaultLastAccessMs = Date.now();
 
+interface SessionDeltaState {
+  seq: number;
+  lastSnapshot: SimulationSnapshot | null;
+}
+
+const sessionDeltaStates = new Map<string, SessionDeltaState>();
+
+function getDeltaStateKey(sessionKey: string, cityId: string): string {
+  return `${sessionKey}:${cityId}`;
+}
+
+function deleteSessionDeltaStates(sessionKey: string): void {
+  const prefix = `${sessionKey}:`;
+  for (const key of sessionDeltaStates.keys()) {
+    if (key === sessionKey || key.startsWith(prefix)) {
+      sessionDeltaStates.delete(key);
+    }
+  }
+}
+
 function getOrCreateSession(key: string): SandboxSession {
   const existing = sessions.get(key);
   if (existing) {
@@ -233,6 +284,7 @@ function getOrCreateSession(key: string): SandboxSession {
   for (const [k, s] of sessions.entries()) {
     if (now - s.lastAccessMs > SESSION_TTL_MS) {
       sessions.delete(k);
+      deleteSessionDeltaStates(k);
     }
   }
   while (sessions.size >= MAX_SESSIONS) {
@@ -246,11 +298,24 @@ function getOrCreateSession(key: string): SandboxSession {
     }
     if (!oldestKey) break;
     sessions.delete(oldestKey);
+    deleteSessionDeltaStates(oldestKey);
   }
 
+  const defaultCity = CITY_REGISTRY.getDefaultCity();
   const created: SandboxSession = {
     key,
-    engine: new UrbanFlowSimulationEngine(202604, 'coordinated', undefined, undefined, undefined, undefined, undefined, true),
+    cityId: defaultCity.cityId,
+    engine: new UrbanFlowSimulationEngine(
+      202604,
+      'coordinated',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+      defaultCity,
+    ),
     closures: new Map(),
     closureSeq: 1,
     lastAccessMs: now,
@@ -305,11 +370,35 @@ async function startServer() {
   app.set('trust proxy', 1);
 
   // Baseline browser & API security headers (preserves iframe preview compatibility without X-Frame-Options)
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+
+    const origin = req.headers.origin;
+    const extraOrigins = (process.env['ALLOWED_ORIGINS'] || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const isCapacitorOrigin =
+      origin === 'https://localhost' ||
+      origin === 'capacitor://localhost' ||
+      origin === 'http://localhost' ||
+      (origin ? extraOrigins.includes(origin) : false);
+    if (origin && isCapacitorOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader(
+        'Access-Control-Allow-Headers',
+        'Content-Type, Authorization, X-UrbanFlow-Sandbox-Id',
+      );
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    }
     next();
   });
 
@@ -355,6 +444,12 @@ async function startServer() {
   app.use('/api/coordination', (req, res, next) =>
     req.method === 'GET' ? readRateLimiter.middleware(req, res, next) : writeRateLimiter.middleware(req, res, next),
   );
+  app.use('/api/routes', writeRateLimiter.middleware);
+  app.use('/api/network', readRateLimiter.middleware);
+  app.use('/api/explainability', readRateLimiter.middleware);
+  app.use('/api/v1/cities', (req, res, next) =>
+    req.method === 'GET' ? readRateLimiter.middleware(req, res, next) : writeRateLimiter.middleware(req, res, next),
+  );
 
   const server = http.createServer(app);
   const wss = new WebSocketServer({
@@ -362,8 +457,29 @@ async function startServer() {
     path: '/ws/traffic',
     maxPayload: MAX_WS_PAYLOAD_BYTES,
   });
+
+  interface WsClientMeta {
+    sessionKey: string;
+    cityId: string;
+    protocol: 'snapshot' | 'delta';
+    lastSeq: number | null;
+  }
+
   const wsSessionMap = new Map<WebSocket, string>();
+  const wsClientMetaMap = new Map<WebSocket, WsClientMeta>();
   const wsAliveMap = new Map<WebSocket, boolean>();
+  const realtimeMetrics = {
+    protocolVersion: WS_PROTOCOL_VERSION,
+    snapshotsSent: 0,
+    deltasSent: 0,
+    deltaFallbackSnapshots: 0,
+    resyncsRequested: 0,
+    lastFullBytes: 0,
+    lastDeltaBytes: 0,
+    totalDeltaBytes: 0,
+    totalFullBaselineBytes: 0,
+    lastComputeDeltaMs: 0,
+  };
 
   const countSocketsForSession = (sessionKey: string): number => {
     let count = 0;
@@ -382,16 +498,10 @@ async function startServer() {
     return false;
   };
 
-  const serializeSessionSnapshot = (sessionKey: string): string => {
-    const eng =
-      sessionKey === 'default'
-        ? defaultReadEngine
-        : sessions.get(sessionKey)?.engine ?? defaultReadEngine;
-    return JSON.stringify({
-      type: 'simulation_snapshot',
-      data: eng.getSnapshot(),
-    });
-  };
+  const getEngineForSessionKey = (sessionKey: string): UrbanFlowSimulationEngine =>
+    sessionKey === 'default'
+      ? defaultReadEngine
+      : sessions.get(sessionKey)?.engine ?? defaultReadEngine;
 
   const sendPayloadSafely = (ws: WebSocket, payload: string) => {
     if (ws.readyState !== WebSocket.OPEN) return;
@@ -400,13 +510,174 @@ async function startServer() {
     ws.send(payload);
   };
 
+  const sendInitialSnapshotToClient = (ws: WebSocket, meta: WsClientMeta) => {
+    const eng = getEngineForSessionKey(meta.sessionKey);
+    if (meta.protocol === 'snapshot') {
+      const snap = eng.getSnapshot();
+      const payload = JSON.stringify({
+        type: 'simulation_snapshot',
+        data: snap,
+      });
+      realtimeMetrics.snapshotsSent += 1;
+      realtimeMetrics.lastFullBytes = Buffer.byteLength(payload, 'utf8');
+      sendPayloadSafely(ws, payload);
+      return;
+    }
+
+    const deltaKey = getDeltaStateKey(meta.sessionKey, meta.cityId);
+    let deltaState = sessionDeltaStates.get(deltaKey);
+    if (!deltaState) {
+      deltaState = { seq: 0, lastSnapshot: null };
+      sessionDeltaStates.set(deltaKey, deltaState);
+    }
+    const snap =
+      deltaState.lastSnapshot && deltaState.lastSnapshot.tick === eng.tick
+        ? deltaState.lastSnapshot
+        : eng.getSnapshot();
+    if (!deltaState.lastSnapshot || deltaState.lastSnapshot.tick !== snap.tick) {
+      deltaState.lastSnapshot = snap;
+    }
+    const envelope = buildSnapshotEnvelope({
+      snapshot: snap,
+      cityId: meta.cityId,
+      seq: deltaState.seq,
+    });
+    const payload = JSON.stringify(envelope);
+    meta.lastSeq = deltaState.seq;
+    realtimeMetrics.snapshotsSent += 1;
+    realtimeMetrics.lastFullBytes = Buffer.byteLength(payload, 'utf8');
+    sendPayloadSafely(ws, payload);
+  };
+
   const broadcastSessionSnapshot = (sessionKey: string) => {
     if (!hasActiveSubscribers(sessionKey)) return;
-    // Serialize snapshot once per session rather than once per connected client
-    const payload = serializeSessionSnapshot(sessionKey);
-    for (const [client, key] of wsSessionMap.entries()) {
-      if (key === sessionKey) {
-        sendPayloadSafely(client, payload);
+
+    const sessionCityId =
+      sessions.get(sessionKey)?.cityId ?? CITY_REGISTRY.getDefaultCity().cityId;
+
+    let hasLegacyClient = false;
+    let hasDeltaClient = false;
+    for (const [client, meta] of wsClientMetaMap.entries()) {
+      if (
+        meta.sessionKey !== sessionKey ||
+        meta.cityId !== sessionCityId ||
+        client.readyState !== WebSocket.OPEN
+      ) {
+        continue;
+      }
+      if (meta.protocol === 'delta') hasDeltaClient = true;
+      else hasLegacyClient = true;
+    }
+
+    if (!hasLegacyClient && !hasDeltaClient) return;
+
+    const eng = getEngineForSessionKey(sessionKey);
+    const nextSnap = eng.getSnapshot();
+
+    let legacyPayload: string | null = null;
+    if (hasLegacyClient) {
+      legacyPayload = JSON.stringify({
+        type: 'simulation_snapshot',
+        data: nextSnap,
+      });
+    }
+
+    let deltaPayload: string | null = null;
+    let fullDeltaEnvelopePayload: string | null = null;
+    let newSeq = 0;
+    let expectedBaseSeq: number | null = null;
+    let sendFullFallbackToAll = false;
+
+    if (hasDeltaClient) {
+      const deltaKey = getDeltaStateKey(sessionKey, sessionCityId);
+      let deltaState = sessionDeltaStates.get(deltaKey);
+      if (!deltaState) {
+        deltaState = { seq: 0, lastSnapshot: null };
+        sessionDeltaStates.set(deltaKey, deltaState);
+      }
+
+      const t0 = performance.now();
+      if (deltaState.lastSnapshot === null) {
+        deltaState.seq = 0;
+        deltaState.lastSnapshot = nextSnap;
+        newSeq = 0;
+        fullDeltaEnvelopePayload = JSON.stringify(
+          buildSnapshotEnvelope({ snapshot: nextSnap, cityId: sessionCityId, seq: 0 }),
+        );
+        sendFullFallbackToAll = true;
+        realtimeMetrics.lastFullBytes = Buffer.byteLength(fullDeltaEnvelopePayload, 'utf8');
+      } else {
+        const prevSeq = deltaState.seq;
+        expectedBaseSeq = prevSeq;
+        newSeq = prevSeq + 1;
+        const deltaEnv = computeSimulationDelta({
+          prevSnapshot: deltaState.lastSnapshot,
+          nextSnapshot: nextSnap,
+          cityId: sessionCityId,
+          seq: newSeq,
+          baseSeq: prevSeq,
+        });
+        deltaPayload = JSON.stringify(deltaEnv);
+        const deltaBytes = Buffer.byteLength(deltaPayload, 'utf8');
+        realtimeMetrics.lastComputeDeltaMs = Math.round((performance.now() - t0) * 100) / 100;
+        realtimeMetrics.lastDeltaBytes = deltaBytes;
+
+        if (realtimeMetrics.lastFullBytes <= 0) {
+          fullDeltaEnvelopePayload = JSON.stringify(
+            buildSnapshotEnvelope({ snapshot: nextSnap, cityId: sessionCityId, seq: newSeq }),
+          );
+          realtimeMetrics.lastFullBytes = Buffer.byteLength(fullDeltaEnvelopePayload, 'utf8');
+        }
+        if (realtimeMetrics.lastFullBytes > 0 && deltaBytes >= realtimeMetrics.lastFullBytes * 0.9) {
+          if (!fullDeltaEnvelopePayload) {
+            fullDeltaEnvelopePayload = JSON.stringify(
+              buildSnapshotEnvelope({ snapshot: nextSnap, cityId: sessionCityId, seq: newSeq }),
+            );
+          }
+          sendFullFallbackToAll = true;
+          realtimeMetrics.deltaFallbackSnapshots += 1;
+        }
+        deltaState.seq = newSeq;
+        deltaState.lastSnapshot = nextSnap;
+      }
+    }
+
+    for (const [client, meta] of wsClientMetaMap.entries()) {
+      if (
+        meta.sessionKey !== sessionKey ||
+        meta.cityId !== sessionCityId ||
+        client.readyState !== WebSocket.OPEN
+      ) {
+        continue;
+      }
+      if (meta.protocol === 'snapshot') {
+        if (legacyPayload) {
+          realtimeMetrics.snapshotsSent += 1;
+          sendPayloadSafely(client, legacyPayload);
+        }
+        continue;
+      }
+
+      if (
+        sendFullFallbackToAll ||
+        expectedBaseSeq === null ||
+        meta.lastSeq !== expectedBaseSeq
+      ) {
+        if (!fullDeltaEnvelopePayload) {
+          fullDeltaEnvelopePayload = JSON.stringify(
+            buildSnapshotEnvelope({ snapshot: nextSnap, cityId: meta.cityId, seq: newSeq }),
+          );
+          realtimeMetrics.lastFullBytes = Buffer.byteLength(fullDeltaEnvelopePayload, 'utf8');
+        }
+        meta.lastSeq = newSeq;
+        realtimeMetrics.snapshotsSent += 1;
+        sendPayloadSafely(client, fullDeltaEnvelopePayload);
+      } else if (deltaPayload) {
+        meta.lastSeq = newSeq;
+        realtimeMetrics.deltasSent += 1;
+        realtimeMetrics.totalDeltaBytes += realtimeMetrics.lastDeltaBytes;
+        realtimeMetrics.totalFullBaselineBytes += realtimeMetrics.lastFullBytes;
+        sendPayloadSafely(client, deltaPayload);
       }
     }
   };
@@ -418,6 +689,25 @@ async function startServer() {
     }
 
     const parsedUrl = new URL(req.url || '/ws/traffic', `http://${req.headers.host || 'localhost'}`);
+    const cityParamRaw = parsedUrl.searchParams.get('cityId') ?? 'bhopal';
+    const cityValidation = validateCityIdParam(cityParamRaw);
+    const cityDef = cityValidation.ok ? CITY_REGISTRY.getCity(cityValidation.value) : null;
+    if (!cityValidation.ok || !cityDef || !cityDef.metadata.isOperational) {
+      ws.send(
+        JSON.stringify({
+          type: 'error',
+          code: 'CITY_NOT_FOUND',
+          error: `Unsupported or non-operational cityId "${cityParamRaw}".`,
+        }),
+      );
+      ws.close(1008, 'Unknown or non-operational cityId.');
+      return;
+    }
+
+    const protocolParam = parsedUrl.searchParams.get('protocol');
+    const wsProtocol: 'snapshot' | 'delta' =
+      protocolParam === 'delta' || protocolParam === WS_PROTOCOL_VERSION ? 'delta' : 'snapshot';
+
     const sandboxParam = parsedUrl.searchParams.get('sandboxId');
     const sessionKey = isValidSandboxId(sandboxParam)
       ? `sandbox:${sandboxParam.trim()}`
@@ -434,16 +724,23 @@ async function startServer() {
       defaultLastAccessMs = Date.now();
     }
 
+    const clientMeta: WsClientMeta = {
+      sessionKey,
+      cityId: cityDef.cityId,
+      protocol: wsProtocol,
+      lastSeq: null,
+    };
     wsSessionMap.set(ws, sessionKey);
+    wsClientMetaMap.set(ws, clientMeta);
     wsAliveMap.set(ws, true);
     recordWsConnect(sessionKey);
-    sendPayloadSafely(ws, serializeSessionSnapshot(sessionKey));
+    sendInitialSnapshotToClient(ws, clientMeta);
 
     ws.on('pong', () => {
       wsAliveMap.set(ws, true);
     });
 
-    // Optional first-frame Firebase ID token authentication (keeps JWTs out of URL query strings)
+    // Optional first-frame Firebase ID token authentication + delta resync control
     ws.on('message', async (raw) => {
       try {
         const text = typeof raw === 'string' ? raw : raw.toString('utf8');
@@ -451,7 +748,52 @@ async function startServer() {
           ws.close(1009, 'Message too large.');
           return;
         }
-        const msg = JSON.parse(text) as { type?: unknown; token?: unknown };
+        const msg = JSON.parse(text) as {
+          type?: unknown;
+          token?: unknown;
+          cityId?: unknown;
+          protocol?: unknown;
+          lastSeq?: unknown;
+          reason?: unknown;
+        };
+        if (msg && msg.type === 'subscribe') {
+          const meta = wsClientMetaMap.get(ws);
+          if (!meta) return;
+          const requestedCityRaw =
+            typeof msg.cityId === 'string' ? msg.cityId.trim() : meta.cityId;
+          const cityCheck = validateCityIdParam(requestedCityRaw);
+          const nextCity = cityCheck.ok ? CITY_REGISTRY.getCity(cityCheck.value) : null;
+          if (!cityCheck.ok || !nextCity || !nextCity.metadata.isOperational) {
+            sendPayloadSafely(
+              ws,
+              JSON.stringify({
+                type: 'error',
+                code: 'CITY_NOT_FOUND',
+                error: `Unsupported or non-operational cityId "${requestedCityRaw}".`,
+              }),
+            );
+            return;
+          }
+          const nextProtocol: 'snapshot' | 'delta' =
+            msg.protocol === 'snapshot'
+              ? 'snapshot'
+              : msg.protocol === 'delta' || msg.protocol === WS_PROTOCOL_VERSION
+                ? 'delta'
+                : meta.protocol;
+          meta.cityId = nextCity.cityId;
+          meta.protocol = nextProtocol;
+          meta.lastSeq = null;
+          sendInitialSnapshotToClient(ws, meta);
+          return;
+        }
+        if (msg && msg.type === 'request_resync') {
+          const meta = wsClientMetaMap.get(ws);
+          if (!meta) return;
+          realtimeMetrics.resyncsRequested += 1;
+          meta.lastSeq = null;
+          sendInitialSnapshotToClient(ws, meta);
+          return;
+        }
         if (msg && msg.type === 'authenticate') {
           const token = typeof msg.token === 'string' ? msg.token.trim() : '';
           if (token.length < 50 || !JWT_PATTERN.test(token)) {
@@ -468,8 +810,30 @@ async function startServer() {
           try {
             const decoded = await adminAuth.verifyIdToken(token);
             const userKey = `user:${decoded.uid}`;
+            const previousKey = wsSessionMap.get(ws);
+            if (
+              previousKey !== userKey &&
+              countSocketsForSession(userKey) >= MAX_WS_PER_SESSION
+            ) {
+              sendPayloadSafely(
+                ws,
+                JSON.stringify({
+                  type: 'auth_result',
+                  authenticated: false,
+                  code: 'SESSION_CONNECTION_LIMIT',
+                  error: 'Too many concurrent WebSocket connections for this authenticated user.',
+                }),
+              );
+              ws.close(1013, 'Too many concurrent WebSocket connections for this session.');
+              return;
+            }
             getOrCreateSession(userKey);
             wsSessionMap.set(ws, userKey);
+            const meta = wsClientMetaMap.get(ws);
+            if (meta) {
+              meta.sessionKey = userKey;
+              meta.lastSeq = null;
+            }
             sendPayloadSafely(
               ws,
               JSON.stringify({
@@ -478,14 +842,33 @@ async function startServer() {
                 uid: decoded.uid,
               }),
             );
-            sendPayloadSafely(ws, serializeSessionSnapshot(userKey));
-          } catch {
+            if (meta) {
+              sendInitialSnapshotToClient(ws, meta);
+            }
+          } catch (err: unknown) {
+            const fbCode =
+              typeof err === 'object' && err !== null && 'code' in err
+                ? String((err as { code?: unknown }).code ?? '')
+                : '';
+            const mappedCode =
+              fbCode === 'auth/id-token-expired'
+                ? 'TOKEN_EXPIRED'
+                : fbCode === 'auth/id-token-revoked'
+                  ? 'TOKEN_REVOKED'
+                  : 'TOKEN_INVALID';
+            const mappedError =
+              mappedCode === 'TOKEN_EXPIRED'
+                ? 'Authentication token has expired.'
+                : mappedCode === 'TOKEN_REVOKED'
+                  ? 'Authentication token has been revoked.'
+                  : 'Invalid or expired authentication token.';
             sendPayloadSafely(
               ws,
               JSON.stringify({
                 type: 'auth_result',
                 authenticated: false,
-                error: 'Invalid or expired authentication token.',
+                code: mappedCode,
+                error: mappedError,
               }),
             );
           }
@@ -500,6 +883,7 @@ async function startServer() {
 
     ws.on('error', (err: Error & { code?: string }) => {
       wsSessionMap.delete(ws);
+      wsClientMetaMap.delete(ws);
       wsAliveMap.delete(ws);
       const isExpectedClientGuardError =
         err.code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH' ||
@@ -515,6 +899,7 @@ async function startServer() {
     ws.on('close', () => {
       const closedKey = wsSessionMap.get(ws) ?? 'default';
       wsSessionMap.delete(ws);
+      wsClientMetaMap.delete(ws);
       wsAliveMap.delete(ws);
       recordWsDisconnect(closedKey);
     });
@@ -525,6 +910,7 @@ async function startServer() {
     for (const [client, alive] of wsAliveMap.entries()) {
       if (!alive) {
         wsSessionMap.delete(client);
+        wsClientMetaMap.delete(client);
         wsAliveMap.delete(client);
         client.terminate();
         continue;
@@ -534,6 +920,7 @@ async function startServer() {
         client.ping();
       } catch {
         wsSessionMap.delete(client);
+        wsClientMetaMap.delete(client);
         wsAliveMap.delete(client);
         client.terminate();
       }
@@ -558,6 +945,7 @@ async function startServer() {
       const hasSubs = hasActiveSubscribers(key);
       if (!hasSubs && now - session.lastAccessMs > SESSION_TTL_MS) {
         sessions.delete(key);
+        deleteSessionDeltaStates(key);
         continue;
       }
       const isRecentlyActive = hasSubs || now - session.lastAccessMs <= IDLE_TICK_PAUSE_MS;
@@ -649,6 +1037,147 @@ async function startServer() {
   app.get('/api/simulation/state', (req, res) => {
     const eng = resolveReadEngine(req);
     res.json(eng.getSnapshot());
+  });
+
+  // --- Phase 12D: Backward-Compatible Read-Only City-Scoped API Foundation ---
+
+  const resolveOperationalCityLookup = (rawCityId: unknown, res: express.Response) => {
+    const parsedId = validateCityIdParam(rawCityId);
+    if (!parsedId.ok) {
+      res.status(400).json({ error: parsedId.error });
+      return null;
+    }
+    const lookup = CITY_REGISTRY.getLookup(parsedId.value);
+    if (!lookup || !lookup.city.metadata.isOperational) {
+      res.status(404).json({
+        error: `City "${parsedId.value}" is not registered as an operational UrbanFlow city.`,
+        availableCities: CITY_REGISTRY.listCities().map((c) => c.cityId),
+      });
+      return null;
+    }
+    return lookup;
+  };
+
+  app.get('/api/v1/cities', (_req, res) => {
+    res.json({
+      defaultCityId: CITY_REGISTRY.getDefaultCity().cityId,
+      cities: CITY_REGISTRY.listCitySummaries(),
+    });
+  });
+
+  app.get('/api/v1/cities/:cityId', (req, res) => {
+    const lookup = resolveOperationalCityLookup(req.params.cityId, res);
+    if (!lookup) return;
+    res.json({
+      city: toCitySummaryDto(lookup.city),
+      modules: URBANFLOW_MODULE_STATUS,
+      realtime: {
+        websocketPath: `/ws/traffic?cityId=${lookup.city.cityId}&protocol=delta`,
+        supportedProtocols: ['snapshot', WS_PROTOCOL_VERSION],
+      },
+    });
+  });
+
+  app.get('/api/v1/cities/:cityId/network', (req, res) => {
+    const lookup = resolveOperationalCityLookup(req.params.cityId, res);
+    if (!lookup) return;
+    res.json({
+      cityId: lookup.city.cityId,
+      network: {
+        city: lookup.city.displayName,
+        center: [lookup.city.center[0], lookup.city.center[1]],
+        defaultZoom: lookup.city.defaultZoom,
+        dataSource: lookup.city.metadata.dataSource,
+        intersections: lookup.city.intersections,
+        segments: lookup.city.segments,
+      },
+      corridors: lookup.city.corridors,
+      zones: lookup.city.zones,
+      modules: URBANFLOW_MODULE_STATUS,
+      metadata: lookup.city.metadata,
+    });
+  });
+
+  app.get('/api/v1/cities/:cityId/corridors', (req, res) => {
+    const lookup = resolveOperationalCityLookup(req.params.cityId, res);
+    if (!lookup) return;
+    res.json({
+      cityId: lookup.city.cityId,
+      count: lookup.city.corridors.length,
+      corridors: lookup.city.corridors,
+    });
+  });
+
+  app.get('/api/v1/cities/:cityId/zones', (req, res) => {
+    const lookup = resolveOperationalCityLookup(req.params.cityId, res);
+    if (!lookup) return;
+    res.json({
+      cityId: lookup.city.cityId,
+      count: lookup.city.zones.length,
+      zones: lookup.city.zones,
+    });
+  });
+
+  app.get('/api/v1/cities/:cityId/simulation/state', (req, res) => {
+    const lookup = resolveOperationalCityLookup(req.params.cityId, res);
+    if (!lookup) return;
+    const eng = resolveReadEngine(req);
+    res.json({
+      cityId: lookup.city.cityId,
+      ...eng.getSnapshot(),
+    });
+  });
+
+  app.post('/api/v1/cities/:cityId/routes/compute', (req, res) => {
+    const lookup = resolveOperationalCityLookup(req.params.cityId, res);
+    if (!lookup) return;
+    const parsed = validateRoutePayloadForCity(req.body, lookup);
+    if (!parsed.ok) {
+      res.status(400).json({ error: parsed.error });
+      return;
+    }
+    const eng = resolveReadEngine(req);
+    const snap = eng.getSnapshot();
+    const closuresMap = new Map<string, ActiveClosureInfo>(
+      snap.activeClosures.map((c) => [c.segmentId, c]),
+    );
+    const route = computeRoute({
+      graph: {
+        city: lookup.city.displayName,
+        center: [lookup.city.center[0], lookup.city.center[1]],
+        defaultZoom: lookup.city.defaultZoom,
+        dataSource: lookup.city.metadata.dataSource,
+        intersections: [...lookup.city.intersections],
+        segments: [...lookup.city.segments],
+      },
+      originId: parsed.value.originId,
+      destinationId: parsed.value.destinationId,
+      algorithm: parsed.value.algorithm,
+      segmentMetrics: snap.segmentMetrics,
+      closedSegmentIds: new Set(snap.closedSegmentIds),
+      closuresBySegment: closuresMap,
+      signals: snap.signals,
+    });
+    res.json({
+      cityId: lookup.city.cityId,
+      ...route,
+    });
+  });
+
+  app.get('/api/v1/cities/:cityId/realtime/metrics', (req, res) => {
+    const lookup = resolveOperationalCityLookup(req.params.cityId, res);
+    if (!lookup) return;
+    const avgBandwidthSavingsPct =
+      realtimeMetrics.totalFullBaselineBytes > 0
+        ? Math.round(
+            (1 - realtimeMetrics.totalDeltaBytes / realtimeMetrics.totalFullBaselineBytes) * 1000,
+          ) / 10
+        : 0;
+    res.json({
+      cityId: lookup.city.cityId,
+      ...realtimeMetrics,
+      avgBandwidthSavingsPct,
+    });
   });
 
   // --- Session-Isolated / Auth-Protected Simulation Write APIs ---
@@ -2253,6 +2782,9 @@ async function startServer() {
         firebaseProjectId: FIREBASE_PROJECT_ID,
         backgroundTickerActive: Boolean(simulationTicker),
         wsHeartbeatActive: Boolean(wsHeartbeatTimer),
+        activeCityId: CITY_REGISTRY.getDefaultCity().cityId,
+        registeredCityIds: CITY_REGISTRY.listCities().map((c) => c.cityId),
+        realtimeMetrics,
       });
       res.json({ ...report, dataSource: 'SYSTEM_TELEMETRY' });
     } catch (error: unknown) {
@@ -2269,6 +2801,51 @@ async function startServer() {
   app.get('/api/operations/backup-readiness', async (_req, res) => {
     const report = await getBackupReadinessReport();
     res.json({ ...report, dataSource: 'SYSTEM_TELEMETRY' });
+  });
+
+  app.get('/api/operations/auth-session', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const actor = await getOrCreateUser(req.user!.uid, req.user!.email ?? '', req.user!.name);
+      const authSec = typeof req.user?.auth_time === 'number' ? req.user.auth_time : null;
+      const expSec = typeof req.user?.exp === 'number' ? req.user.exp : null;
+      res.json({
+        verified: true,
+        uid: actor.uid,
+        email: actor.email || req.user?.email || null,
+        role: actor.role,
+        authTimeIso: authSec ? new Date(authSec * 1000).toISOString() : null,
+        expiresAtIso: expSec ? new Date(expSec * 1000).toISOString() : null,
+        firebaseProjectId: FIREBASE_PROJECT_ID || null,
+        verifiedAtIso: new Date().toISOString(),
+        dataSource: 'SYSTEM_TELEMETRY',
+      });
+    } catch (error: unknown) {
+      console.error('Failed to verify server auth session:', error);
+      res.status(500).json({ error: 'Failed to verify server auth session.' });
+    }
+  });
+
+  app.get('/api/operations/admin-check', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const actor = await getOrCreateUser(req.user!.uid, req.user!.email ?? '', req.user!.name);
+      if (actor.role !== 'admin') {
+        res.status(403).json({
+          allowed: false,
+          role: actor.role,
+          error: 'Forbidden: Administrator role required for this operations capability.',
+        });
+        return;
+      }
+      res.json({
+        allowed: true,
+        role: actor.role,
+        checkedAtIso: new Date().toISOString(),
+        dataSource: 'SYSTEM_TELEMETRY',
+      });
+    } catch (error: unknown) {
+      console.error('Failed to verify admin RBAC access:', error);
+      res.status(500).json({ error: 'Failed to verify admin RBAC access.' });
+    }
   });
 
   app.get('/api/operations/thresholds', requireAuth, async (_req: AuthRequest, res) => {
@@ -2509,6 +3086,9 @@ async function startServer() {
         firebaseProjectId: FIREBASE_PROJECT_ID,
         backgroundTickerActive: Boolean(simulationTicker),
         wsHeartbeatActive: Boolean(wsHeartbeatTimer),
+        activeCityId: CITY_REGISTRY.getDefaultCity().cityId,
+        registeredCityIds: CITY_REGISTRY.listCities().map((c) => c.cityId),
+        realtimeMetrics,
       });
 
       const authHeader = req.headers.authorization;
@@ -2763,6 +3343,9 @@ async function startServer() {
           firebaseProjectId: FIREBASE_PROJECT_ID,
           backgroundTickerActive: Boolean(simulationTicker),
           wsHeartbeatActive: Boolean(wsHeartbeatTimer),
+          activeCityId: CITY_REGISTRY.getDefaultCity().cityId,
+          registeredCityIds: CITY_REGISTRY.listCities().map((c) => c.cityId),
+          realtimeMetrics,
         }),
         listTrafficIncidents(actor, 100),
         listRecommendationReviews(actor, 100),
@@ -2827,6 +3410,358 @@ async function startServer() {
     } catch (error: unknown) {
       console.error('Failed to delete pilot report:', error);
       res.status(500).json({ error: 'Failed to delete pilot report.' });
+    }
+  });
+
+  // =========================================================================
+  // UrbanFlow Intelligence Upgrade: Forecast, AI Copilot, Emergency & Twin
+  // =========================================================================
+  const copilotRateLimiter = createRateLimiter({
+    name: 'ai-copilot',
+    windowMs: 60_000,
+    maxRequests: 20,
+  });
+  const twinScenarioLimiter = createRateLimiter({
+    name: 'twin-scenarios',
+    windowMs: 60_000,
+    maxRequests: 10,
+  });
+
+  app.get('/api/intelligence/forecast', (req, res) => {
+    try {
+      const rawHorizon = Number(req.query.horizon ?? 30);
+      const horizonMinutes: ForecastHorizonMinutes =
+        rawHorizon === 15 || rawHorizon === 30 || rawHorizon === 60 ? rawHorizon : 30;
+      const engine = resolveReadEngine(req);
+      const snap = engine.getSnapshot();
+      const forecast = generateCongestionForecast({
+        network: BHOPAL_NETWORK,
+        snapshot: snap,
+        horizonMinutes,
+      });
+      res.json(forecast);
+    } catch (error: unknown) {
+      console.error('Failed to generate congestion forecast:', error);
+      res.status(500).json({ error: 'Failed to generate congestion forecast.' });
+    }
+  });
+
+  app.post('/api/intelligence/emergency-routes', (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const originId = typeof body?.originId === 'string' ? body.originId.trim() : '';
+      const destinationId =
+        typeof body?.destinationId === 'string' ? body.destinationId.trim() : '';
+      if (!INTERSECTION_BY_ID.has(originId) || !INTERSECTION_BY_ID.has(destinationId)) {
+        res.status(400).json({ error: 'Valid Bhopal originId and destinationId are required.' });
+        return;
+      }
+      const algorithm = body?.algorithm === 'dijkstra' ? 'dijkstra' : 'astar';
+      const vehicleType =
+        body?.vehicleType === 'fire_tender' || body?.vehicleType === 'police_escort'
+          ? body.vehicleType
+          : 'ambulance';
+      const engine = resolveReadEngine(req);
+      const snap = engine.getSnapshot();
+      const comparison = computeEmergencyRouteOptions({
+        graph: BHOPAL_NETWORK,
+        snapshot: snap,
+        originId,
+        destinationId,
+        algorithm,
+        vehicleType,
+      });
+      res.json(comparison);
+    } catch (error: unknown) {
+      console.error('Failed to compute emergency route options:', error);
+      res.status(500).json({ error: 'Failed to compute emergency route options.' });
+    }
+  });
+
+  app.post('/api/intelligence/twin-scenarios', twinScenarioLimiter.middleware, (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const rawSeed = Number(body?.seed ?? 202612);
+      const seed = Number.isFinite(rawSeed) ? Math.floor(rawSeed) : 202612;
+      const rawSteps = Number(body?.steps ?? 60);
+      const steps = Number.isFinite(rawSteps) ? Math.max(20, Math.min(120, Math.floor(rawSteps))) : 60;
+      const strategyMode =
+        body?.strategyMode === 'fixed' ||
+        body?.strategyMode === 'adaptive' ||
+        body?.strategyMode === 'coordinated'
+          ? body.strategyMode
+          : 'coordinated';
+      const closureSegmentId =
+        typeof body?.closureSegmentId === 'string' ? body.closureSegmentId.trim() : undefined;
+      const validKeys = new Set<TwinScenarioKey>([
+        'normal',
+        'high_demand',
+        'road_closure',
+        'emergency_vehicle',
+        'peak_hour',
+      ]);
+      const selectedKeys = Array.isArray(body?.selectedKeys)
+        ? body.selectedKeys.filter(
+            (k): k is TwinScenarioKey => typeof k === 'string' && validKeys.has(k as TwinScenarioKey),
+          )
+        : undefined;
+
+      const report = runShadowModeScenarioComparison({
+        seed,
+        steps,
+        strategyMode,
+        closureSegmentId,
+        selectedKeys,
+      });
+      res.json(report);
+    } catch (error: unknown) {
+      console.error('Failed to run Shadow Mode twin scenarios:', error);
+      res.status(500).json({ error: 'Failed to run Digital Twin scenario comparison.' });
+    }
+  });
+
+  app.get('/api/intelligence/copilot/status', (_req, res) => {
+    res.json(copilotProvider.getStatus());
+  });
+
+  app.get('/api/intelligence/four-way', (req, res) => {
+    try {
+      const engine = resolveReadEngine(req);
+      const snap = engine.getSnapshot();
+      const rawId = typeof req.query.intersectionId === 'string' ? req.query.intersectionId.trim() : '';
+      if (rawId) {
+        if (!INTERSECTION_BY_ID.has(rawId)) {
+          res.status(400).json({ error: 'Unknown Bhopal intersectionId.' });
+          return;
+        }
+        const single = buildFourWayJunctionIntelligence({
+          network: BHOPAL_NETWORK,
+          snapshot: snap,
+          intersectionId: rawId,
+        });
+        res.json({
+          intersection: single,
+          dataSource: single?.overallDataSource ?? 'SIMULATION',
+          safetyLock: 'SAFETY_BLOCK_ENFORCED',
+        });
+        return;
+      }
+      const junctions = buildAllFourWayIntelligence(BHOPAL_NETWORK, snap);
+      res.json({
+        count: junctions.length,
+        junctions,
+        safetyLock: 'SAFETY_BLOCK_ENFORCED',
+      });
+    } catch (error: unknown) {
+      console.error('Failed to compute four-way intelligence:', error);
+      res.status(500).json({ error: 'Failed to compute four-way approach intelligence.' });
+    }
+  });
+
+  app.get('/api/intelligence/queue-spillback', (req, res) => {
+    try {
+      const engine = resolveReadEngine(req);
+      const snap = engine.getSnapshot();
+      const rawId = typeof req.query.intersectionId === 'string' ? req.query.intersectionId.trim() : '';
+      if (!rawId || !INTERSECTION_BY_ID.has(rawId)) {
+        res.status(400).json({ error: 'Valid Bhopal intersectionId is required.' });
+        return;
+      }
+      const rawMpp = req.query.calibratedMetersPerPixel;
+      const parsedMpp =
+        typeof rawMpp === 'string' && rawMpp.trim() !== '' ? Number(rawMpp) : null;
+      const calibratedMetersPerPixel =
+        parsedMpp !== null && Number.isFinite(parsedMpp) && parsedMpp > 0 ? parsedMpp : null;
+
+      const report = buildQueueSpillbackReport({
+        network: BHOPAL_NETWORK,
+        snapshot: snap,
+        intersectionId: rawId,
+        calibratedMetersPerPixel,
+      });
+      if (!report) {
+        res.status(404).json({ error: 'Queue report unavailable for requested intersection.' });
+        return;
+      }
+      res.json({
+        report,
+        safetyLock: 'SAFETY_BLOCK_ENFORCED',
+      });
+    } catch (error: unknown) {
+      console.error('Failed to compute queue spillback intelligence:', error);
+      res.status(500).json({ error: 'Failed to compute queue spillback intelligence.' });
+    }
+  });
+
+  app.post('/api/intelligence/strategy-comparison', twinScenarioLimiter.middleware, (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const validKeys = new Set<TwinScenarioKey>([
+        'normal',
+        'high_demand',
+        'road_closure',
+        'emergency_vehicle',
+        'peak_hour',
+      ]);
+      const scenarioKey: TwinScenarioKey =
+        typeof body?.scenarioKey === 'string' && validKeys.has(body.scenarioKey as TwinScenarioKey)
+          ? (body.scenarioKey as TwinScenarioKey)
+          : 'high_demand';
+      const rawSeed = Number(body?.seed ?? 202619);
+      const seed = Number.isFinite(rawSeed) ? Math.floor(rawSeed) : 202619;
+      const rawSteps = Number(body?.steps ?? 60);
+      const steps = Number.isFinite(rawSteps)
+        ? Math.max(20, Math.min(120, Math.floor(rawSteps)))
+        : 60;
+      const closureSegmentId =
+        typeof body?.closureSegmentId === 'string' ? body.closureSegmentId.trim() : undefined;
+
+      const report = runFourStrategyComparison({
+        scenarioKey,
+        seed,
+        steps,
+        closureSegmentId,
+      });
+      res.json(report);
+    } catch (error: unknown) {
+      console.error('Failed to run 4-strategy comparison:', error);
+      res.status(500).json({ error: 'Failed to run 4-strategy comparison simulation.' });
+    }
+  });
+
+  app.get('/api/intelligence/cameras/status', (req, res) => {
+    try {
+      const engine = resolveReadEngine(req);
+      const snap = engine.getSnapshot();
+      const trafficStates = snap.predictiveControl?.trafficStates ?? {};
+      const cameraStates = Object.values(trafficStates)
+        .filter((s) => s.cameraId !== null)
+        .map((s) => ({
+          intersectionId: s.intersectionId,
+          cameraId: s.cameraId,
+          health: s.cameraHealth,
+          activeControlSource: s.activeControlSource,
+          fallbackActive: s.fallbackActive,
+          telemetryAgeSec: s.telemetryAgeSec,
+          confidence: s.confidence,
+          lastMeasuredAtIso: s.lastCameraMeasuredAtIso,
+        }));
+      res.json({
+        supportedSources: {
+          uploadedVideo: true,
+          browserWebcamPermissionBased: true,
+          rtspCctv: false,
+          ipHttpHlsOnvif: false,
+          municipalCctvConnected: false,
+        },
+        rtspAdapter: UNCONFIGURED_RTSP_ADAPTER.getStatus(),
+        activeCameraIntersections: snap.predictiveControl?.activeCameraIntersections ?? [],
+        fallbackIntersections: snap.predictiveControl?.fallbackIntersections ?? [],
+        cameraStates,
+      });
+    } catch (error: unknown) {
+      console.error('Failed to fetch camera adapter status:', error);
+      res.status(500).json({ error: 'Failed to fetch camera adapter status.' });
+    }
+  });
+
+  app.post('/api/intelligence/copilot/ask', copilotRateLimiter.middleware, async (req, res) => {
+    try {
+      const body = req.body as Record<string, unknown> | undefined;
+      const question = typeof body?.question === 'string' ? body.question.trim() : '';
+      if (!question || question.length < 2) {
+        res.status(400).json({ error: 'Please enter a traffic operations question.' });
+        return;
+      }
+      if (question.length > 1000) {
+        res.status(400).json({ error: 'Question must be 1000 characters or fewer.' });
+        return;
+      }
+
+      const history: CopilotMessageTurn[] = Array.isArray(body?.history)
+        ? body.history
+            .filter(
+              (m): m is { role: 'user' | 'assistant'; content: string } =>
+                Boolean(m) &&
+                typeof m === 'object' &&
+                ((m as { role?: unknown }).role === 'user' ||
+                  (m as { role?: unknown }).role === 'assistant') &&
+                typeof (m as { content?: unknown }).content === 'string',
+            )
+            .slice(-8)
+            .map((m) => ({ role: m.role, content: m.content.slice(0, 1200) }))
+        : [];
+
+      const engine = resolveReadEngine(req);
+      const snap = engine.getSnapshot();
+
+      // Optional authenticated enrichment for operator's active alerts (never leaks across users)
+      let operationalAlerts: Array<{ severity: string; title: string; component: string }> | undefined;
+      const authHeader = req.headers.authorization;
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        const token = authHeader.slice('Bearer '.length).trim();
+        if (token.length >= 50 && JWT_PATTERN.test(token)) {
+          try {
+            const decoded = await adminAuth.verifyIdToken(token);
+            const actor = await getOrCreateUser(decoded.uid, decoded.email ?? '', decoded.name);
+            const alerts = await listOperationalAlerts(actor, 10);
+            operationalAlerts = alerts
+              .filter((a) => a.status === 'open')
+              .map((a) => ({
+                severity: a.severity,
+                title: a.title,
+                component: a.component,
+              }));
+          } catch {
+            // Optional auth enrichment; proceed with public simulation/sandbox context
+          }
+        }
+      }
+
+      const context = buildCopilotGroundingContext({
+        network: BHOPAL_NETWORK,
+        snapshot: snap,
+        operationalAlerts,
+      });
+
+      const result = await copilotProvider.ask({ question, history, context });
+      res.json({
+        ...result,
+        referencedCorridors: context.corridors.slice(0, 3).map((c) => ({
+          corridorId: c.corridorId,
+          name: c.name,
+          currentScore: c.currentScore,
+          predicted30mScore: c.predicted30mScore,
+        })),
+        referencedIntersections: context.topIntersectionsNeedingAttention.slice(0, 4).map((n) => ({
+          id: n.id,
+          name: n.name,
+          queue: n.queue,
+          occupancyPct: n.occupancyPct,
+          spillbackGated: n.spillbackGated,
+        })),
+        activeClosuresCount: context.activeClosures.length,
+        activeEmergenciesCount: context.activeEmergencies.length,
+      });
+    } catch (error: unknown) {
+      const statusCode =
+        typeof error === 'object' && error !== null && 'statusCode' in error
+          ? Number((error as { statusCode?: unknown }).statusCode)
+          : 500;
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : 'AI_COPILOT_ERROR';
+      const safeMsg = sanitizeOperationalText(
+        error instanceof Error ? error.message : 'AI Copilot request failed.',
+      );
+      if (statusCode >= 500) {
+        console.error('AI Copilot error:', safeMsg);
+      }
+      res.status(statusCode >= 400 && statusCode < 600 ? statusCode : 500).json({
+        error: safeMsg,
+        code,
+      });
     }
   });
 
@@ -2915,6 +3850,11 @@ async function startServer() {
         client.terminate();
       }
     }
+    sessions.clear();
+    sessionDeltaStates.clear();
+    wsSessionMap.clear();
+    wsClientMetaMap.clear();
+    wsAliveMap.clear();
     wss.close();
     server.close(() => {
       void pool.end().finally(() => process.exit(0));

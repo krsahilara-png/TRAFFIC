@@ -1,8 +1,10 @@
-import { BHOPAL_NETWORK, INTERSECTION_BY_ID } from '../traffic/bhopalNetwork.ts';
+import { BHOPAL_NETWORK } from '../traffic/bhopalNetwork.ts';
+import type { CityNetworkDefinition } from '../cities/types.ts';
 import type {
   ActiveClosureInfo,
   CardinalDirection,
   CongestionLevel,
+  IntersectionNode,
   RoadSegment,
   SegmentMetrics,
   SignalState,
@@ -84,9 +86,16 @@ export class CameraTelemetryManager {
   private staleThresholdSec: number;
   private rejectedCount = 0;
   private lastRejectionReason: string | null = null;
+  private cityIntersectionsById: Map<string, IntersectionNode>;
+  private citySegments: readonly RoadSegment[];
+  private cityName: string;
 
-  constructor(staleThresholdSec = DEFAULT_STALE_TELEMETRY_SEC) {
+  constructor(staleThresholdSec = DEFAULT_STALE_TELEMETRY_SEC, city?: CityNetworkDefinition) {
     this.staleThresholdSec = staleThresholdSec;
+    const intersections = city?.intersections ?? BHOPAL_NETWORK.intersections;
+    this.cityIntersectionsById = new Map(intersections.map((n) => [n.id, n]));
+    this.citySegments = city?.segments ?? BHOPAL_NETWORK.segments;
+    this.cityName = city?.displayName ?? 'Bhopal';
   }
 
   public getStaleThresholdSec(): number {
@@ -119,8 +128,8 @@ export class CameraTelemetryManager {
     rawPacket: CameraTelemetryPacket,
     nowMs = Date.now(),
   ): TelemetryIngestionResult {
-    if (!INTERSECTION_BY_ID.has(rawPacket.intersectionId)) {
-      const msg = `Rejected telemetry: unknown Bhopal intersection "${rawPacket.intersectionId}".`;
+    if (!this.cityIntersectionsById.has(rawPacket.intersectionId)) {
+      const msg = `Rejected telemetry: unknown ${this.cityName} intersection "${rawPacket.intersectionId}".`;
       this.recordRejection(msg);
       return {
         accepted: false,
@@ -303,12 +312,12 @@ export class CameraTelemetryManager {
     nowMs?: number;
   }): TelemetryIngestionResult {
     const nowMs = params.nowMs ?? Date.now();
-    if (!INTERSECTION_BY_ID.has(params.intersectionId)) {
+    if (!this.cityIntersectionsById.has(params.intersectionId)) {
       return {
         accepted: false,
         appliedToControl: false,
         reason: 'INVALID_INTERSECTION',
-        message: `Unknown Bhopal intersectionId: ${params.intersectionId}`,
+        message: `Unknown ${this.cityName} intersectionId: ${params.intersectionId}`,
         activeSource: 'SIMULATION',
       };
     }
@@ -397,7 +406,7 @@ export class CameraTelemetryManager {
     let maxOcc = simulatedDownstreamOcc;
     let cameraContributed = false;
 
-    for (const seg of BHOPAL_NETWORK.segments) {
+    for (const seg of this.citySegments) {
       if (seg.axis !== axis) continue;
       let neighborId: string | null = null;
       if (seg.fromId === intersectionId) neighborId = seg.toId;
@@ -655,7 +664,7 @@ export class CameraTelemetryManager {
       if (!originSignal) continue;
 
       const outgoingEdges: Array<{ seg: RoadSegment; toId: string }> = [];
-      for (const seg of BHOPAL_NETWORK.segments) {
+      for (const seg of this.citySegments) {
         if (closures.get(seg.id)?.severity === 'full') continue;
         if (seg.fromId === state.intersectionId) {
           outgoingEdges.push({ seg, toId: seg.toId });

@@ -20,6 +20,8 @@ export interface RootCauseAnalysisInput {
   predictiveControl?: PredictiveControlSummary;
   previousTotalQueue: number;
   analyzedAtIso: string;
+  intersectionNameOverride?: string;
+  networkSegments?: readonly import('../types/traffic.ts').RoadSegment[];
 }
 
 const NON_CAUSAL_DISCLAIMER =
@@ -38,12 +40,13 @@ export function analyzeIntersectionCongestionRootCauses(
   input: RootCauseAnalysisInput,
 ): IntersectionRootCauseAnalysis {
   const node = INTERSECTION_BY_ID.get(input.intersectionId);
-  const intersectionName = node?.name ?? input.intersectionId;
+  const intersectionName = input.intersectionNameOverride ?? node?.name ?? input.intersectionId;
   const sig = input.signal;
   const totalQueued = sig.queueByAxis.NS + sig.queueByAxis.EW;
   const queueDelta = totalQueued - input.previousTotalQueue;
 
-  const connectedSegments = BHOPAL_NETWORK.segments.filter(
+  const segmentsSource = input.networkSegments ?? BHOPAL_NETWORK.segments;
+  const connectedSegments = segmentsSource.filter(
     (s) => s.fromId === input.intersectionId || s.toId === input.intersectionId,
   );
   const connectedIds = new Set(connectedSegments.map((s) => s.id));

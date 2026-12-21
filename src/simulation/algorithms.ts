@@ -263,8 +263,9 @@ export function computeRoute(params: {
     .map((c) => c.segmentId);
   const fullClosedSet = new Set(fullClosedIds);
 
-  const destinationNode = INTERSECTION_BY_ID.get(destinationId);
-  if (!INTERSECTION_BY_ID.has(originId) || !destinationNode) {
+  const intersectionMap = new Map(graph.intersections.map((n) => [n.id, n]));
+  const destinationNode = intersectionMap.get(destinationId);
+  if (!intersectionMap.has(originId) || !destinationNode) {
     return {
       algorithm,
       originId,
@@ -316,7 +317,7 @@ export function computeRoute(params: {
   const maxSpeedMs = (65 * 1000) / 3600;
   const heuristic = (nodeId: string): number => {
     if (algorithm === 'dijkstra') return 0;
-    const node = INTERSECTION_BY_ID.get(nodeId);
+    const node = intersectionMap.get(nodeId);
     if (!node) return 0;
     return haversineMeters(node.lat, node.lng, destinationNode.lat, destinationNode.lng) / maxSpeedMs;
   };
@@ -504,6 +505,7 @@ export function computeNextPhaseDuration(params: {
   cooperativeCycleSec?: number;
   cooperativeOffsetSec?: number;
   cooperativeGreenAdjustmentSec?: number;
+  intersectionNameOverride?: string;
 }): {
   greenSeconds: number;
   gated: boolean;
@@ -525,6 +527,7 @@ export function computeNextPhaseDuration(params: {
     cooperativeCycleSec,
     cooperativeOffsetSec,
     cooperativeGreenAdjustmentSec = 0,
+    intersectionNameOverride,
   } = params;
 
   // Always enforce parameter bounds defensively even if called programmatically
@@ -540,7 +543,10 @@ export function computeNextPhaseDuration(params: {
     activeParams.downstreamCapacityWeight === DEFAULT_CONTROLLER_PARAMETERS.downstreamCapacityWeight &&
     activeParams.congestionPenaltyWeight === DEFAULT_CONTROLLER_PARAMETERS.congestionPenaltyWeight;
 
-  const intersectionName = INTERSECTION_BY_ID.get(signal.intersectionId)?.name ?? signal.intersectionId;
+  const intersectionName =
+    intersectionNameOverride ??
+    INTERSECTION_BY_ID.get(signal.intersectionId)?.name ??
+    signal.intersectionId;
   const fixedBaselineSec = nextAxis === 'NS' ? signal.greenNsSeconds : signal.greenEwSeconds;
   const crossAxis: 'NS' | 'EW' = nextAxis === 'NS' ? 'EW' : 'NS';
   const simQueueSelected = nextAxis === 'NS' ? signal.queueByAxis.NS : signal.queueByAxis.EW;

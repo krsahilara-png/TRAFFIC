@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
-  Activity,
-  AlertTriangle,
   Camera,
   CheckCircle2,
   Cpu,
   Database,
+  Download,
+  FileText,
   Pause,
   Play,
   Plus,
-  Radio,
   RefreshCw,
   RotateCcw,
   Send,
@@ -22,11 +21,28 @@ import {
   Upload,
   Video,
 } from 'lucide-react';
-import { DataProvenanceLine } from '../components/DataProvenanceLine.tsx';
+import {
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  ConfirmDialog,
+  DataTableContainer,
+  EmptyState,
+  INPUT_CLS,
+  NoticeBanner,
+  PageHeader,
+  ProvenanceChip,
+  SectionCard,
+  SegmentedTabs,
+  SELECT_CLS,
+  StatusBadge,
+  TABLE_HEAD_CLS,
+  TABLE_TD_CLS,
+  TABLE_TH_CLS,
+  TABLE_TR_CLS,
+} from '../components/ui/ControlRoomPrimitives.tsx';
 import {
   DEFAULT_YOLOV8N_ONNX_URL,
   OnnxYoloVehicleDetector,
-  YOLOV8_MODEL_LIMITATIONS,
 } from '../cv/yoloDetector.ts';
 import { TrafficVideoProcessor } from '../cv/videoPipeline.ts';
 import {
@@ -53,7 +69,45 @@ import type {
   CameraTelemetryPacket,
   RecordedTelemetryEvent,
 } from '../predictive/types.ts';
+import { VideoIncidentPanel } from '../components/intelligence/VideoIncidentPanel.tsx';
+import { CameraCalibrationWizard } from '../components/intelligence/CameraCalibrationWizard.tsx';
+import { FourWayJunctionPanel } from '../components/intelligence/FourWayJunctionPanel.tsx';
+import { QueueSpillbackPanel } from '../components/intelligence/QueueSpillbackPanel.tsx';
+import { TrajectoryAnalyticsPanel } from '../components/intelligence/TrajectoryAnalyticsPanel.tsx';
 import {
+  CvPipelineStatusPanel,
+  computePipelineStages,
+  type TelemetrySyncState,
+} from '../components/intelligence/CvPipelineStatusPanel.tsx';
+import {
+  buildDemoSessionReport,
+  formatDemoReportText,
+  triggerTextDownload,
+  type SessionErrorEntry,
+  type SignalRecommendationHistoryEntry,
+} from '../cv/demoReport.ts';
+import { buildFourWayJunctionIntelligence } from '../intelligence/fourWayIntelligence.ts';
+import {
+  DEFAULT_APPROACH_NAMES,
+  loadCalibrationProfile,
+} from '../cv/calibrationStore.ts';
+import {
+  MODEL_CLASS_PROFILES,
+  type ModelClassProfile,
+} from '../cv/modelProfiles.ts';
+import {
+  requestBrowserWebcamStream,
+  resolveCameraDisplayBadge,
+  stopMediaStreamSafely,
+  type CameraConnectionStatus,
+  type CameraSourceKind,
+} from '../cv/cameraSources.ts';
+import {
+  VideoIncidentAnalyzer,
+  type VideoIncidentAlert,
+} from '../intelligence/incidentDetector.ts';
+import {
+  createTrafficIncidentApi,
   deletePersistedCvAnalysisSession,
   ingestCvIntersectionTelemetry,
   persistCameraSource,
@@ -103,6 +157,7 @@ export function CameraIntelligencePage({
   // Core CV engine refs (kept outside React render loop for high-throughput frame processing)
   const detectorRef = useRef<OnnxYoloVehicleDetector | null>(null);
   const processorRef = useRef<TrafficVideoProcessor>(new TrafficVideoProcessor());
+  const incidentAnalyzerRef = useRef<VideoIncidentAnalyzer>(new VideoIncidentAnalyzer());
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const overlayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const scratchCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -114,6 +169,11 @@ export function CameraIntelligencePage({
   const [modelState, setModelState] = useState<CvModelLoadState>({ status: 'idle' });
   const [confidenceThreshold, setConfidenceThreshold] = useState(0.35);
   const [targetFps, setTargetFps] = useState(5);
+  const [showBoxes, setShowBoxes] = useState(true);
+  const [showTrackIds, setShowTrackIds] = useState(true);
+  const [showCountingLines, setShowCountingLines] = useState(true);
+  const [rightSubTab, setRightSubTab] = useState<'counts' | 'calibration' | 'mounts'>('counts');
+  const [intelTab, setIntelTab] = useState<'fourway' | 'trajectories' | 'matrix' | 'multicam'>('fourway');
 
   // Video input state
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -132,8 +192,9 @@ export function CameraIntelligencePage({
     notes: 'Measure known lane marking or road width in source pixels.',
   });
 
-  // Live CV telemetry output
+  // Live CV telemetry output & AI anomaly alerts
   const [telemetry, setTelemetry] = useState<CvFrameTelemetry | null>(null);
+  const [incidentAlerts, setIncidentAlerts] = useState<VideoIncidentAlert[]>([]);
 
   // Intersection integration, Module 5 predictive streaming & Cloud SQL summary persistence
   const [targetIntersectionId, setTargetIntersectionId] = useState('mp-nagar');
@@ -168,6 +229,72 @@ export function CameraIntelligencePage({
   const [localCameras, setLocalCameras] = useState<CameraSourceRecord[]>([]);
   const [savingCamera, setSavingCamera] = useState(false);
   const [cameraFeedback, setCameraFeedback] = useState<string | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [selectedModelProfile, setSelectedModelProfile] =
+    useState<ModelClassProfile['id']>('coco80_yolov8n');
+  const [approachNames, setApproachNames] = useState<Record<CardinalDirection, string>>(
+    DEFAULT_APPROACH_NAMES,
+  );
+  const [activeSourceKind, setActiveSourceKind] = useState<CameraSourceKind>('simulation_only');
+  const [cameraConnStatus, setCameraConnStatus] = useState<CameraConnectionStatus>('idle');
+  const webcamStreamRef = useRef<MediaStream | null>(null);
+
+  // Phase 18 observable end-to-end demo session state
+  const [telemetrySyncState, setTelemetrySyncState] = useState<TelemetrySyncState>('idle');
+  const [lastTelemetrySeq, setLastTelemetrySeq] = useState<number | null>(null);
+  const [lastTelemetryAtIso, setLastTelemetryAtIso] = useState<string | null>(null);
+  const [lastTelemetryMessage, setLastTelemetryMessage] = useState<string | null>(null);
+  const [lastTelemetryError, setLastTelemetryError] = useState<string | null>(null);
+  const [lastFrameAtIso, setLastFrameAtIso] = useState<string | null>(null);
+  const [processingDurationSec, setProcessingDurationSec] = useState(0);
+  const processingStartedAtMsRef = useRef<number | null>(null);
+  const accumulatedProcessingMsRef = useRef(0);
+  const [recommendationHistory, setRecommendationHistory] = useState<
+    SignalRecommendationHistoryEntry[]
+  >([]);
+  const [sessionErrors, setSessionErrors] = useState<SessionErrorEntry[]>([]);
+
+  const recordSessionError = useCallback((stage: SessionErrorEntry['stage'], message: string) => {
+    setSessionErrors((prev) =>
+      [{ timestampIso: new Date().toISOString(), stage, message }, ...prev].slice(0, 30),
+    );
+  }, []);
+
+  const recordRecommendationFromSnapshot = useCallback(
+    (params: {
+      snap: SimulationSnapshot;
+      trigger: SignalRecommendationHistoryEntry['trigger'];
+      sequenceNumber: number | null;
+      appliedToControl: boolean;
+      dataSourceLabel: string;
+    }) => {
+      const intel = buildFourWayJunctionIntelligence({
+        network,
+        snapshot: params.snap,
+        intersectionId: targetIntersectionRef.current,
+        customApproachNames: approachNames,
+      });
+      if (!intel) return;
+      const entry: SignalRecommendationHistoryEntry = {
+        id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        recordedAtIso: new Date().toISOString(),
+        trigger: params.trigger,
+        sequenceNumber: params.sequenceNumber,
+        intersectionId: intel.intersectionId,
+        intersectionName: intel.intersectionName,
+        cameraId: targetCameraIdRef.current.trim() || `CAM-${intel.intersectionId}`,
+        dataSource: params.dataSourceLabel,
+        appliedToControl: params.appliedToControl,
+        recommendedApproach: intel.recommendation.recommendedApproach,
+        recommendedGreenSec: intel.recommendation.recommendedGreenSec,
+        demandComparison: { ...intel.recommendation.demandComparison },
+        reason: intel.recommendation.reason,
+        safetyLock: intel.recommendation.safetyLock,
+      };
+      setRecommendationHistory((prev) => [entry, ...prev].slice(0, 40));
+    },
+    [approachNames, network],
+  );
 
   const allCameras = persistedCameras.length > 0 ? persistedCameras : localCameras;
   const calibrationEval = evaluateCameraCalibration(calibration);
@@ -207,9 +334,21 @@ export function CameraIntelligencePage({
       if (processingLoopRef.current !== null) {
         window.clearTimeout(processingLoopRef.current);
       }
+      stopMediaStreamSafely(webcamStreamRef.current);
+      webcamStreamRef.current = null;
       void detectorRef.current?.dispose();
     };
   }, []);
+
+  // Load saved calibration profile when target intersection changes
+  useEffect(() => {
+    const saved = loadCalibrationProfile(targetIntersectionId);
+    if (saved) {
+      setCountingLines(saved.countingLines);
+      setCalibration(saved.calibration);
+      setApproachNames({ ...DEFAULT_APPROACH_NAMES, ...saved.approachNames });
+    }
+  }, [targetIntersectionId]);
 
   // Revoke previous object URL when replaced or unmounted
   useEffect(() => {
@@ -219,6 +358,13 @@ export function CameraIntelligencePage({
       }
     };
   }, [videoUrl]);
+
+  const showBoxesRef = useRef(showBoxes);
+  showBoxesRef.current = showBoxes;
+  const showTrackIdsRef = useRef(showTrackIds);
+  showTrackIdsRef.current = showTrackIds;
+  const showLinesRef = useRef(showCountingLines);
+  showLinesRef.current = showCountingLines;
 
   // Draw bounding boxes, anonymous track IDs, motion trails & virtual counting lines on synchronized overlay canvas
   const drawOverlay = useCallback(
@@ -239,30 +385,32 @@ export function CameraIntelligencePage({
       ctx.clearRect(0, 0, width, height);
 
       // 1. Draw configurable virtual counting lines
-      for (const line of lines) {
-        const x1 = line.x1 * width;
-        const y1 = line.y1 * height;
-        const x2 = line.x2 * width;
-        const y2 = line.y2 * height;
+      if (showLinesRef.current) {
+        for (const line of lines) {
+          const x1 = line.x1 * width;
+          const y1 = line.y1 * height;
+          const x2 = line.x2 * width;
+          const y2 = line.y2 * height;
 
-        ctx.strokeStyle = '#38BDF8';
-        ctx.lineWidth = Math.max(2, Math.round(width / 320));
-        ctx.setLineDash([10, 6]);
-        ctx.beginPath();
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(x2, y2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+          ctx.strokeStyle = '#22D3EE';
+          ctx.lineWidth = Math.max(2, Math.round(width / 320));
+          ctx.setLineDash([10, 6]);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.setLineDash([]);
 
-        const labelText = `${line.label} (+${line.positiveDirection} / -${line.negativeDirection})`;
-        ctx.font = `600 ${Math.max(11, Math.round(width / 58))}px JetBrains Mono, monospace`;
-        const metrics = ctx.measureText(labelText);
-        const lx = Math.max(6, Math.min(width - metrics.width - 12, x1 + 6));
-        const ly = Math.max(20, y1 - 8);
-        ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
-        ctx.fillRect(lx - 4, ly - 13, metrics.width + 8, 17);
-        ctx.fillStyle = '#38BDF8';
-        ctx.fillText(labelText, lx, ly);
+          const labelText = `${line.label} (+${line.positiveDirection} / -${line.negativeDirection})`;
+          ctx.font = `600 ${Math.max(11, Math.round(width / 58))}px JetBrains Mono, monospace`;
+          const metrics = ctx.measureText(labelText);
+          const lx = Math.max(6, Math.min(width - metrics.width - 12, x1 + 6));
+          const ly = Math.max(20, y1 - 8);
+          ctx.fillStyle = 'rgba(11, 18, 32, 0.88)';
+          ctx.fillRect(lx - 4, ly - 13, metrics.width + 8, 17);
+          ctx.fillStyle = '#22D3EE';
+          ctx.fillText(labelText, lx, ly);
+        }
       }
 
       if (!frameTelemetry) return;
@@ -273,10 +421,9 @@ export function CameraIntelligencePage({
 
       for (const track of frameTelemetry.activeTracks) {
         if (track.missedFrames > 0) continue;
-        const color = track.isQueued ? '#EF4444' : (CLASS_COLORS[track.vehicleClass] ?? '#38BDF8');
+        const color = track.isQueued ? '#EF4444' : (CLASS_COLORS[track.vehicleClass] ?? '#22D3EE');
 
-        // Draw anonymous centroid trajectory tail
-        if (track.history.length >= 2) {
+        if (showBoxesRef.current && track.history.length >= 2) {
           ctx.strokeStyle = color;
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -287,38 +434,45 @@ export function CameraIntelligencePage({
           ctx.stroke();
         }
 
-        // Draw bounding box
-        ctx.strokeStyle = color;
-        ctx.lineWidth = Math.max(2, Math.round(width / 380));
-        ctx.strokeRect(track.bbox.x, track.bbox.y, track.bbox.width, track.bbox.height);
+        if (showBoxesRef.current) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = Math.max(2, Math.round(width / 380));
+          ctx.strokeRect(track.bbox.x, track.bbox.y, track.bbox.width, track.bbox.height);
+        }
 
-        // Label: Anonymous Track ID + class + confidence + direction (+ calibrated speed if available)
-        const speedTag =
-          track.estimatedSpeedKmh !== null ? ` ${track.estimatedSpeedKmh}km/h` : '';
-        const dirTag = track.direction === 'STATIONARY' ? ' Q' : ` ${track.direction}`;
-        const tag = `${track.trackId} ${track.vehicleClass} ${(track.confidence * 100).toFixed(0)}%${dirTag}${speedTag}`;
+        if (showTrackIdsRef.current) {
+          const speedTag =
+            track.estimatedSpeedKmh !== null ? ` ${track.estimatedSpeedKmh}km/h` : '';
+          const dirTag = track.direction === 'STATIONARY' ? ' Q' : ` ${track.direction}`;
+          const tag = `${track.trackId} ${track.vehicleClass} ${(track.confidence * 100).toFixed(0)}%${dirTag}${speedTag}`;
 
-        const textW = ctx.measureText(tag).width;
-        const boxX = Math.max(2, Math.min(width - textW - 10, track.bbox.x));
-        const boxY = Math.max(fontSize + 6, track.bbox.y - 4);
-        ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
-        ctx.fillRect(boxX - 2, boxY - fontSize - 3, textW + 8, fontSize + 6);
-        ctx.fillStyle = '#F8FAFC';
-        ctx.fillText(tag, boxX + 2, boxY - 2);
+          const textW = ctx.measureText(tag).width;
+          const boxX = Math.max(2, Math.min(width - textW - 10, track.bbox.x));
+          const boxY = Math.max(fontSize + 6, track.bbox.y - 4);
+          ctx.fillStyle = 'rgba(11, 18, 32, 0.9)';
+          ctx.fillRect(boxX - 2, boxY - fontSize - 3, textW + 8, fontSize + 6);
+          ctx.fillStyle = '#E6EDF7';
+          ctx.fillText(tag, boxX + 2, boxY - 2);
+        }
       }
     },
     [],
   );
 
-  // Redraw counting lines immediately when edited while paused/ready
+  // Redraw counting lines & overlay toggles immediately when edited while paused/ready
   useEffect(() => {
     if (videoMeta) {
       drawOverlay(videoMeta.width, videoMeta.height, telemetry, countingLines);
     }
-  }, [countingLines, telemetry, videoMeta, drawOverlay]);
+  }, [countingLines, telemetry, videoMeta, showBoxes, showTrackIds, showCountingLines, drawOverlay]);
 
   const stopProcessingLoop = useCallback(() => {
     isProcessingRef.current = false;
+    if (processingStartedAtMsRef.current !== null) {
+      accumulatedProcessingMsRef.current += Date.now() - processingStartedAtMsRef.current;
+      processingStartedAtMsRef.current = null;
+      setProcessingDurationSec(Number((accumulatedProcessingMsRef.current / 1000).toFixed(1)));
+    }
     if (processingLoopRef.current !== null) {
       window.clearTimeout(processingLoopRef.current);
       processingLoopRef.current = null;
@@ -345,13 +499,16 @@ export function CameraIntelligencePage({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to load YOLOv8n ONNX model.';
       setModelState({ status: 'error', error: msg });
+      recordSessionError('model', msg);
     }
   };
 
   const handleLoadLocalOnnx = async (file: File | undefined) => {
     if (!file || !detectorRef.current) return;
     if (!file.name.toLowerCase().endsWith('.onnx')) {
-      setModelState({ status: 'error', error: 'Please select a valid .onnx model weights file.' });
+      const msg = 'Please select a valid .onnx model weights file.';
+      setModelState({ status: 'error', error: msg });
+      recordSessionError('model', msg);
       return;
     }
     setProcessingError(null);
@@ -361,6 +518,7 @@ export function CameraIntelligencePage({
       const info = await detectorRef.current.load({
         modelBuffer: buf,
         modelLabel: `${file.name} (Local ONNX)`,
+        profileId: selectedModelProfile,
         onProgress: (progressPct, detail) => {
           setModelState({ status: 'loading', progressPct, detail });
         },
@@ -369,18 +527,84 @@ export function CameraIntelligencePage({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to initialize local ONNX weights.';
       setModelState({ status: 'error', error: msg });
+      recordSessionError('model', msg);
+    }
+  };
+
+  const handleToggleBrowserWebcam = async () => {
+    if (webcamStreamRef.current) {
+      stopProcessingLoop();
+      stopMediaStreamSafely(webcamStreamRef.current);
+      webcamStreamRef.current = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+      setActiveSourceKind('simulation_only');
+      setCameraConnStatus('disconnected');
+      setProcessingStatus('idle');
+      return;
+    }
+    stopProcessingLoop();
+    setVideoError(null);
+    setCameraConnStatus('connecting');
+    try {
+      const stream = await requestBrowserWebcamStream({ width: 640, height: 360 });
+      webcamStreamRef.current = stream;
+      setVideoUrl(null);
+      const track = stream.getVideoTracks()[0];
+      const settings = track?.getSettings?.() ?? {};
+      const width = Number(settings.width) >= 160 ? Number(settings.width) : 640;
+      const height = Number(settings.height) >= 120 ? Number(settings.height) : 360;
+      setVideoMeta({
+        fileName: 'Browser Webcam (Local Permission)',
+        mimeType: 'video/webcam',
+        fileSizeBytes: 0,
+        durationSeconds: 1800,
+        width,
+        height,
+      });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => undefined);
+      }
+      setActiveSourceKind('browser_webcam');
+      setCameraConnStatus('connected');
+      setProcessingStatus('ready');
+    } catch (err) {
+      setCameraConnStatus('error');
+      setVideoError(
+        err instanceof Error ? err.message : 'Webcam permission denied or unavailable.',
+      );
     }
   };
 
   const handleVideoFileSelect = (file: File | undefined) => {
     if (!file) return;
     stopProcessingLoop();
+    stopMediaStreamSafely(webcamStreamRef.current);
+    webcamStreamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setActiveSourceKind('uploaded_video');
+    setCameraConnStatus('connected');
     setVideoError(null);
     setProcessingError(null);
     setTelemetry(null);
+    setIncidentAlerts([]);
     setTelemetryFeedback(null);
     setSummaryFeedback(null);
+    setTelemetrySyncState('idle');
+    setLastTelemetrySeq(null);
+    setLastTelemetryAtIso(null);
+    setLastTelemetryMessage(null);
+    setLastTelemetryError(null);
+    setLastFrameAtIso(null);
+    setProcessingDurationSec(0);
+    accumulatedProcessingMsRef.current = 0;
+    processingStartedAtMsRef.current = null;
+    setRecommendationHistory([]);
+    setSessionErrors([]);
     processorRef.current.reset();
+    incidentAnalyzerRef.current.reset();
 
     const fileCheck = validateVideoFile({
       name: file.name,
@@ -391,8 +615,10 @@ export function CameraIntelligencePage({
       setVideoUrl(null);
       setVideoMeta(null);
       videoMetaRef.current = null;
+      setCameraConnStatus('error');
       setProcessingStatus('error');
       setVideoError(fileCheck.error);
+      recordSessionError('video', fileCheck.error);
       return;
     }
 
@@ -488,6 +714,16 @@ export function CameraIntelligencePage({
           reason,
         });
         onSnapshotUpdate(res.snapshot);
+        setTelemetrySyncState('fallback');
+        setLastTelemetryAtIso(new Date().toISOString());
+        setLastTelemetryMessage(res.ingestion.message);
+        recordRecommendationFromSnapshot({
+          snap: res.snapshot,
+          trigger: 'fallback',
+          sequenceNumber: null,
+          appliedToControl: false,
+          dataSourceLabel: res.ingestion.activeSource,
+        });
         setTelemetryFeedback({
           type: 'success',
           text: `Fallback activated (${res.ingestion.activeSource}): ${res.ingestion.message}`,
@@ -496,7 +732,7 @@ export function CameraIntelligencePage({
         // Non-fatal if simulation backend is temporarily unreachable
       }
     },
-    [onSnapshotUpdate],
+    [onSnapshotUpdate, recordRecommendationFromSnapshot],
   );
 
   const handleVideoElementError = () => {
@@ -504,7 +740,9 @@ export function CameraIntelligencePage({
     const errMsg =
       'Browser could not decode this video codec. Use H.264 MP4, VP8/VP9 WebM, or OGG video.';
     setVideoError(errMsg);
+    setCameraConnStatus('error');
     setProcessingStatus('error');
+    recordSessionError('video', errMsg);
     void notifyCameraFailure('disconnected', errMsg);
   };
 
@@ -534,6 +772,29 @@ export function CameraIntelligencePage({
       });
       setCurrentTimeSec(extracted.timestampSec);
       setTelemetry(frameResult);
+      setLastFrameAtIso(frameResult.measuredAtIso);
+      if (processingStartedAtMsRef.current !== null) {
+        setProcessingDurationSec(
+          Number(
+            (
+              (accumulatedProcessingMsRef.current + (Date.now() - processingStartedAtMsRef.current)) /
+              1000
+            ).toFixed(1),
+          ),
+        );
+      }
+      const activeIntId = targetIntersectionRef.current;
+      const targetNode = network.intersections.find((n) => n.id === activeIntId);
+      const newAlerts = incidentAnalyzerRef.current.ingestFrame({
+        frame: frameResult,
+        intersectionId: activeIntId,
+        intersectionName: targetNode?.name ?? activeIntId,
+        cameraId: targetCameraIdRef.current,
+        approachDirection: targetApproachRef.current,
+      });
+      if (newAlerts.length > 0) {
+        setIncidentAlerts((prev) => [...newAlerts, ...prev].slice(0, 25));
+      }
       drawOverlay(extracted.width, extracted.height, frameResult, linesRef.current);
 
       // Module 5: optional throttled streaming into predictive signal controller + deterministic replay trace
@@ -542,6 +803,7 @@ export function CameraIntelligencePage({
         const packet = buildModule5TelemetryPacket(frameResult);
         if (packet) {
           lastAutoStreamMsRef.current = nowMs;
+          setTelemetrySyncState('syncing');
           onRecordCvTelemetry({
             step: Math.min(120, Math.max(1, traceCountRef.current * 4 + 1)),
             packet,
@@ -549,6 +811,18 @@ export function CameraIntelligencePage({
           void ingestCvIntersectionTelemetry(packet)
             .then((res) => {
               onSnapshotUpdate(res.snapshot);
+              setLastTelemetrySeq(packet.sequenceNumber ?? null);
+              setLastTelemetryAtIso(new Date().toISOString());
+              setLastTelemetryMessage(res.ingestion.message);
+              setLastTelemetryError(null);
+              setTelemetrySyncState(res.ingestion.appliedToControl ? 'applied' : 'fallback');
+              recordRecommendationFromSnapshot({
+                snap: res.snapshot,
+                trigger: 'auto_stream',
+                sequenceNumber: packet.sequenceNumber ?? null,
+                appliedToControl: res.ingestion.appliedToControl,
+                dataSourceLabel: res.ingestion.activeSource,
+              });
               setTelemetryFeedback({
                 type: 'success',
                 text: !res.ingestion.appliedToControl
@@ -557,10 +831,15 @@ export function CameraIntelligencePage({
               });
             })
             .catch((streamErr) => {
+              const msg =
+                streamErr instanceof Error ? streamErr.message : 'Auto-stream telemetry rejected.';
+              setTelemetrySyncState('error');
+              setLastTelemetryAtIso(new Date().toISOString());
+              setLastTelemetryError(msg);
+              recordSessionError('telemetry', msg);
               setTelemetryFeedback({
                 type: 'error',
-                text:
-                  streamErr instanceof Error ? streamErr.message : 'Auto-stream telemetry rejected.',
+                text: msg,
               });
             });
         }
@@ -568,7 +847,15 @@ export function CameraIntelligencePage({
     } finally {
       busyFrameRef.current = false;
     }
-  }, [buildModule5TelemetryPacket, drawOverlay, onRecordCvTelemetry, onSnapshotUpdate]);
+  }, [
+    buildModule5TelemetryPacket,
+    drawOverlay,
+    network.intersections,
+    onRecordCvTelemetry,
+    onSnapshotUpdate,
+    recordRecommendationFromSnapshot,
+    recordSessionError,
+  ]);
 
   const scheduleNextFrame = useCallback(() => {
     if (!isProcessingRef.current) return;
@@ -651,6 +938,7 @@ export function CameraIntelligencePage({
       await waitForVideoFrameReady(video);
       await video.play();
       isProcessingRef.current = true;
+      processingStartedAtMsRef.current = Date.now();
       setProcessingStatus('processing');
       await processSingleCurrentFrame();
       if (isProcessingRef.current && !video.ended) {
@@ -662,6 +950,7 @@ export function CameraIntelligencePage({
         err instanceof Error ? err.message : 'Unable to start video playback for frame extraction.';
       setProcessingError(msg);
       setProcessingStatus('error');
+      recordSessionError('inference', msg);
       void notifyCameraFailure('inference_error', msg);
     }
   };
@@ -709,8 +998,21 @@ export function CameraIntelligencePage({
   const handleResetAnalysis = () => {
     stopProcessingLoop();
     processorRef.current.reset();
+    incidentAnalyzerRef.current.reset();
     setTelemetry(null);
+    setIncidentAlerts([]);
     setProcessingError(null);
+    setTelemetrySyncState('idle');
+    setLastTelemetrySeq(null);
+    setLastTelemetryAtIso(null);
+    setLastTelemetryMessage(null);
+    setLastTelemetryError(null);
+    setLastFrameAtIso(null);
+    setProcessingDurationSec(0);
+    accumulatedProcessingMsRef.current = 0;
+    processingStartedAtMsRef.current = null;
+    setRecommendationHistory([]);
+    setSessionErrors([]);
     if (videoRef.current) {
       videoRef.current.currentTime = 0;
     }
@@ -746,6 +1048,7 @@ export function CameraIntelligencePage({
     const packet = buildModule5TelemetryPacket(telemetry);
     if (!packet) return;
     setSyncingTelemetry(true);
+    setTelemetrySyncState('syncing');
     setTelemetryFeedback(null);
     try {
       const res = await ingestCvIntersectionTelemetry(packet);
@@ -753,6 +1056,18 @@ export function CameraIntelligencePage({
       onRecordCvTelemetry({
         step: Math.min(120, Math.max(1, recordedCvTraceCount * 5 + 1)),
         packet,
+      });
+      setLastTelemetrySeq(packet.sequenceNumber ?? null);
+      setLastTelemetryAtIso(new Date().toISOString());
+      setLastTelemetryMessage(res.ingestion.message);
+      setLastTelemetryError(null);
+      setTelemetrySyncState(res.ingestion.appliedToControl ? 'applied' : 'fallback');
+      recordRecommendationFromSnapshot({
+        snap: res.snapshot,
+        trigger: 'manual_push',
+        sequenceNumber: packet.sequenceNumber ?? null,
+        appliedToControl: res.ingestion.appliedToControl,
+        dataSourceLabel: res.ingestion.activeSource,
       });
       const node = network.intersections.find((n) => n.id === targetIntersectionId);
       setTelemetryFeedback({
@@ -762,9 +1077,14 @@ export function CameraIntelligencePage({
           : `Connected seq #${packet.sequenceNumber} (${packet.cameraId} · ${packet.approachDirection}) to ${node?.name ?? targetIntersectionId} — active source: ${res.ingestion.activeSource}, uncertainty ${Math.round(res.ingestion.state?.uncertaintyPct ?? 0)}%.`,
       });
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to push CV telemetry to intersection.';
+      setTelemetrySyncState('error');
+      setLastTelemetryAtIso(new Date().toISOString());
+      setLastTelemetryError(msg);
+      recordSessionError('telemetry', msg);
       setTelemetryFeedback({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to push CV telemetry to intersection.',
+        text: msg,
       });
     } finally {
       setSyncingTelemetry(false);
@@ -926,152 +1246,310 @@ export function CameraIntelligencePage({
           ? 'Model Error'
           : 'Model Idle';
 
+  const activeConfirmSession =
+    confirmDeleteSummaryId !== null
+      ? persistedCvSessions.find((s) => s.id === confirmDeleteSummaryId) ?? null
+      : null;
+
+  const displaySourceBadge = resolveCameraDisplayBadge({
+    sourceKind: activeSourceKind,
+    connectionStatus: cameraConnStatus,
+    telemetryAgeSec:
+      snapshot?.predictiveControl?.trafficStates[targetIntersectionId]?.telemetryAgeSec ?? null,
+  });
+
+  const currentAggregates = processorRef.current.getAggregateStats();
+  const currentFourWayIntel = snapshot
+    ? buildFourWayJunctionIntelligence({
+        network,
+        snapshot,
+        intersectionId: targetIntersectionId,
+        customApproachNames: approachNames,
+        cvDirectionClassCounts: telemetry?.directionClassCounts,
+      })
+    : null;
+
+  const pipelineStages = computePipelineStages({
+    videoMeta,
+    videoError,
+    modelStatus: modelState.status,
+    modelError: modelState.status === 'error' ? modelState.error : null,
+    processingStatus,
+    processingError,
+    telemetry,
+    totalDetections: currentAggregates.totalDetections,
+    lastFrameAtIso,
+    telemetrySyncState,
+    lastTelemetrySeq,
+    lastTelemetryAtIso,
+    lastTelemetryMessage,
+    lastTelemetryError,
+    fourWayIntel: currentFourWayIntel,
+  });
+
+  const handleDownloadDemoReport = (format: 'json' | 'txt') => {
+    const node = network.intersections.find((n) => n.id === targetIntersectionId);
+    const activeProfile = MODEL_CLASS_PROFILES[selectedModelProfile];
+    const report = buildDemoSessionReport({
+      sourceBadge: displaySourceBadge,
+      intersectionId: targetIntersectionId,
+      intersectionName: node?.name ?? targetIntersectionId,
+      cameraId: targetCameraId.trim() || `CAM-${targetIntersectionId}`,
+      assignedApproach: targetApproachDirection,
+      videoMeta,
+      processingDurationSec,
+      aggregates: processorRef.current.getAggregateStats(),
+      model: {
+        name: modelState.status === 'ready' ? modelState.info.name : null,
+        profileId: modelState.status === 'ready' ? (modelState.info.profileId ?? selectedModelProfile) : selectedModelProfile,
+        executionProvider: modelState.status === 'ready' ? modelState.info.executionProvider : 'unloaded',
+        supportsAutoRickshaw:
+          modelState.status === 'ready'
+            ? Boolean(modelState.info.supportsAutoRickshaw)
+            : activeProfile.supportsAutoRickshaw,
+        limitations:
+          modelState.status === 'ready' ? modelState.info.limitations : activeProfile.limitations,
+      },
+      calibrationEval,
+      fourWayIntel: currentFourWayIntel,
+      recommendationHistory,
+      errors: sessionErrors,
+    });
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    if (format === 'json') {
+      triggerTextDownload(
+        JSON.stringify(report, null, 2),
+        `urbanflow-cv-demo-${targetIntersectionId}-${stamp}.json`,
+        'application/json',
+      );
+    } else {
+      triggerTextDownload(
+        formatDemoReportText(report),
+        `urbanflow-cv-demo-${targetIntersectionId}-${stamp}.txt`,
+        'text/plain;charset=utf-8',
+      );
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="border-b border-slate-800 pb-5">
-        <h2 className="text-xl font-semibold text-slate-50">
-          Real Computer Vision Traffic Intelligence
-        </h2>
-        <p className="mt-1 text-sm text-slate-400 max-w-4xl">
-          Browser-native real vehicle detection and anonymous multi-object tracking powered by{' '}
-          <span className="text-slate-200 font-medium">ONNX Runtime Web + YOLOv8n (COCO-80)</span>.
-          Upload real MP4/WebM/MOV traffic videos to extract actual frames, detect road vehicles
-          (car, motorcycle, bus, truck, bicycle), track anonymous IDs across frames, count
-          virtual-line crossings, and connect validated measurements to Bhopal intersections. No live
-          municipal RTSP CCTV feed is connected; raw video frames stay strictly on-device.
-        </p>
-        <DataProvenanceLine
-          source={telemetry ? 'REAL_CV_INFERENCE' : 'UNCONFIGURED_FEED'}
-          details={[
-            modelState.status === 'ready'
-              ? `Model: ${modelState.info.name} (${modelState.info.executionProvider.toUpperCase()})`
-              : 'Model: Not Loaded',
-            'Privacy: Anonymous Track IDs Only (No Face/Plate Recognition)',
-            'No Live Municipal RTSP CCTV',
-          ]}
-          className="mt-2"
-        />
-      </div>
-
-      {/* Model Loader & Controls Strip */}
-      <div className="rounded-lg bg-[#111827] border border-slate-800 p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Cpu className="w-4 h-4 text-cyan-400 shrink-0" />
-            <div>
-              <div className="text-sm font-semibold text-slate-100">
-                Pretrained Detection Engine — YOLOv8n (COCO-80 ONNX)
-              </div>
-              <div className="text-xs text-slate-400">
-                {modelState.status === 'ready'
-                  ? `Active (${modelState.info.executionProvider.toUpperCase()}) · Input 640×640 · Classes: car, motorcycle, bus, truck, bicycle`
-                  : modelState.status === 'loading'
-                    ? modelState.detail
-                    : 'Runs 100% locally via ONNX Runtime Web. Load pretrained weights (~12.2 MB) or select a local .onnx file.'}
-              </div>
-            </div>
-          </div>
-
+    <div className="space-y-5">
+      <PageHeader
+        meta={
+          <>
+            <span>Edge Vision</span>
+            <span aria-hidden="true">·</span>
+            <span>YOLOv8n ONNX Runtime Web</span>
+            <span aria-hidden="true">·</span>
+            <span>Primary Demo: Uploaded Traffic Video (On-Device)</span>
+          </>
+        }
+        title="Camera Intelligence & Video Inference"
+        description="Upload real traffic footage to run browser-local YOLOv8n detection, anonymous tracking, virtual counting lines, and live adaptive signal recommendations."
+        badges={
+          <>
+            <ProvenanceChip
+              kind={activeSourceKind === 'simulation_only' ? 'SIMULATED' : 'CAMERA'}
+              labelOverride={displaySourceBadge}
+            />
+            <ProvenanceChip kind="SHADOW" labelOverride="ON-DEVICE ONLY" />
+          </>
+        }
+        actions={
           <div className="flex flex-wrap items-center gap-2">
+            <StatusBadge
+              tone={
+                processingStatus === 'processing'
+                  ? 'good'
+                  : processingStatus === 'error'
+                    ? 'critical'
+                    : processingStatus === 'ready' || processingStatus === 'completed'
+                      ? 'info'
+                      : 'neutral'
+              }
+            >
+              {pipelineStatusLabel[processingStatus]}
+            </StatusBadge>
+            <StatusBadge
+              tone={
+                modelState.status === 'ready'
+                  ? 'good'
+                  : modelState.status === 'error'
+                    ? 'critical'
+                    : modelState.status === 'loading'
+                      ? 'warning'
+                      : 'neutral'
+              }
+            >
+              {modelStatusLabel}
+            </StatusBadge>
             <button
               type="button"
-              disabled={modelState.status === 'loading'}
-              onClick={() => void handleLoadPretrainedModel()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium disabled:opacity-50 transition-colors"
+              disabled={!videoMeta && !telemetry && recommendationHistory.length === 0}
+              onClick={() => handleDownloadDemoReport('json')}
+              className={BUTTON_SECONDARY}
+              title="Download genuine session report as JSON"
             >
-              <Cpu className="w-3.5 h-3.5" />
-              <span>
-                {modelState.status === 'ready'
-                  ? 'Reload YOLOv8n ONNX'
-                  : modelState.status === 'loading'
-                    ? `Loading ${modelState.progressPct}%`
-                    : 'Load YOLOv8n (12.2 MB)'}
+              <Download className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <span>Export JSON</span>
+            </button>
+            <button
+              type="button"
+              disabled={!videoMeta && !telemetry && recommendationHistory.length === 0}
+              onClick={() => handleDownloadDemoReport('txt')}
+              className={BUTTON_SECONDARY}
+              title="Download genuine session summary as TXT"
+            >
+              <FileText className="w-3.5 h-3.5 text-[#22C55E]" />
+              <span>Export TXT</span>
+            </button>
+          </div>
+        }
+      />
+
+      {/* Mandatory Live CCTV Authorization Banner */}
+      <NoticeBanner tone="warning">
+        <strong>Uploaded traffic video is the primary demonstration source.</strong> Live municipal RTSP/ONVIF CCTV is <strong>NOT connected</strong> — requires municipal authorization. Browser webcam input is optional and strictly permission-based.
+      </NoticeBanner>
+
+      {/* Observable 7-Stage End-to-End Pipeline Status Panel */}
+      <CvPipelineStatusPanel
+        stages={pipelineStages}
+        autoStreamActive={autoStreamControl}
+        dataSourceBadge={displaySourceBadge}
+      />
+
+      {/* 3-Column Control Room Layout (3 / 6 / 3 for large video demo stage) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+        {/* LEFT COLUMN (3 cols): Upload, Model & Playback Controls */}
+        <div className="xl:col-span-3 space-y-4">
+          {/* Model Loader */}
+          <SectionCard
+            title={
+              <span className="flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-[#22D3EE]" />
+                <span>1. YOLOv8n ONNX Model</span>
               </span>
-            </button>
-
-            <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-xs text-slate-200 cursor-pointer">
-              <Upload className="w-3.5 h-3.5" />
-              <span>Local .onnx</span>
-              <input
-                type="file"
-                accept=".onnx"
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.currentTarget.value = '';
-                  void handleLoadLocalOnnx(file);
-                }}
-              />
-            </label>
-          </div>
-        </div>
-
-        {modelState.status === 'loading' && (
-          <div className="space-y-1">
-            <div className="h-1.5 w-full bg-slate-800 rounded overflow-hidden">
-              <div
-                className="h-full bg-cyan-500 transition-all duration-200"
-                style={{ width: `${modelState.progressPct}%` }}
-              />
-            </div>
-          </div>
-        )}
-
-        {modelState.status === 'error' && (
-          <div className="rounded-md bg-red-950/50 border border-red-800/80 px-3 py-2.5 text-xs text-red-200 flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-              <div>
-                <div className="font-semibold text-red-300">Model Loading Error (No Fallback Fake Detections)</div>
-                <div className="mt-0.5">{modelState.error}</div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleLoadPretrainedModel()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-red-900/60 hover:bg-red-800/70 border border-red-700/70 text-red-100 text-[11px] font-medium shrink-0"
-            >
-              <RefreshCw className="w-3 h-3" />
-              <span>Retry Model Load</span>
-            </button>
-          </div>
-        )}
-
-        {modelState.status === 'ready' && (
-          <div className="text-[11px] text-slate-400 bg-[#0B1120] border border-slate-800/80 rounded-md px-3 py-2 space-y-1">
-            <div className="text-emerald-400 font-medium flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>{modelState.info.privacyGuarantee}</span>
-            </div>
-            <div>
-              <span className="text-slate-300 font-medium">Known model limitations: </span>
-              {YOLOV8_MODEL_LIMITATIONS[0]} {YOLOV8_MODEL_LIMITATIONS[2]}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Main Split: Video Processor (left 7 cols) + Configuration & Persistence (right 5 cols) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <div className="xl:col-span-7 space-y-5">
-          {/* Video Input, Synchronized Detection Overlay & Playback Controls */}
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-100">
-                  Uploaded Traffic Video &amp; Live Detection Overlay
-                </h3>
-                <div className="text-xs text-slate-400 mt-0.5">
-                  {videoMeta && videoMeta.width > 0
-                    ? `${videoMeta.fileName} · ${videoMeta.width}×${videoMeta.height} · ${videoMeta.durationSeconds}s · ${(videoMeta.fileSizeBytes / (1024 * 1024)).toFixed(2)} MB`
-                    : 'Upload MP4, WebM, OGG, or MOV traffic video (up to 250 MB / 30 min)'}
-                </div>
-              </div>
-
-              <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium cursor-pointer transition-colors">
+            }
+            subtitle={
+              modelState.status === 'ready'
+                ? `Ready (${modelState.info.executionProvider.toUpperCase()}) · 640×640`
+                : modelState.status === 'loading'
+                  ? modelState.detail
+                  : 'Load pretrained COCO-80 (~12.2 MB) or select local .onnx file.'
+            }
+          >
+            <div className="flex flex-col gap-2 text-xs">
+              <button
+                type="button"
+                disabled={modelState.status === 'loading'}
+                onClick={() => void handleLoadPretrainedModel()}
+                className={`${BUTTON_PRIMARY} w-full`}
+              >
+                <Cpu className="w-3.5 h-3.5" />
+                <span>
+                  {modelState.status === 'ready'
+                    ? 'Reload YOLOv8n'
+                    : modelState.status === 'loading'
+                      ? `Loading ${modelState.progressPct}%`
+                      : 'Load YOLOv8n (12.2 MB)'}
+                </span>
+              </button>
+              <label className="space-y-1 block text-[11px]">
+                <span className="text-[var(--uf-text-secondary)]">Model Class Profile</span>
+                <select
+                  aria-label="ONNX Model Class Profile"
+                  value={selectedModelProfile}
+                  onChange={(e) =>
+                    setSelectedModelProfile(e.target.value as ModelClassProfile['id'])
+                  }
+                  className={SELECT_CLS}
+                >
+                  <option value="coco80_yolov8n">
+                    {MODEL_CLASS_PROFILES.coco80_yolov8n.name}
+                  </option>
+                  <option value="indian_traffic_custom">
+                    {MODEL_CLASS_PROFILES.indian_traffic_custom.name}
+                  </option>
+                </select>
+                {selectedModelProfile === 'coco80_yolov8n' ? (
+                  <p className="text-[10px] text-[var(--uf-text-muted)]">
+                    Detects car, motorcycle, bus, truck, bicycle. Auto-rickshaw is NOT a native COCO-80 class.
+                  </p>
+                ) : (
+                  <p className="text-[10px] text-[#FBBF24]">
+                    Requires uploading compatible Indian-traffic-trained .onnx weights (auto/e-rickshaw not bundled).
+                  </p>
+                )}
+              </label>
+              <label className={`${BUTTON_SECONDARY} w-full cursor-pointer`}>
                 <Upload className="w-3.5 h-3.5" />
-                <span>Upload Traffic Video</span>
+                <span>Upload Local .onnx</span>
+                <input
+                  type="file"
+                  accept=".onnx"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.currentTarget.value = '';
+                    void handleLoadLocalOnnx(file);
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void handleToggleBrowserWebcam()}
+                className={`${BUTTON_SECONDARY} w-full`}
+              >
+                <Camera className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <span>
+                  {activeSourceKind === 'browser_webcam' && cameraConnStatus === 'connected'
+                    ? 'Stop Browser Webcam'
+                    : 'Use Browser Webcam (Permission)'}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setWizardOpen(true)}
+                className={`${BUTTON_SECONDARY} w-full`}
+              >
+                <Sliders className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <span>Open Calibration Wizard</span>
+              </button>
+            </div>
+            {modelState.status === 'error' && (
+              <NoticeBanner tone="error">
+                <div className="space-y-1">
+                  <div className="font-semibold">Model Error</div>
+                  <div>{modelState.error}</div>
+                  <button
+                    type="button"
+                    onClick={() => void handleLoadPretrainedModel()}
+                    className="inline-flex items-center gap-1 text-[#22D3EE] underline"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Retry</span>
+                  </button>
+                </div>
+              </NoticeBanner>
+            )}
+            {modelState.status === 'ready' && (
+              <div className="text-[11px] text-[#22C55E] flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>{modelState.info.privacyGuarantee}</span>
+              </div>
+            )}
+          </SectionCard>
+
+          {/* Video Dropzone & Target Junction */}
+          <SectionCard
+            title="2. Traffic Video (Primary Demo)"
+            subtitle="Local uploaded file — frames stay on-device."
+          >
+            <div className="space-y-3 text-xs">
+              <label className="block rounded-lg border border-dashed border-[var(--uf-accent)]/60 hover:border-[var(--uf-accent)] bg-[var(--uf-bg-secondary)] p-4 text-center cursor-pointer transition-colors space-y-1.5">
+                <Upload className="w-5 h-5 text-[var(--uf-accent)] mx-auto" />
+                <div className="font-medium text-[var(--uf-text-primary)]">Upload Traffic Video</div>
+                <div className="text-[11px] text-[var(--uf-text-muted)]">MP4, WebM, MOV, OGG · Max 250 MB</div>
                 <input
                   type="file"
                   accept="video/mp4,video/webm,video/ogg,video/quicktime,.mp4,.webm,.ogv,.mov"
@@ -1083,24 +1561,142 @@ export function CameraIntelligencePage({
                   }}
                 />
               </label>
+
+              {videoMeta && videoMeta.width > 0 && (
+                <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] px-2.5 py-2 font-mono text-[11px] text-[var(--uf-text-secondary)] tabular-nums">
+                  <div className="text-[var(--uf-text-primary)] truncate">{videoMeta.fileName}</div>
+                  <div>
+                    {videoMeta.width}×{videoMeta.height} · {videoMeta.durationSeconds}s
+                  </div>
+                </div>
+              )}
+
+              <label className="space-y-1 block">
+                <span className="text-[var(--uf-text-secondary)]">Assigned Intersection</span>
+                <select
+                  value={targetIntersectionId}
+                  onChange={(e) => setTargetIntersectionId(e.target.value)}
+                  className={SELECT_CLS}
+                >
+                  {network.intersections.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="grid grid-cols-1 2xl:grid-cols-2 gap-2">
+                <label className="space-y-1 block">
+                  <span className="text-[var(--uf-text-secondary)]">Camera ID</span>
+                  <input
+                    type="text"
+                    value={targetCameraId}
+                    onChange={(e) => setTargetCameraId(e.target.value)}
+                    className={`${INPUT_CLS} font-mono`}
+                  />
+                </label>
+                <label className="space-y-1 block">
+                  <span className="text-[var(--uf-text-secondary)]">Approach</span>
+                  <select
+                    value={targetApproachDirection}
+                    onChange={(e) => setTargetApproachDirection(e.target.value as CardinalDirection)}
+                    className={SELECT_CLS}
+                  >
+                    <option value="N">North (N)</option>
+                    <option value="S">South (S)</option>
+                    <option value="E">East (E)</option>
+                    <option value="W">West (W)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={!pipelineReadiness.canStartDetection}
+                  onClick={() => void handleToggleProcessing()}
+                  className={BUTTON_PRIMARY}
+                >
+                  {processingStatus === 'processing' ? (
+                    <>
+                      <Pause className="w-3.5 h-3.5" />
+                      <span>Pause</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="w-3.5 h-3.5" />
+                      <span>{processingStatus === 'paused' ? 'Resume' : 'Start'}</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={processingStatus !== 'processing' && processingStatus !== 'paused'}
+                  onClick={handleStopProcessing}
+                  className={BUTTON_SECONDARY}
+                >
+                  <Square className="w-3.5 h-3.5 text-[#EF4444]" />
+                  <span>Stop</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!pipelineReadiness.canStartDetection}
+                  onClick={() => void handleStepFrame()}
+                  className={BUTTON_SECONDARY}
+                >
+                  <StepForward className="w-3.5 h-3.5" />
+                  <span>Step</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!videoUrl}
+                  onClick={handleResetAnalysis}
+                  className={BUTTON_SECONDARY}
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+              </div>
+              {pipelineReadiness.blockingReason && (
+                <div className="text-[11px] text-[#94A3B8]">{pipelineReadiness.blockingReason}</div>
+              )}
             </div>
+          </SectionCard>
+        </div>
 
-            {videoError && (
-              <div className="rounded-md bg-red-950/50 border border-red-800/80 px-3 py-2.5 text-xs text-red-200 flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
-                <span>{videoError}</span>
+        {/* CENTER COLUMN (6 cols): Large Synchronized Video + Overlay Stage */}
+        <div className="xl:col-span-6 space-y-4">
+          <SectionCard
+            title="Detection Stage & Live Overlay"
+            right={
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {[
+                  ['Boxes', showBoxes, setShowBoxes],
+                  ['IDs', showTrackIds, setShowTrackIds],
+                  ['Lines', showCountingLines, setShowCountingLines],
+                ].map(([label, val, setter]) => (
+                  <button
+                    key={label as string}
+                    type="button"
+                    aria-pressed={val as boolean}
+                    onClick={() => (setter as (v: boolean) => void)(!(val as boolean))}
+                    className={`px-2 py-1 rounded-md border transition-colors ${
+                      val
+                        ? 'border-[#22D3EE]/50 bg-[#16213A] text-[#22D3EE]'
+                        : 'border-[#22304D] bg-[#0B1220] text-[#64748B] hover:text-[#E6EDF7]'
+                    }`}
+                  >
+                    {label as string}
+                  </button>
+                ))}
               </div>
-            )}
+            }
+          >
+            {videoError && <NoticeBanner tone="error">{videoError}</NoticeBanner>}
+            {processingError && <NoticeBanner tone="warning">{processingError}</NoticeBanner>}
 
-            {processingError && (
-              <div className="rounded-md bg-amber-950/50 border border-amber-800/80 px-3 py-2.5 text-xs text-amber-200 flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <span>{processingError}</span>
-              </div>
-            )}
-
-            {/* Video + Synchronized Overlay Stage */}
-            <div className="relative rounded-md overflow-hidden border border-slate-800 bg-[#090D16] min-h-[300px] flex items-center justify-center">
+            <div className="relative rounded-lg overflow-hidden border border-[var(--uf-border)] bg-[var(--uf-bg)] min-h-[340px] flex items-center justify-center">
               {videoUrl ? (
                 <div className="relative w-full">
                   <video
@@ -1116,7 +1712,7 @@ export function CameraIntelligencePage({
                       stopProcessingLoop();
                       setProcessingStatus('completed');
                     }}
-                    className="w-full max-h-[420px] object-contain block bg-black"
+                    className="w-full max-h-[460px] object-contain block bg-black"
                   />
                   <canvas
                     ref={overlayCanvasRef}
@@ -1124,381 +1720,405 @@ export function CameraIntelligencePage({
                   />
                 </div>
               ) : (
-                <div className="p-8 text-center space-y-2 max-w-md">
-                  <Video className="w-8 h-8 text-slate-600 mx-auto" />
-                  <div className="text-sm font-medium text-slate-300">
-                    No Traffic Video Loaded
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    Synthetic canvas rectangles have been removed. Load the YOLOv8n ONNX model and
-                    upload a real road video (MP4/WebM/MOV) to run real vehicle detection and
-                    tracking.
+                <div className="p-8 text-center space-y-2 max-w-sm">
+                  <Video className="w-8 h-8 text-[var(--uf-text-muted)] mx-auto" />
+                  <div className="text-sm font-medium text-[var(--uf-text-primary)]">No Video Uploaded</div>
+                  <p className="text-xs text-[var(--uf-text-secondary)]">
+                    Load the YOLOv8n model and upload an MP4/WebM/MOV traffic video on the left to
+                    run browser-local inference.
                   </p>
                 </div>
               )}
             </div>
 
-            {/* Playback, Inference Rate & Frame Progress */}
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={!pipelineReadiness.canStartDetection}
-                    onClick={() => void handleToggleProcessing()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                  >
-                    {processingStatus === 'processing' ? (
-                      <>
-                        <Pause className="w-3.5 h-3.5" />
-                        <span>Pause</span>
-                      </>
-                    ) : processingStatus === 'paused' || processingStatus === 'stopped' ? (
-                      <>
-                        <Play className="w-3.5 h-3.5" />
-                        <span>Resume Detection</span>
-                      </>
-                    ) : processingStatus === 'completed' ? (
-                      <>
-                        <Play className="w-3.5 h-3.5" />
-                        <span>Restart Detection</span>
-                      </>
-                    ) : (
-                      <>
-                        <Play className="w-3.5 h-3.5" />
-                        <span>Start Real Detection</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={processingStatus !== 'processing' && processingStatus !== 'paused'}
-                    onClick={handleStopProcessing}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-xs text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <Square className="w-3.5 h-3.5 text-rose-400" />
-                    <span>Stop</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={!pipelineReadiness.canStartDetection}
-                    onClick={() => void handleStepFrame()}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-xs text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <StepForward className="w-3.5 h-3.5" />
-                    <span>Step Frame</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={!videoUrl}
-                    onClick={handleResetAnalysis}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-xs text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset</span>
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono tabular-nums text-slate-400">
-                  <span className="px-2 py-0.5 rounded bg-[#0B1120] border border-slate-800 text-slate-200">
-                    {pipelineStatusLabel[processingStatus]}
-                  </span>
-                  <span className="px-2 py-0.5 rounded bg-[#0B1120] border border-slate-800 text-cyan-300">
-                    {modelStatusLabel}
-                  </span>
-                  <span>
-                    Frame: <span className="text-slate-100">{telemetry?.frameIndex ?? 0}</span>
-                  </span>
-                  <span>
-                    FPS:{' '}
-                    <span className="text-cyan-400">{telemetry?.processingFps ?? 0}</span>
-                  </span>
-                </div>
+            <div className="space-y-1.5">
+              <div className="h-1.5 w-full bg-[var(--uf-bg)] rounded overflow-hidden">
+                <div
+                  className="h-full bg-[var(--uf-accent)] transition-all duration-150"
+                  style={{ width: `${progressPct}%` }}
+                />
               </div>
-
-              {pipelineReadiness.blockingReason && (
-                <div className="text-[11px] text-slate-400 bg-[#0B1120] border border-slate-800/80 rounded px-2.5 py-1.5">
-                  {pipelineReadiness.blockingReason}
-                </div>
-              )}
-
-              {/* Frame progress bar */}
-              <div className="space-y-1">
-                <div className="h-1.5 w-full bg-slate-800 rounded overflow-hidden">
-                  <div
-                    className="h-full bg-blue-500 transition-all duration-150"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500">
-                  <span>
-                    Video Time: {currentTimeSec.toFixed(1)}s /{' '}
-                    {videoMeta?.durationSeconds ? `${videoMeta.durationSeconds}s` : '0.0s'} ({progressPct}%)
-                  </span>
-                  <span>
-                    Inference: {telemetry ? `${telemetry.inferenceMs} ms` : '—'} · Confidence:{' '}
-                    {telemetry ? `${(telemetry.meanConfidence * 100).toFixed(1)}%` : '—'}
-                  </span>
-                </div>
-              </div>
-
-              {/* Inference tuning sliders */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1 border-t border-slate-800 text-xs">
-                <label className="space-y-1">
-                  <div className="flex justify-between text-slate-400">
-                    <span>Confidence Threshold</span>
-                    <span className="font-mono text-slate-200">
-                      {(confidenceThreshold * 100).toFixed(0)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0.2}
-                    max={0.8}
-                    step={0.05}
-                    value={confidenceThreshold}
-                    onChange={(e) => setConfidenceThreshold(Number(e.target.value))}
-                    className="w-full accent-cyan-500"
-                  />
-                </label>
-
-                <label className="space-y-1">
-                  <div className="flex justify-between text-slate-400">
-                    <span>Target Sample Rate</span>
-                    <span className="font-mono text-slate-200">{targetFps} FPS</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={2}
-                    max={10}
-                    step={1}
-                    value={targetFps}
-                    onChange={(e) => setTargetFps(Number(e.target.value))}
-                    className="w-full accent-cyan-500"
-                  />
-                </label>
+              <div className="flex justify-between text-[11px] font-mono tabular-nums text-[var(--uf-text-secondary)]">
+                <span>
+                  {currentTimeSec.toFixed(1)}s / {videoMeta?.durationSeconds ?? 0}s ({progressPct}%)
+                </span>
+                <span>
+                  Frame {telemetry?.frameIndex ?? 0} · {telemetry?.inferenceMs ?? '—'} ms
+                </span>
               </div>
             </div>
-          </div>
 
-          {/* Live Traffic Measurements & Active Tracks */}
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-100">
-                Measured Traffic Telemetry (Real Frame Inference)
-              </h3>
-              <span className="text-[11px] font-mono text-slate-500">
-                {telemetry ? `Measured ${telemetry.measuredAtIso}` : 'Awaiting processed video frames'}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[var(--uf-border)] text-xs">
+              <label className="space-y-1">
+                <div className="flex justify-between text-[var(--uf-text-secondary)]">
+                  <span>Confidence</span>
+                  <span className="font-mono tabular-nums text-[var(--uf-text-primary)]">
+                    {(confidenceThreshold * 100).toFixed(0)}%
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={0.8}
+                  step={0.05}
+                  value={confidenceThreshold}
+                  onChange={(e) => setConfidenceThreshold(Number(e.target.value))}
+                  className="w-full accent-[#22D3EE]"
+                />
+              </label>
+              <label className="space-y-1">
+                <div className="flex justify-between text-[var(--uf-text-secondary)]">
+                  <span>Sample FPS</span>
+                  <span className="font-mono tabular-nums text-[var(--uf-text-primary)]">{targetFps} FPS</span>
+                </div>
+                <input
+                  type="range"
+                  min={2}
+                  max={10}
+                  step={1}
+                  value={targetFps}
+                  onChange={(e) => setTargetFps(Number(e.target.value))}
+                  className="w-full accent-[#22D3EE]"
+                />
+              </label>
+            </div>
+
+            {/* Session Metrics & Honest Limitations Strip */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-[var(--uf-border)] text-[11px] font-mono tabular-nums">
+              <div className="rounded bg-[#0B1220] border border-[var(--uf-border)] px-2.5 py-1.5">
+                <div className="font-sans text-[10px] text-[var(--uf-text-muted)]">Total Dets</div>
+                <div className="font-semibold text-[var(--uf-text-primary)]">{currentAggregates.totalDetections}</div>
+              </div>
+              <div className="rounded bg-[#0B1220] border border-[var(--uf-border)] px-2.5 py-1.5">
+                <div className="font-sans text-[10px] text-[var(--uf-text-muted)]">Calibration</div>
+                <div className={`font-semibold ${calibrationEval.valid ? 'text-[#22C55E]' : 'text-[#FBBF24]'}`}>
+                  {calibrationEval.valid ? 'Valid' : 'Uncalibrated'}
+                </div>
+              </div>
+              <div className="rounded bg-[#0B1220] border border-[var(--uf-border)] px-2.5 py-1.5">
+                <div className="font-sans text-[10px] text-[var(--uf-text-muted)]">Run Time</div>
+                <div className="font-semibold text-[var(--uf-text-primary)]">{processingDurationSec.toFixed(1)}s</div>
+              </div>
+              <div className="rounded bg-[#0B1220] border border-[var(--uf-border)] px-2.5 py-1.5">
+                <div className="font-sans text-[10px] text-[var(--uf-text-muted)]">Avg Latency</div>
+                <div className="font-semibold text-[var(--uf-text-primary)]">{telemetry ? `${telemetry.inferenceMs}ms` : '—'}</div>
+              </div>
+            </div>
+            <div className="text-[10px] text-[var(--uf-text-muted)] leading-relaxed">
+              Limitations: {MODEL_CLASS_PROFILES[selectedModelProfile].limitations[0]} Uncalibrated feeds suppress speed (null). Tracking uses browser constant-velocity IoU/centroid (not server-side ByteTrack).
+            </div>
+          </SectionCard>
+
+          {/* Active Tracked Entities */}
+          <SectionCard
+            title="Active Anonymous Tracks"
+            right={
+              <span className="text-xs font-mono tabular-nums text-[var(--uf-text-secondary)]">
+                {telemetry?.activeTracks.filter((t) => t.missedFrames === 0).length ?? 0} active
               </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="text-slate-400">Active Vehicles</div>
-                <div className="mt-1 text-lg font-mono tabular-nums font-semibold text-slate-100">
-                  {telemetry?.detections.length ?? 0}
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  {telemetry?.activeTracks.filter((t) => t.missedFrames === 0).length ?? 0} tracked IDs
-                </div>
-              </div>
-
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="text-slate-400">Line Crossings</div>
-                <div className="mt-1 text-lg font-mono tabular-nums font-semibold text-emerald-400">
-                  {telemetry?.totalCrossings ?? 0}
-                </div>
-                <div className="text-[11px] text-slate-500 font-mono tabular-nums">
-                  Flow ~{telemetry?.flowVehPerHr ?? 0} veh/hr
-                </div>
-              </div>
-
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="text-slate-400">Calibrated Speed</div>
-                <div className="mt-1 text-lg font-mono tabular-nums font-semibold text-cyan-400">
-                  {telemetry?.calibratedAvgSpeedKmh !== null &&
-                  telemetry?.calibratedAvgSpeedKmh !== undefined
-                    ? `${telemetry.calibratedAvgSpeedKmh} km/h`
-                    : 'N/A'}
-                </div>
-                <div className="text-[11px] text-amber-300/90">
-                  {calibrationEval.valid ? 'Calibrated planar ref' : 'Uncalibrated camera'}
-                </div>
-              </div>
-
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="text-slate-400">Est. Queue / State</div>
-                <div className="mt-1 text-lg font-mono tabular-nums font-semibold text-slate-100">
-                  {telemetry?.estimatedQueueCount ?? 0}{' '}
-                  <span className="text-xs font-normal uppercase text-amber-400">
-                    {telemetry?.congestionLevel ?? 'free'}
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-500">Monocular estimate</div>
-              </div>
-            </div>
-
-            {/* Direction-Wise & Class-Wise Breakdown */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3 space-y-2">
-                <div className="text-slate-300 font-medium">Direction-Wise Crossings</div>
-                <div className="grid grid-cols-4 gap-2 text-center font-mono tabular-nums">
-                  {(['N', 'S', 'E', 'W'] as const).map((dir) => (
-                    <div key={dir} className="rounded bg-[#111827] border border-slate-800 py-1.5">
-                      <div className="text-slate-500">{dir}</div>
-                      <div className="text-slate-100 font-semibold">
-                        {telemetry?.directionCounts[dir] ?? 0}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3 space-y-2">
-                <div className="text-slate-300 font-medium">Counted Vehicle Classes</div>
-                <div className="grid grid-cols-5 gap-1.5 text-center font-mono tabular-nums text-[11px]">
-                  {(['car', 'motorcycle', 'bus', 'truck', 'bicycle'] as const).map((cls) => (
-                    <div key={cls} className="rounded bg-[#111827] border border-slate-800 py-1.5">
-                      <div className="text-slate-500 truncate px-0.5">{cls.slice(0, 4)}</div>
-                      <div className="text-slate-100 font-semibold">
-                        {telemetry?.classCounts[cls] ?? 0}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="text-[11px] text-slate-500 leading-relaxed">
-              <span className="text-slate-400 font-medium">Queue &amp; speed caveats: </span>
-              {QUEUE_ESTIMATION_LIMITATION_NOTE}
-            </div>
-
-            {/* Active Anonymous Tracks Table */}
-            <div className="border-t border-slate-800 pt-3">
-              <div className="text-xs font-medium text-slate-300 mb-2">
-                Active Anonymous Vehicle Tracks (Ephemeral IDs)
-              </div>
-              {!telemetry || telemetry.activeTracks.filter((t) => t.missedFrames === 0).length === 0 ? (
-                <div className="text-xs text-slate-500 py-3">
-                  No active vehicles detected in the current frame.
-                </div>
-              ) : (
-                <div className="overflow-x-auto max-h-48 overflow-y-auto">
-                  <table className="w-full text-left border-collapse text-xs font-mono">
-                    <thead>
-                      <tr className="border-b border-slate-800 text-slate-400">
-                        <th className="py-1.5 pr-3">Track ID</th>
-                        <th className="py-1.5 pr-3">Class</th>
-                        <th className="py-1.5 pr-3">Conf</th>
-                        <th className="py-1.5 pr-3">Dir</th>
-                        <th className="py-1.5 pr-3">Speed</th>
-                        <th className="py-1.5">State</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/60">
-                      {telemetry.activeTracks
-                        .filter((t) => t.missedFrames === 0)
-                        .slice(0, 16)
-                        .map((tr) => (
-                          <tr key={tr.trackId} className="text-slate-200">
-                            <td className="py-1.5 pr-3 text-cyan-400">{tr.trackId}</td>
-                            <td className="py-1.5 pr-3 capitalize">{tr.vehicleClass}</td>
-                            <td className="py-1.5 pr-3">{(tr.confidence * 100).toFixed(0)}%</td>
-                            <td className="py-1.5 pr-3">{tr.direction}</td>
-                            <td className="py-1.5 pr-3 text-slate-300">
-                              {tr.estimatedSpeedKmh !== null
-                                ? `${tr.estimatedSpeedKmh} km/h`
-                                : 'Uncalibrated'}
-                            </td>
-                            <td className="py-1.5">
-                              <span className={tr.isQueued ? 'text-red-400' : 'text-emerald-400'}>
-                                {tr.isQueued ? 'Queued' : 'Moving'}
-                              </span>
-                            </td>
-                          </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
-          </div>
+            }
+          >
+            {!telemetry || telemetry.activeTracks.filter((t) => t.missedFrames === 0).length === 0 ? (
+              <EmptyState
+                title="No active vehicles in frame"
+                description="Run or step video inference to inspect anonymous tracked detections."
+              />
+            ) : (
+              <DataTableContainer className="max-h-48 overflow-y-auto">
+                <table className="w-full text-left border-collapse text-xs font-mono">
+                  <thead className={TABLE_HEAD_CLS}>
+                    <tr>
+                      <th className={TABLE_TH_CLS}>ID</th>
+                      <th className={TABLE_TH_CLS}>Class</th>
+                      <th className={`${TABLE_TH_CLS} text-right`}>Conf</th>
+                      <th className={TABLE_TH_CLS}>Dir</th>
+                      <th className={TABLE_TH_CLS}>Track</th>
+                      <th className={TABLE_TH_CLS}>Motion</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {telemetry.activeTracks
+                      .filter((t) => t.missedFrames === 0)
+                      .slice(0, 12)
+                      .map((tr) => (
+                        <tr key={tr.trackId} className={TABLE_TR_CLS}>
+                          <td className={`${TABLE_TD_CLS} text-[var(--uf-accent)]`}>{tr.trackId}</td>
+                          <td className={`${TABLE_TD_CLS} capitalize font-sans`}>
+                            {tr.rawLabel && tr.rawLabel !== tr.vehicleClass ? tr.rawLabel : tr.vehicleClass}
+                          </td>
+                          <td className={`${TABLE_TD_CLS} text-right tabular-nums`}>
+                            {((tr.trackConfidence ?? tr.confidence) * 100).toFixed(0)}%
+                          </td>
+                          <td className={TABLE_TD_CLS}>{tr.direction}</td>
+                          <td className={TABLE_TD_CLS}>
+                            <StatusBadge tone={tr.trackState === 'confirmed' ? 'good' : 'neutral'}>
+                              {tr.trackState ?? 'tentative'}
+                            </StatusBadge>
+                          </td>
+                          <td className={TABLE_TD_CLS}>
+                            <StatusBadge tone={tr.isQueued ? 'critical' : 'good'}>
+                              {tr.isQueued ? 'Queued' : 'Moving'}
+                            </StatusBadge>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </DataTableContainer>
+            )}
+          </SectionCard>
         </div>
 
-        {/* Right Column: Counting Lines, Calibration, Intersection Integration, DB History & Camera Registry */}
-        <div className="xl:col-span-5 space-y-5">
-          {/* Virtual Counting Lines & Calibration */}
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-blue-400" />
-                <h3 className="text-sm font-semibold text-slate-100">
-                  Virtual Counting Lines &amp; Calibration
-                </h3>
-              </div>
-              <button
-                type="button"
-                disabled={countingLines.length >= 3}
-                onClick={handleAddCountingLine}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-[11px] text-slate-200 disabled:opacity-40"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Add Line</span>
-              </button>
+        {/* RIGHT COLUMN (3 cols): Live Counts, Predictive Control Push & Config Sub-Tabs */}
+        <div className="xl:col-span-3 space-y-4">
+          <SectionCard>
+            <div className="border-b border-[var(--uf-border)] pb-3">
+              <SegmentedTabs
+                ariaLabel="Camera telemetry and configuration tabs"
+                value={rightSubTab}
+                onChange={setRightSubTab}
+                items={[
+                  { id: 'counts', label: 'Live Counts & Push' },
+                  { id: 'calibration', label: 'Lines & Calibration' },
+                  { id: 'mounts', label: `Mounts (${allCameras.length})` },
+                ]}
+              />
             </div>
 
-            <div className="space-y-3">
-              {countingLines.map((line, idx) => (
-                <div
-                  key={line.id}
-                  className="rounded-md bg-[#0B1120] border border-slate-800 p-3 space-y-2 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-slate-200">{line.label}</span>
-                    {idx > 0 && (
+            {rightSubTab === 'counts' && (
+              <div className="space-y-4 text-xs">
+                <div className="grid grid-cols-2 gap-2.5 font-mono tabular-nums">
+                  <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3">
+                    <div className="font-sans text-[var(--uf-text-secondary)]">Line Crossings</div>
+                    <div className="mt-1 text-lg font-semibold text-[#22C55E]">
+                      {telemetry?.totalCrossings ?? 0}
+                    </div>
+                    <div className="text-[11px] text-[var(--uf-text-muted)]">
+                      ~{telemetry?.flowVehPerHr ?? 0} veh/hr
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3">
+                    <div className="font-sans text-[var(--uf-text-secondary)]">FPS / Confidence</div>
+                    <div className="mt-1 text-lg font-semibold text-[var(--uf-accent)]">
+                      {telemetry?.processingFps ?? 0} fps
+                    </div>
+                    <div className="text-[11px] text-[var(--uf-text-muted)]">
+                      {telemetry ? `${(telemetry.meanConfidence * 100).toFixed(0)}% conf` : 'Idle'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Class breakdown */}
+                <div className="space-y-1.5">
+                  <div className="text-[var(--uf-text-secondary)] font-medium">Counts by Class (CAMERA)</div>
+                  <div className="grid grid-cols-5 gap-1.5 text-center font-mono tabular-nums">
+                    {(
+                      [
+                        ['car', 'Car', 'Car'],
+                        ['motorcycle', 'Moto', 'Motorcycle'],
+                        ['bus', 'Bus', 'Bus'],
+                        ['truck', 'Truck', 'Truck'],
+                        ['bicycle', 'Bike', 'Bicycle'],
+                      ] as const
+                    ).map(([cls, shortLabel, fullLabel]) => (
+                      <div
+                        key={cls}
+                        title={fullLabel}
+                        className="rounded bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] py-1.5"
+                      >
+                        <div className="text-[10px] text-[var(--uf-text-muted)] truncate px-0.5">
+                          {shortLabel}
+                        </div>
+                        <div className="text-[var(--uf-text-primary)] font-semibold">
+                          {telemetry?.classCounts[cls] ?? 0}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Direction breakdown */}
+                <div className="space-y-1.5">
+                  <div className="text-[#94A3B8] font-medium">Direction Crossings</div>
+                  <div className="grid grid-cols-4 gap-2 text-center font-mono">
+                    {(['N', 'S', 'E', 'W'] as const).map((dir) => (
+                      <div key={dir} className="rounded bg-[#0B1220] border border-[#22304D] py-1.5">
+                        <div className="text-[10px] text-[#64748B]">{dir}</div>
+                        <div className="text-[#E6EDF7] font-semibold">
+                          {telemetry?.directionCounts[dir] ?? 0}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-[#64748B] leading-relaxed">
+                  {QUEUE_ESTIMATION_LIMITATION_NOTE}
+                </div>
+
+                {/* Auto-stream & Push buttons */}
+                <div className="border-t border-[#22304D] pt-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="inline-flex items-center gap-2 text-[var(--uf-text-secondary)] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoStreamControl}
+                        onChange={(e) => setAutoStreamControl(e.target.checked)}
+                        className="rounded accent-[#22D3EE]"
+                      />
+                      <span>Auto-stream packets ({recordedCvTraceCount} trace)</span>
+                    </label>
+                    {recordedCvTraceCount > 0 && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setCountingLines((prev) => prev.filter((l) => l.id !== line.id))
-                        }
-                        className="text-slate-500 hover:text-red-400"
-                        aria-label={`Remove ${line.label}`}
+                        onClick={() => setConfirmClearTrace(true)}
+                        className="text-[11px] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] underline"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        Clear
                       </button>
                     )}
                   </div>
 
-                  <label className="block space-y-1">
-                    <div className="flex justify-between text-[11px] text-slate-400">
-                      <span>Vertical Position (Y)</span>
-                      <span className="font-mono text-slate-200">
-                        {Math.round(line.y1 * 100)}%
-                      </span>
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      disabled={!telemetry || syncingTelemetry}
+                      onClick={() => void handlePushToIntersection()}
+                      className={`${BUTTON_PRIMARY} w-full`}
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{syncingTelemetry ? 'Syncing...' : 'Send to Predictive Control'}</span>
+                    </button>
+                    <div className="grid grid-cols-1 2xl:grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={reportingFailure}
+                        title="Simulate camera disconnect to verify automatic fallback to simulation"
+                        onClick={() => void handleManualCameraFallback()}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-2.5 py-1.5 rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/10 hover:bg-[#F59E0B]/20 text-[#F59E0B] font-medium whitespace-nowrap disabled:opacity-40"
+                      >
+                        <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                        <span>{reportingFailure ? 'Fallback...' : 'Test Fallback'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!telemetry || savingSummary}
+                        onClick={() => void handleSaveSummaryToDb()}
+                        className={`${BUTTON_SECONDARY} whitespace-nowrap`}
+                      >
+                        <Database className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
+                        <span>{savingSummary ? 'Saving...' : 'Save Summary'}</span>
+                      </button>
                     </div>
-                    <input
-                      type="range"
-                      min={0.15}
-                      max={0.88}
-                      step={0.02}
-                      value={line.y1}
-                      onChange={(e) => {
-                        const y = Number(e.target.value);
-                        setCountingLines((prev) =>
-                          prev.map((l) => (l.id === line.id ? { ...l, y1: y, y2: y } : l)),
-                        );
-                      }}
-                      className="w-full accent-blue-500"
-                    />
-                  </label>
+                  </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-[11px]">
-                    <label className="space-y-1">
-                      <span className="text-slate-400 block">Upward Crossing</span>
+                  {telemetryFeedback && (
+                    <NoticeBanner tone={telemetryFeedback.type === 'error' ? 'error' : 'info'}>
+                      {telemetryFeedback.text}
+                    </NoticeBanner>
+                  )}
+                  {summaryFeedback && (
+                    <NoticeBanner tone={summaryFeedback.type === 'error' ? 'error' : 'success'}>
+                      {summaryFeedback.text}
+                    </NoticeBanner>
+                  )}
+                </div>
+
+                {/* Saved CV Sessions */}
+                <div className="border-t border-[#22304D] pt-3 space-y-2">
+                  <div className="flex justify-between text-[#94A3B8]">
+                    <span>Saved Summaries (Cloud SQL)</span>
+                    <span className="font-mono">{persistedCvSessions.length}</span>
+                  </div>
+                  {persistedCvSessions.length === 0 ? (
+                    <div className="text-[var(--uf-text-muted)]">
+                      {user ? 'No saved video sessions yet.' : 'Sign in to archive CV summaries.'}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[var(--uf-border)]/70 max-h-40 overflow-y-auto">
+                      {persistedCvSessions.map((sess) => (
+                        <div key={sess.id} className="py-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[var(--uf-text-primary)] truncate">{sess.videoFileName}</div>
+                            <div className="text-[10px] font-mono tabular-nums text-[var(--uf-text-muted)]">
+                              {sess.intersectionId} · {sess.totalCrossings} crossings
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteSummaryId(sess.id)}
+                            className="p-1 rounded-md text-[var(--uf-text-muted)] hover:text-[#EF4444] hover:bg-[var(--uf-raised)] transition-colors shrink-0"
+                            aria-label="Delete saved CV summary"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {rightSubTab === 'calibration' && (
+              <div className="space-y-4 text-xs">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 font-medium text-[#E6EDF7]">
+                    <Sliders className="w-3.5 h-3.5 text-[#22D3EE]" />
+                    <span>Virtual Counting Lines</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={countingLines.length >= 3}
+                    onClick={handleAddCountingLine}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#22304D] bg-[#16213A] text-[11px] text-[#E6EDF7] disabled:opacity-40"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Add Line</span>
+                  </button>
+                </div>
+
+                {countingLines.map((line, idx) => (
+                  <div
+                    key={line.id}
+                    className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-[#E6EDF7]">{line.label}</span>
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCountingLines((prev) => prev.filter((l) => l.id !== line.id))
+                          }
+                          className="text-[#64748B] hover:text-[#EF4444]"
+                          aria-label={`Remove ${line.label}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    <label className="block space-y-1">
+                      <div className="flex justify-between text-[11px] text-[#94A3B8]">
+                        <span>Vertical Position</span>
+                        <span className="font-mono text-[#E6EDF7]">{Math.round(line.y1 * 100)}%</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.15}
+                        max={0.88}
+                        step={0.02}
+                        value={line.y1}
+                        onChange={(e) => {
+                          const y = Number(e.target.value);
+                          setCountingLines((prev) =>
+                            prev.map((l) => (l.id === line.id ? { ...l, y1: y, y2: y } : l)),
+                          );
+                        }}
+                        className="w-full accent-[#22D3EE]"
+                      />
+                    </label>
+                    <div className="grid grid-cols-2 gap-2 text-[11px]">
                       <select
                         value={line.positiveDirection}
                         onChange={(e) =>
@@ -1510,16 +2130,13 @@ export function CameraIntelligencePage({
                             ),
                           )
                         }
-                        className="w-full rounded bg-[#111827] border border-slate-700 px-2 py-1 text-slate-100"
+                        className="rounded bg-[#111A2E] border border-[#22304D] px-2 py-1 text-[#E6EDF7]"
                       >
-                        <option value="N">North (N)</option>
-                        <option value="S">South (S)</option>
-                        <option value="E">East (E)</option>
-                        <option value="W">West (W)</option>
+                        <option value="N">+N</option>
+                        <option value="S">+S</option>
+                        <option value="E">+E</option>
+                        <option value="W">+W</option>
                       </select>
-                    </label>
-                    <label className="space-y-1">
-                      <span className="text-slate-400 block">Downward Crossing</span>
                       <select
                         value={line.negativeDirection}
                         onChange={(e) =>
@@ -1531,547 +2148,584 @@ export function CameraIntelligencePage({
                             ),
                           )
                         }
-                        className="w-full rounded bg-[#111827] border border-slate-700 px-2 py-1 text-slate-100"
+                        className="rounded bg-[#111A2E] border border-[#22304D] px-2 py-1 text-[#E6EDF7]"
                       >
-                        <option value="S">South (S)</option>
-                        <option value="N">North (N)</option>
-                        <option value="E">East (E)</option>
-                        <option value="W">West (W)</option>
+                        <option value="S">-S</option>
+                        <option value="N">-N</option>
+                        <option value="E">-E</option>
+                        <option value="W">-W</option>
                       </select>
+                    </div>
+                  </div>
+                ))}
+
+                <div className="border-t border-[#22304D] pt-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-[#E6EDF7]">Planar Speed Calibration</span>
+                    <label className="inline-flex items-center gap-1.5 cursor-pointer text-[#94A3B8]">
+                      <input
+                        type="checkbox"
+                        checked={calibration.enabled}
+                        onChange={(e) =>
+                          setCalibration((prev) => ({ ...prev, enabled: e.target.checked }))
+                        }
+                        className="accent-[#22D3EE]"
+                      />
+                      <span>Enable</span>
                     </label>
                   </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Camera Calibration */}
-            <div className="border-t border-slate-800 pt-4 space-y-3 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-slate-200">
-                  Camera Speed Calibration (Pixel-to-Meter)
-                </span>
-                <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={calibration.enabled}
-                    onChange={(e) =>
-                      setCalibration((prev) => ({ ...prev, enabled: e.target.checked }))
-                    }
-                    className="rounded accent-cyan-500"
-                  />
-                  <span>Enable</span>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <label className="space-y-1">
-                  <span className="text-slate-400 block">Ground Distance (m)</span>
-                  <input
-                    type="number"
-                    min={0.5}
-                    max={200}
-                    step={0.5}
-                    disabled={!calibration.enabled}
-                    value={calibration.referenceMeters}
-                    onChange={(e) =>
-                      setCalibration((prev) => ({
-                        ...prev,
-                        referenceMeters: Number(e.target.value),
-                      }))
-                    }
-                    className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-2.5 py-1.5 font-mono text-slate-100 disabled:opacity-50"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="text-slate-400 block">Pixel Span (px)</span>
-                  <input
-                    type="number"
-                    min={10}
-                    max={4000}
-                    step={5}
-                    disabled={!calibration.enabled}
-                    value={calibration.referencePixels}
-                    onChange={(e) =>
-                      setCalibration((prev) => ({
-                        ...prev,
-                        referencePixels: Number(e.target.value),
-                      }))
-                    }
-                    className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-2.5 py-1.5 font-mono text-slate-100 disabled:opacity-50"
-                  />
-                </label>
-              </div>
-              <div
-                className={`text-[11px] ${
-                  calibrationEval.valid ? 'text-emerald-400' : 'text-amber-300/90'
-                }`}
-              >
-                {calibrationEval.reason}
-              </div>
-            </div>
-          </div>
-
-          {/* Intersection Intelligence Integration & Predictive Control Pipeline (Module 5) */}
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Radio className="w-4 h-4 text-cyan-400" />
-                <h3 className="text-sm font-semibold text-slate-100">
-                  Predictive Telemetry Pipeline &amp; Persistence
-                </h3>
-              </div>
-              <span className="font-mono text-[11px] text-slate-400">
-                Trace: {recordedCvTraceCount} pkts
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <label className="space-y-1 block sm:col-span-2">
-                <span className="text-slate-400 block">Target Bhopal Intersection</span>
-                <select
-                  value={targetIntersectionId}
-                  onChange={(e) => setTargetIntersectionId(e.target.value)}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
-                >
-                  {network.intersections.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {n.name} ({n.corridor})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1 block">
-                <span className="text-slate-400 block">Camera Telemetry ID</span>
-                <input
-                  type="text"
-                  value={targetCameraId}
-                  onChange={(e) => setTargetCameraId(e.target.value)}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-2.5 py-1.5 font-mono text-slate-100"
-                />
-              </label>
-
-              <label className="space-y-1 block">
-                <span className="text-slate-400 block">Approach Direction</span>
-                <select
-                  value={targetApproachDirection}
-                  onChange={(e) => setTargetApproachDirection(e.target.value as CardinalDirection)}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-2.5 py-1.5 text-slate-100"
-                >
-                  <option value="N">Northbound (N)</option>
-                  <option value="S">Southbound (S)</option>
-                  <option value="E">Eastbound (E)</option>
-                  <option value="W">Westbound (W)</option>
-                </select>
-              </label>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 rounded-md bg-[#0B1120] border border-slate-800 px-3 py-2">
-              <label className="inline-flex items-center gap-2 text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={autoStreamControl}
-                  onChange={(e) => setAutoStreamControl(e.target.checked)}
-                  className="rounded accent-cyan-500"
-                />
-                <span>Auto-stream validated CV packets (~2.5s)</span>
-              </label>
-              {recordedCvTraceCount > 0 &&
-                (confirmClearTrace ? (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClearRecordedCvTrace();
-                        setConfirmClearTrace(false);
-                      }}
-                      className="text-[11px] px-2 py-0.5 rounded border border-red-800/70 bg-red-950/50 text-red-200"
-                    >
-                      Confirm Clear
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setConfirmClearTrace(false)}
-                      className="text-[11px] text-slate-400 hover:text-slate-200"
-                    >
-                      Cancel
-                    </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="space-y-1 block">
+                        <span className="text-[#94A3B8]">Meters</span>
+                        <input
+                          type="number"
+                          min={0.5}
+                          max={200}
+                          step={0.5}
+                          disabled={!calibration.enabled}
+                          value={calibration.referenceMeters}
+                          onChange={(e) =>
+                            setCalibration((prev) => ({
+                              ...prev,
+                              referenceMeters: Number(e.target.value),
+                            }))
+                          }
+                          className={`${INPUT_CLS} font-mono`}
+                        />
+                      </label>
+                      <label className="space-y-1 block">
+                        <span className="text-[#94A3B8]">Pixels</span>
+                        <input
+                          type="number"
+                          min={10}
+                          max={4000}
+                          step={5}
+                          disabled={!calibration.enabled}
+                          value={calibration.referencePixels}
+                          onChange={(e) =>
+                            setCalibration((prev) => ({
+                              ...prev,
+                              referencePixels: Number(e.target.value),
+                            }))
+                          }
+                          className={`${INPUT_CLS} font-mono`}
+                        />
+                      </label>
+                    </div>
+                    <div className={calibrationEval.valid ? 'text-[#22C55E]' : 'text-[#F59E0B]'}>
+                      {calibrationEval.reason}
+                    </div>
                   </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearTrace(true)}
-                    className="text-[11px] text-slate-400 hover:text-slate-200 underline"
+                </div>
+            )}
+
+            {rightSubTab === 'mounts' && (
+              <div className="space-y-4 text-xs">
+                <form onSubmit={handleAddCamera} className="space-y-2.5">
+                  <div className="font-medium text-[#E6EDF7]">Register Camera Mount</div>
+                  <input
+                    type="text"
+                    required
+                    value={cameraCode}
+                    onChange={(e) => setCameraCode(e.target.value)}
+                    placeholder="Camera Code"
+                    aria-label="Camera code"
+                    className={`${INPUT_CLS} font-mono`}
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <select
+                      aria-label="Camera intersection"
+                      value={intersectionId}
+                      onChange={(e) => setIntersectionId(e.target.value)}
+                      className={SELECT_CLS}
+                    >
+                      {network.intersections.map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      aria-label="Camera approach direction"
+                      value={direction}
+                      onChange={(e) => setDirection(e.target.value as CardinalDirection)}
+                      className={SELECT_CLS}
+                    >
+                      <option value="N">Northbound (N)</option>
+                      <option value="S">Southbound (S)</option>
+                      <option value="E">Eastbound (E)</option>
+                      <option value="W">Westbound (W)</option>
+                    </select>
+                  </div>
+                  <select
+                    aria-label="Camera source type"
+                    value={sourceType}
+                    onChange={(e) =>
+                      setSourceType(
+                        e.target.value as
+                          | 'local_video_upload'
+                          | 'rtsp_unconfigured'
+                          | 'simulated_test',
+                      )
+                    }
+                    className={SELECT_CLS}
                   >
-                    Clear replay trace
-                  </button>
-                ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button
-                type="button"
-                disabled={!telemetry || syncingTelemetry}
-                onClick={() => void handlePushToIntersection()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white font-medium disabled:opacity-40"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{syncingTelemetry ? 'Syncing...' : 'Send to Predictive Control'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={reportingFailure}
-                onClick={() => void handleManualCameraFallback()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-amber-700/70 bg-amber-950/30 hover:bg-amber-950/60 text-amber-200 font-medium disabled:opacity-40"
-              >
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-400" />
-                <span>{reportingFailure ? 'Falling back...' : 'Test Camera Fallback'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={!telemetry || savingSummary}
-                onClick={() => void handleSaveSummaryToDb()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-slate-200 font-medium disabled:opacity-40"
-              >
-                <Database className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{savingSummary ? 'Saving...' : 'Save Summary to PostgreSQL'}</span>
-              </button>
-            </div>
-
-            {telemetryFeedback && (
-              <div
-                className={`rounded-md border px-3 py-2 text-xs flex items-center gap-2 ${
-                  telemetryFeedback.type === 'error'
-                    ? 'border-red-800/70 bg-red-950/40 text-red-200'
-                    : 'border-cyan-800/60 bg-cyan-950/25 text-cyan-200'
-                }`}
-              >
-                {telemetryFeedback.type === 'error' ? (
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-400" />
-                ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-cyan-400" />
-                )}
-                <span>{telemetryFeedback.text}</span>
-              </div>
-            )}
-            {summaryFeedback && (
-              <div
-                className={`rounded-md border px-3 py-2 text-xs flex items-center gap-2 ${
-                  summaryFeedback.type === 'error'
-                    ? 'border-red-800/70 bg-red-950/40 text-red-200'
-                    : 'border-emerald-800/60 bg-emerald-950/30 text-emerald-200'
-                }`}
-              >
-                {summaryFeedback.type === 'error' ? (
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-400" />
-                ) : (
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-                )}
-                <span>{summaryFeedback.text}</span>
-              </div>
-            )}
-
-            {/* Live Target Intersection Predictive State (Camera vs Simulation Provenance) */}
-            {(() => {
-              const targetState = snapshot?.predictiveControl?.trafficStates[targetIntersectionId];
-              const outgoingForecasts =
-                snapshot?.predictiveControl?.downstreamForecasts.filter(
-                  (f) => f.fromIntersectionId === targetIntersectionId,
-                ) ?? [];
-              if (!targetState) return null;
-              return (
-                <div className="border-t border-slate-800 pt-3 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 font-medium text-slate-200">
-                      <Activity className="w-3.5 h-3.5 text-cyan-400" />
-                      <span>Active Control State ({targetIntersectionId})</span>
-                    </div>
-                    <span
-                      className={`px-2 py-0.5 rounded font-mono text-[10px] font-semibold ${
-                        targetState.activeControlSource === 'REAL_CV_INFERENCE'
-                          ? 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
-                          : targetState.activeControlSource === 'MANUAL'
-                            ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                            : targetState.fallbackActive
-                              ? 'bg-amber-950/60 text-amber-300 border border-amber-700/60'
-                              : 'bg-slate-800 text-slate-300 border border-slate-700'
-                      }`}
-                    >
-                      {targetState.fallbackActive
-                        ? 'SIMULATION (FALLBACK)'
-                        : targetState.activeControlSource}
+                    <option value="local_video_upload">Local Video Upload (ONNX CV)</option>
+                    <option value="rtsp_unconfigured">RTSP (Not Connected — Auth Required)</option>
+                    <option value="simulated_test">Simulated Reference</option>
+                  </select>
+                  <input
+                    type="text"
+                    aria-label="Stream URL placeholder"
+                    value={streamPlaceholder}
+                    onChange={(e) => setStreamPlaceholder(e.target.value)}
+                    className={`${INPUT_CLS} font-mono`}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-[#94A3B8]">
+                      {cameraFeedback ?? (user ? 'Saves to Cloud SQL' : 'Session only')}
                     </span>
-                  </div>
-
-                  {targetState.fallbackActive && targetState.fallbackReason && (
-                    <div className="rounded bg-amber-950/40 border border-amber-800/60 px-2.5 py-1.5 text-[11px] text-amber-200">
-                      {targetState.fallbackReason}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-2 gap-2 text-[11px]">
-                    <div className="rounded bg-[#0B1120] border border-slate-800 p-2 space-y-0.5">
-                      <div className="text-cyan-300 font-medium">Camera-Derived (CV)</div>
-                      {targetState.cameraDerived ? (
-                        <div className="font-mono text-slate-300 space-y-0.5">
-                          <div>
-                            Queue est: {targetState.cameraDerived.perspectiveAdjustedQueueRange[0]}–
-                            {targetState.cameraDerived.perspectiveAdjustedQueueRange[1]} veh
-                          </div>
-                          <div>
-                            Demand NS/EW: {targetState.cameraDerived.approachDemandScore.NS.toFixed(1)} /{' '}
-                            {targetState.cameraDerived.approachDemandScore.EW.toFixed(1)}
-                          </div>
-                          <div>
-                            Uncertainty: {Math.round(targetState.uncertaintyPct)}% ·{' '}
-                            {targetState.calibrationAvailable &&
-                            targetState.calibratedSpeedKmh !== null
-                              ? `${targetState.calibratedSpeedKmh} km/h`
-                              : 'Speed N/A'}
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="text-slate-500">No active camera telemetry</div>
-                      )}
-                    </div>
-
-                    <div className="rounded bg-[#0B1120] border border-slate-800 p-2 space-y-0.5">
-                      <div className="text-slate-300 font-medium">Simulated Baseline</div>
-                      <div className="font-mono text-slate-400 space-y-0.5">
-                        <div>
-                          Queue NS/EW: {targetState.simulatedBaseline.queueByAxis.NS} /{' '}
-                          {targetState.simulatedBaseline.queueByAxis.EW} veh
-                        </div>
-                        <div>
-                          Occupancy: {targetState.simulatedBaseline.occupancyPct.toFixed(0)}%
-                        </div>
-                        <div>
-                          Downstream cap NS/EW:{' '}
-                          {targetState.simulatedBaseline.downstreamReceivingCapacityPct.NS.toFixed(0)}% /{' '}
-                          {targetState.simulatedBaseline.downstreamReceivingCapacityPct.EW.toFixed(0)}%
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {outgoingForecasts.length > 0 && (
-                    <div className="space-y-1">
-                      <div className="text-[11px] text-slate-400 font-medium">
-                        Outgoing Downstream Arrival Forecasts
-                      </div>
-                      <div className="space-y-1 max-h-28 overflow-y-auto">
-                        {outgoingForecasts.slice(0, 3).map((fc) => (
-                          <div
-                            key={`${fc.segmentId}-${fc.toIntersectionId}`}
-                            className="flex items-center justify-between rounded bg-[#0B1120] border border-slate-800/80 px-2 py-1 text-[11px] font-mono text-slate-300"
-                          >
-                            <span className="truncate pr-2">→ {fc.toIntersectionId}</span>
-                            <span className="shrink-0 text-cyan-300">
-                              ~{fc.expectedVehiclesNext30s} veh/30s in {fc.estimatedTravelTimeSec}s (±
-                              {fc.travelTimeUncertaintySec}s) ·{' '}
-                              {fc.speedSourceUsed === 'CALIBRATED_CV' ? 'Calib' : 'BPR'}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-
-            {/* Saved Cloud SQL CV Analysis Summaries */}
-            <div className="border-t border-slate-800 pt-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-slate-300">
-                  Saved Video Processing Summaries (PostgreSQL)
-                </span>
-                <span className="font-mono text-slate-500">{persistedCvSessions.length} saved</span>
-              </div>
-              {persistedCvSessions.length === 0 ? (
-                <div className="text-slate-500">
-                  {user
-                    ? 'No video summaries persisted yet.'
-                    : 'Sign in with Google to view and store your PostgreSQL CV summaries.'}
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-800/70 max-h-44 overflow-y-auto">
-                  {persistedCvSessions.map((sess) => (
-                    <div
-                      key={sess.id}
-                      className="py-2 flex items-center justify-between gap-2 text-[11px]"
+                    <button
+                      type="submit"
+                      disabled={savingCamera}
+                      className={BUTTON_PRIMARY}
                     >
-                      <div className="min-w-0">
-                        <div className="text-slate-200 font-medium truncate">
-                          {sess.videoFileName}
-                        </div>
-                        <div className="text-slate-400 font-mono">
-                          {sess.intersectionId} · {sess.totalCrossings} crossings ·{' '}
-                          {sess.processedFrames} frames · {(sess.meanConfidence * 100).toFixed(0)}% conf
-                        </div>
-                      </div>
-                      {confirmDeleteSummaryId === sess.id ? (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={deletingSummaryId === sess.id}
-                            onClick={() => void handleDeleteSavedSummary(sess.id)}
-                            className="px-2 py-0.5 rounded border border-red-800/70 bg-red-950/50 text-red-200 text-[10px] disabled:opacity-50"
-                          >
-                            {deletingSummaryId === sess.id ? '...' : 'Confirm'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={deletingSummaryId === sess.id}
-                            onClick={() => setConfirmDeleteSummaryId(null)}
-                            className="px-2 py-0.5 rounded border border-slate-700 bg-[#0B1120] text-slate-300 text-[10px]"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={deletingSummaryId !== null}
-                          onClick={() => setConfirmDeleteSummaryId(sess.id)}
-                          className="text-slate-500 hover:text-red-400 shrink-0 disabled:opacity-50"
-                          aria-label="Delete saved CV summary"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{savingCamera ? 'Saving...' : 'Register'}</span>
+                    </button>
+                  </div>
+                </form>
+
+                <div className="border-t border-[#22304D] pt-3 space-y-1.5">
+                  <div className="text-[#94A3B8] font-medium">Registered Mounts</div>
+                  {allCameras.length === 0 ? (
+                    <div className="text-[#64748B] flex items-center gap-1.5 py-2">
+                      <Camera className="w-4 h-4" />
+                      <span>No mounts registered.</span>
                     </div>
-                  ))}
+                  ) : (
+                    <div className="divide-y divide-[#22304D]/60 max-h-40 overflow-y-auto">
+                      {allCameras.map((cam) => (
+                        <div key={cam.id} className="py-2 flex items-center justify-between gap-2">
+                          <div>
+                            <div className="font-mono text-[#E6EDF7]">{cam.cameraCode}</div>
+                            <div className="text-[11px] text-[#94A3B8]">
+                              {cam.intersectionId} · {cam.direction}
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-mono text-[#22D3EE]">
+                            {cam.sourceType === 'rtsp_unconfigured'
+                              ? 'NOT CONNECTED'
+                              : cam.sourceType.replace(/_/g, ' ')}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </SectionCard>
+        </div>
+      </div>
+
+      <ConfirmDialog
+        open={confirmClearTrace}
+        title="Clear recorded CV trace?"
+        description={`This removes ${recordedCvTraceCount} locally recorded camera telemetry packets from the current browser session.`}
+        confirmLabel="Clear Trace"
+        onConfirm={() => {
+          onClearRecordedCvTrace();
+          setConfirmClearTrace(false);
+        }}
+        onCancel={() => setConfirmClearTrace(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteSummaryId !== null}
+        title="Delete saved CV summary?"
+        description={
+          activeConfirmSession
+            ? `Remove "${activeConfirmSession.videoFileName}" (${activeConfirmSession.totalCrossings} crossings) from Cloud SQL PostgreSQL?`
+            : 'Remove this saved CV session summary from Cloud SQL PostgreSQL?'
+        }
+        confirmLabel={deletingSummaryId !== null ? 'Deleting...' : 'Delete Summary'}
+        busy={deletingSummaryId !== null}
+        onConfirm={() => {
+          if (confirmDeleteSummaryId !== null) {
+            void handleDeleteSavedSummary(confirmDeleteSummaryId);
+          }
+        }}
+        onCancel={() => {
+          if (deletingSummaryId === null) setConfirmDeleteSummaryId(null);
+        }}
+      />
+      <VideoIncidentPanel
+        alerts={incidentAlerts}
+        canEscalate={Boolean(user)}
+        onAcknowledge={(id) =>
+          setIncidentAlerts((prev) =>
+            prev.map((a) => (a.id === id ? { ...a, status: 'acknowledged' } : a)),
+          )
+        }
+        onDismiss={(id) =>
+          setIncidentAlerts((prev) =>
+            prev.map((a) => (a.id === id ? { ...a, status: 'dismissed' } : a)),
+          )
+        }
+        onEscalate={async (alert) => {
+          if (!user) return;
+          try {
+            await createTrafficIncidentApi({
+              title: alert.title,
+              description: `${alert.description} [CV Heuristic, Conf ${alert.confidencePct}%, NOT verified crash]`,
+              category:
+                alert.type === 'camera_feed_degraded' ? 'camera_outage' : 'congestion_surge',
+              severity: alert.severity === 'high' ? 'high' : 'medium',
+              intersectionId: alert.intersectionId,
+              corridorId: null,
+            });
+            setIncidentAlerts((prev) =>
+              prev.map((a) => (a.id === alert.id ? { ...a, status: 'escalated' } : a)),
+            );
+            setSummaryFeedback({
+              type: 'success',
+              text: `Escalated "${alert.title}" to Cloud SQL Pilot Incidents log.`,
+            });
+          } catch (err) {
+            setSummaryFeedback({
+              type: 'error',
+              text: err instanceof Error ? err.message : 'Failed to escalate alert.',
+            });
+          }
+        }}
+      />
+
+      {/* Progressive-Disclosure Intelligence Tabs (Four-Way & Queue | Trajectories | Matrix | Multi-Camera) */}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <SegmentedTabs<'fourway' | 'trajectories' | 'matrix' | 'multicam'>
+            ariaLabel="Video intelligence analytics view"
+            value={intelTab}
+            onChange={setIntelTab}
+            items={[
+              { id: 'fourway', label: 'Four-Way Demand & Queue' },
+              { id: 'trajectories', label: 'Vehicle Trajectories' },
+              { id: 'matrix', label: 'Crossing Matrix & History' },
+              { id: 'multicam', label: 'Multi-Camera Overview' },
+            ]}
+          />
+          <span className="text-[11px] text-[var(--uf-text-muted)]">
+            Single-camera anonymous tracking · No fake RTSP feeds
+          </span>
+        </div>
+
+        {intelTab === 'fourway' && (
+          <div className="space-y-5">
+            <FourWayJunctionPanel
+              network={network}
+              snapshot={snapshot}
+              intersectionId={targetIntersectionId}
+              customApproachNames={approachNames}
+              cvDirectionClassCounts={telemetry?.directionClassCounts}
+            />
+            <QueueSpillbackPanel
+              network={network}
+              snapshot={snapshot}
+              intersectionId={targetIntersectionId}
+              customApproachNames={approachNames}
+              calibratedMetersPerPixel={
+                calibrationEval.valid && calibrationEval.metersPerPixel
+                  ? calibrationEval.metersPerPixel
+                  : null
+              }
+            />
+          </div>
+        )}
+
+        {intelTab === 'trajectories' && (
+          <TrajectoryAnalyticsPanel
+            tracks={telemetry?.activeTracks ?? []}
+            recentCrossings={currentAggregates.recentCrossings}
+            frameWidth={videoMeta?.width ?? 640}
+            frameHeight={videoMeta?.height ?? 360}
+            calibrated={calibrationEval.valid}
+          />
+        )}
+
+        {intelTab === 'matrix' && (
+          <div className="space-y-5">
+            {/* Session Signal Recommendation History */}
+            <SectionCard
+              title="Signal Recommendation History (This Session)"
+              subtitle="Chronological log showing how real uploaded-video telemetry pushes or fallback events influenced recommended green phases."
+              right={
+                <span className="text-xs font-mono tabular-nums text-[var(--uf-text-secondary)]">
+                  {recommendationHistory.length} event{recommendationHistory.length === 1 ? '' : 's'}
+                </span>
+              }
+            >
+              {recommendationHistory.length === 0 ? (
+                <EmptyState
+                  title="No telemetry-driven recommendations recorded yet"
+                  description="Push CV telemetry manually or enable Auto-Stream during video playback to log how detected demand updates signal recommendations."
+                />
+              ) : (
+                <DataTableContainer className="max-h-56 overflow-y-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className={TABLE_HEAD_CLS}>
+                      <tr>
+                        <th className={TABLE_TH_CLS}>Time</th>
+                        <th className={TABLE_TH_CLS}>Trigger</th>
+                        <th className={TABLE_TH_CLS}>Source</th>
+                        <th className={TABLE_TH_CLS}>Priority</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>Green</th>
+                        <th className={TABLE_TH_CLS}>Reasoning</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recommendationHistory.map((item) => (
+                        <tr key={item.id} className={TABLE_TR_CLS}>
+                          <td className={`${TABLE_TD_CLS} font-mono whitespace-nowrap`}>
+                            {new Date(item.recordedAtIso).toLocaleTimeString('en-IN', { hour12: false })}
+                          </td>
+                          <td className={`${TABLE_TD_CLS} font-mono whitespace-nowrap`}>
+                            {item.trigger}
+                            {item.sequenceNumber !== null ? ` #${item.sequenceNumber}` : ''}
+                          </td>
+                          <td className={TABLE_TD_CLS}>
+                            <StatusBadge tone={item.appliedToControl ? 'good' : 'warning'}>
+                              {item.dataSource}
+                            </StatusBadge>
+                          </td>
+                          <td className={`${TABLE_TD_CLS} font-mono font-semibold`}>
+                            {item.recommendedApproach}
+                          </td>
+                          <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums`}>
+                            {item.recommendedGreenSec}s
+                          </td>
+                          <td className={`${TABLE_TD_CLS} text-[var(--uf-text-secondary)] max-w-md truncate`} title={item.reason}>
+                            {item.reason}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </DataTableContainer>
+              )}
+            </SectionCard>
+
+            {/* Direction × Vehicle Class Matrix & Estimated Movement Breakdown */}
+            {telemetry && (telemetry.directionClassCounts || telemetry.movementCounts) ? (
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+                {telemetry.directionClassCounts && (
+                  <SectionCard
+                    className="xl:col-span-8"
+                    title="Vehicle-Class × Direction Counting Matrix"
+                    subtitle="Unique virtual-line crossings cross-tabulated by cardinal direction and detected vehicle class."
+                    right={<ProvenanceChip kind="CAMERA" labelOverride="Line Crossings" />}
+                  >
+                    <DataTableContainer>
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className={TABLE_HEAD_CLS}>
+                            <th className={TABLE_TH_CLS}>Direction</th>
+                            <th className={`${TABLE_TH_CLS} text-right`}>Car</th>
+                            <th className={`${TABLE_TH_CLS} text-right`}>Motorcycle</th>
+                            <th className={`${TABLE_TH_CLS} text-right`}>Bus</th>
+                            <th className={`${TABLE_TH_CLS} text-right`}>Truck</th>
+                            <th className={`${TABLE_TH_CLS} text-right`}>Bicycle</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(['N', 'S', 'E', 'W'] as const).map((dir) => {
+                            const row = telemetry.directionClassCounts![dir];
+                            return (
+                              <tr key={dir} className={TABLE_TR_CLS}>
+                                <td className={`${TABLE_TD_CLS} font-medium`}>
+                                  {dir} · {approachNames[dir]}
+                                </td>
+                                <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums`}>{row.car}</td>
+                                <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums`}>{row.motorcycle}</td>
+                                <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums`}>{row.bus}</td>
+                                <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums`}>{row.truck}</td>
+                                <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums`}>{row.bicycle}</td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </DataTableContainer>
+                  </SectionCard>
+                )}
+
+                {telemetry.movementCounts && (
+                  <SectionCard
+                    className="xl:col-span-4"
+                    title="Movement Classification"
+                    subtitle="2D trajectory heading-delta estimate (NOT verified lane-level turn detection)."
+                    right={<StatusBadge tone="warning">Estimated Geometry</StatusBadge>}
+                  >
+                    <div className="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums">
+                      {[
+                        { label: 'Straight', value: telemetry.movementCounts.straight },
+                        { label: 'Left Turn', value: telemetry.movementCounts.left_turn },
+                        { label: 'Right Turn', value: telemetry.movementCounts.right_turn },
+                        { label: 'U-Turn', value: telemetry.movementCounts.u_turn },
+                        { label: 'Insufficient Hist.', value: telemetry.movementCounts.unknown },
+                      ].map((m) => (
+                        <div
+                          key={m.label}
+                          className="rounded-lg bg-[#0B1220] border border-[#22304D] px-3 py-2 flex items-center justify-between gap-2"
+                        >
+                          <span className="text-[11px] text-[var(--uf-text-secondary)]">{m.label}</span>
+                          <span className="font-semibold text-[var(--uf-text-primary)]">{m.value}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </SectionCard>
+                )}
+              </div>
+            ) : (
+              <EmptyState
+                title="No crossing matrix data yet"
+                description="Run detection on an uploaded traffic video to populate direction × vehicle class counts."
+              />
+            )}
+          </div>
+        )}
+
+        {intelTab === 'multicam' && (
+          <SectionCard
+            title="Multi-Camera Traffic Intelligence Overview"
+            subtitle="Configured camera mounts, active browser upload session, calibration status, and source health. Cross-camera vehicle deduplication is NOT performed."
+            right={<StatusBadge tone="warning">RTSP / CCTV Not Connected</StatusBadge>}
+          >
+            <div className="space-y-4">
+              <NoticeBanner tone="info">
+                Showing genuine registered camera mounts and the active browser session only. Live municipal RTSP/ONVIF CCTV feeds remain <strong>NOT connected</strong> pending authorization.
+              </NoticeBanner>
+
+              <DataTableContainer>
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead className={TABLE_HEAD_CLS}>
+                    <tr>
+                      <th className={TABLE_TH_CLS}>Camera ID</th>
+                      <th className={TABLE_TH_CLS}>Intersection</th>
+                      <th className={TABLE_TH_CLS}>Approach</th>
+                      <th className={TABLE_TH_CLS}>Source</th>
+                      <th className={TABLE_TH_CLS}>Calibration</th>
+                      <th className={TABLE_TH_CLS}>Last Update</th>
+                      <th className={TABLE_TH_CLS}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {/* Active browser upload / webcam session row */}
+                    <tr className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-mono font-semibold text-[#22D3EE]`}>
+                        {targetCameraId}
+                      </td>
+                      <td className={TABLE_TD_CLS}>
+                        {network.intersections.find((n) => n.id === targetIntersectionId)?.name ??
+                          targetIntersectionId}
+                      </td>
+                      <td className={`${TABLE_TD_CLS} font-mono`}>{targetApproachDirection}</td>
+                      <td className={TABLE_TD_CLS}>
+                        <ProvenanceChip
+                          kind={activeSourceKind === 'simulation_only' ? 'SIMULATED' : 'CAMERA'}
+                          labelOverride={displaySourceBadge}
+                        />
+                      </td>
+                      <td className={TABLE_TD_CLS}>
+                        <StatusBadge tone={calibrationEval.valid ? 'good' : 'warning'}>
+                          {calibrationEval.valid ? 'Calibrated' : 'Uncalibrated'}
+                        </StatusBadge>
+                      </td>
+                      <td className={`${TABLE_TD_CLS} font-mono text-[11px] text-[var(--uf-text-secondary)]`}>
+                        {lastTelemetryAtIso
+                          ? new Date(lastTelemetryAtIso).toLocaleTimeString('en-IN', { hour12: false })
+                          : lastFrameAtIso
+                            ? new Date(lastFrameAtIso).toLocaleTimeString('en-IN', { hour12: false })
+                            : 'No frame yet'}
+                      </td>
+                      <td className={TABLE_TD_CLS}>
+                        <StatusBadge
+                          tone={
+                            processingStatus === 'error'
+                              ? 'critical'
+                              : processingStatus === 'processing'
+                                ? 'good'
+                                : 'neutral'
+                          }
+                        >
+                          {pipelineStatusLabel[processingStatus]}
+                        </StatusBadge>
+                      </td>
+                    </tr>
+
+                    {/* Registered camera mounts */}
+                    {allCameras.map((cam) => {
+                      const state = snapshot?.predictiveControl?.trafficStates[cam.intersectionId];
+                      const isRtsp = cam.sourceType === 'rtsp_unconfigured';
+                      const ageSec = state?.cameraId === cam.cameraCode ? state.telemetryAgeSec : null;
+                      return (
+                        <tr key={cam.id} className={TABLE_TR_CLS}>
+                          <td className={`${TABLE_TD_CLS} font-mono`}>{cam.cameraCode}</td>
+                          <td className={TABLE_TD_CLS}>
+                            {network.intersections.find((n) => n.id === cam.intersectionId)?.name ??
+                              cam.intersectionId}
+                          </td>
+                          <td className={`${TABLE_TD_CLS} font-mono`}>{cam.direction}</td>
+                          <td className={`${TABLE_TD_CLS} text-[11px]`}>
+                            {isRtsp ? 'RTSP (Unconfigured)' : cam.sourceType.replace(/_/g, ' ')}
+                          </td>
+                          <td className={`${TABLE_TD_CLS} text-[var(--uf-text-muted)]`}>
+                            Per-session
+                          </td>
+                          <td className={`${TABLE_TD_CLS} font-mono text-[11px] text-[var(--uf-text-secondary)]`}>
+                            {ageSec !== null ? `${ageSec}s ago` : '—'}
+                          </td>
+                          <td className={TABLE_TD_CLS}>
+                            <StatusBadge tone={isRtsp ? 'warning' : 'neutral'}>
+                              {isRtsp ? 'Not Connected' : 'Registered'}
+                            </StatusBadge>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </DataTableContainer>
+
+              {allCameras.length === 0 && (
+                <div className="text-xs text-[var(--uf-text-muted)]">
+                  No additional camera mounts registered yet. Use the &ldquo;Mounts&rdquo; tab above to register future junction camera locations.
                 </div>
               )}
             </div>
-          </div>
-
-          {/* Preserved Camera Mount Registry */}
-          <form
-            onSubmit={handleAddCamera}
-            className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4"
-          >
-            <h3 className="text-sm font-semibold text-slate-100">Register Camera Mount</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="text-slate-400 block">Camera Code</span>
-                <input
-                  type="text"
-                  required
-                  value={cameraCode}
-                  onChange={(e) => setCameraCode(e.target.value)}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100 font-mono"
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="text-slate-400 block">Bhopal Intersection</span>
-                <select
-                  value={intersectionId}
-                  onChange={(e) => setIntersectionId(e.target.value)}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
-                >
-                  {network.intersections.map((n) => (
-                    <option key={n.id} value={n.id}>
-                      {n.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="space-y-1">
-                <span className="text-slate-400 block">Approach Direction</span>
-                <select
-                  value={direction}
-                  onChange={(e) => setDirection(e.target.value as CardinalDirection)}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
-                >
-                  <option value="N">Northbound (N)</option>
-                  <option value="S">Southbound (S)</option>
-                  <option value="E">Eastbound (E)</option>
-                  <option value="W">Westbound (W)</option>
-                </select>
-              </label>
-              <label className="space-y-1">
-                <span className="text-slate-400 block">Feed Mode</span>
-                <select
-                  value={sourceType}
-                  onChange={(e) =>
-                    setSourceType(
-                      e.target.value as
-                        | 'local_video_upload'
-                        | 'rtsp_unconfigured'
-                        | 'simulated_test',
-                    )
-                  }
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
-                >
-                  <option value="local_video_upload">Local Video Upload (ONNX CV)</option>
-                  <option value="rtsp_unconfigured">RTSP (Unconfigured Hardware)</option>
-                  <option value="simulated_test">Simulated Reference</option>
-                </select>
-              </label>
-            </div>
-            <label className="space-y-1 text-xs block">
-              <span className="text-slate-400 block">RTSP Stream Placeholder (No Credentials)</span>
-              <input
-                type="text"
-                value={streamPlaceholder}
-                onChange={(e) => setStreamPlaceholder(e.target.value)}
-                className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-200 font-mono"
-              />
-            </label>
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-slate-400">
-                {cameraFeedback ?? (user ? 'Saves to PostgreSQL' : 'Local session unless signed in')}
-              </span>
-              <button
-                type="submit"
-                disabled={savingCamera}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium whitespace-nowrap disabled:opacity-50"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>{savingCamera ? 'Saving...' : 'Register Camera'}</span>
-              </button>
-            </div>
-          </form>
-
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-100">Registered Camera Mounts</h3>
-              <span className="text-xs font-mono tabular-nums text-slate-400">
-                {allCameras.length} configured
-              </span>
-            </div>
-            {allCameras.length === 0 ? (
-              <div className="py-5 text-center text-xs text-slate-500 space-y-1">
-                <Camera className="w-5 h-5 mx-auto text-slate-600" />
-                <div>No cameras registered yet.</div>
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-800/70 text-xs">
-                {allCameras.map((cam) => {
-                  const node = network.intersections.find((n) => n.id === cam.intersectionId);
-                  return (
-                    <div key={cam.id} className="py-2.5 flex items-center justify-between gap-3">
-                      <div>
-                        <div className="font-mono font-medium text-slate-200">{cam.cameraCode}</div>
-                        <div className="text-slate-400">
-                          {node?.name ?? cam.intersectionId} · Approach {cam.direction}
-                        </div>
-                      </div>
-                      <span className="text-cyan-300 font-medium whitespace-nowrap">
-                        {cam.sourceType.replace(/_/g, ' ')}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        </div>
+          </SectionCard>
+        )}
       </div>
+
+      <CameraCalibrationWizard
+        open={wizardOpen}
+        onClose={() => setWizardOpen(false)}
+        intersectionId={targetIntersectionId}
+        intersectionName={
+          network.intersections.find((n) => n.id === targetIntersectionId)?.name ??
+          targetIntersectionId
+        }
+        cameraId={targetCameraId}
+        videoMeta={videoMeta}
+        countingLines={countingLines}
+        calibration={calibration}
+        recentCrossings={processorRef.current.getAggregateStats().recentCrossings}
+        onApply={({ countingLines: nextLines, calibration: nextCal, approachNames: nextNames }) => {
+          setCountingLines(nextLines);
+          setCalibration(nextCal);
+          setApproachNames(nextNames);
+        }}
+      />
     </div>
   );
 }

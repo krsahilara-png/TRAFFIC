@@ -7,6 +7,13 @@ export interface AuthRequest extends Request {
 }
 
 const JWT_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+const EXPECTED_TOKEN_REJECTION_CODES = new Set([
+  'auth/argument-error',
+  'auth/id-token-expired',
+  'auth/id-token-revoked',
+  'auth/user-disabled',
+  'auth/user-not-found',
+]);
 
 export const requireAuth = async (
   req: AuthRequest,
@@ -34,8 +41,27 @@ export const requireAuth = async (
       typeof error === 'object' && error !== null && 'code' in error
         ? String((error as { code?: unknown }).code)
         : 'unknown';
-    console.warn(`Rejected Firebase ID token (${code})`);
-    res.status(401).json({ error: 'Unauthorized: Invalid authentication token' });
+    if (!EXPECTED_TOKEN_REJECTION_CODES.has(code)) {
+      console.warn(`Unexpected Firebase ID token verification failure (${code})`);
+    }
+    if (code === 'auth/id-token-expired') {
+      res.status(401).json({
+        error: 'Unauthorized: Authentication token expired. Please refresh or sign in again.',
+        code: 'TOKEN_EXPIRED',
+      });
+      return;
+    }
+    if (code === 'auth/id-token-revoked') {
+      res.status(401).json({
+        error: 'Unauthorized: Authentication session revoked. Please sign in again.',
+        code: 'TOKEN_REVOKED',
+      });
+      return;
+    }
+    res.status(401).json({
+      error: 'Unauthorized: Invalid authentication token',
+      code: 'TOKEN_INVALID',
+    });
     return;
   }
 };

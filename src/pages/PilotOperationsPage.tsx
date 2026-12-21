@@ -1,18 +1,40 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
-  AlertTriangle,
-  CheckCircle2,
+  Building2,
+  ChevronDown,
+  ChevronRight,
   ClipboardCheck,
   Download,
   FileText,
-  Lock,
   Plus,
   RefreshCw,
   Shield,
   ShieldAlert,
 } from 'lucide-react';
-import { DataProvenanceLine } from '../components/DataProvenanceLine.tsx';
+import {
+  BUTTON_DESTRUCTIVE,
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  ConfirmDialog,
+  DataTableContainer,
+  EmptyState,
+  INPUT_CLS,
+  KpiCard,
+  NoticeBanner,
+  PageHeader,
+  ProvenanceChip,
+  SectionCard,
+  SegmentedTabs,
+  SELECT_CLS,
+  StatusBadge,
+  TABLE_HEAD_CLS,
+  TABLE_TD_CLS,
+  TABLE_TH_CLS,
+  TABLE_TR_CLS,
+  type StatusTone,
+} from '../components/ui/ControlRoomPrimitives.tsx';
+import { useToast } from '../components/ui/ToastProvider.tsx';
 import {
   createPilotConfigApi,
   createTrafficIncidentApi,
@@ -26,7 +48,11 @@ import {
   submitRecommendationReviewApi,
   updateTrafficIncidentApi,
 } from '../services/api.ts';
-import { BHOPAL_CORRIDORS } from '../coordination/corridors.ts';
+import { CITY_REGISTRY } from '../cities/cityRegistry.ts';
+import {
+  buildIndoreTestCityDefinition,
+  buildJaipurTestCityDefinition,
+} from '../cities/syntheticTestCities.ts';
 import type { BhopalNetworkGraph, SimulationSnapshot } from '../types/traffic.ts';
 import type {
   IncidentCategory,
@@ -49,11 +75,38 @@ interface PilotOperationsPageProps {
 
 type PilotTab = 'workspace' | 'incidents' | 'reviews' | 'reports' | 'readiness';
 
-function readinessTone(status: string) {
-  if (status === 'VERIFIED') return 'text-emerald-400';
-  if (status === 'BLOCKED') return 'text-amber-300';
-  if (status === 'NOT_APPLICABLE') return 'text-slate-400';
-  return 'text-red-400';
+const PILOT_RUNBOOK_STEPS = [
+  {
+    id: 'step-1',
+    title: '1. Verify Non-Actuating Shadow Lock & Bhopal Scope',
+    detail:
+      'Confirm SAFETY_BLOCK physical actuation lock is active and runtime city isolation serves only Bhopal (14 intersections, 20 segments, 5 corridors).',
+  },
+  {
+    id: 'step-2',
+    title: '2. Validate Auth, RBAC & Cloud SQL Persistence',
+    detail:
+      'Sign in via Firebase Google OAuth, check operator vs admin role gating in System Operations, and verify Cloud SQL PostgreSQL write audit trail.',
+  },
+  {
+    id: 'step-3',
+    title: '3. Execute Digital Twin Replay & Bounded Calibration',
+    detail:
+      'Upload or load sample CSV observations, confirm uncalibrated speed rows remain suppressed, and run bounded calibration keeping green minimums >= 15s.',
+  },
+  {
+    id: 'step-4',
+    title: '4. Log Incidents, Endorse Shadow Recommendations & Export Report',
+    detail:
+      'Record shadow-mode endorsements in Cloud SQL, resolve open operator incidents, and export the provenance-separated Pilot Evaluation Report.',
+  },
+] as const;
+
+function readinessStatusTone(status: string): StatusTone {
+  if (status === 'VERIFIED') return 'good';
+  if (status === 'BLOCKED') return 'warning';
+  if (status === 'NOT_APPLICABLE') return 'neutral';
+  return 'critical';
 }
 
 export function PilotOperationsPage({
@@ -62,7 +115,44 @@ export function PilotOperationsPage({
   user,
   userRole = 'operator',
 }: PilotOperationsPageProps) {
+  const { pushToast } = useToast();
   const [activeTab, setActiveTab] = useState<PilotTab>('workspace');
+  const cityCorridors = useMemo(() => {
+    const matched = CITY_REGISTRY.listCities().find(
+      (c) => c.displayName.toLowerCase() === network.city.toLowerCase(),
+    );
+    return (matched ?? CITY_REGISTRY.getDefaultCity()).corridors;
+  }, [network.city]);
+
+  const expansionCities = useMemo(() => {
+    const bhopal = CITY_REGISTRY.getCity('bhopal') ?? CITY_REGISTRY.getDefaultCity();
+    const indore = buildIndoreTestCityDefinition();
+    const jaipur = buildJaipurTestCityDefinition();
+    return [
+      {
+        city: bhopal,
+        stage: 'Operational Shadow Pilot',
+        readyPct: 92,
+        isOperational: true,
+        note: 'Primary calibrated topology with verified OpenStreetMap coordinates and WebSocket 2.0-delta telemetry.',
+      },
+      {
+        city: indore,
+        stage: 'Test fixture — not operational',
+        readyPct: 35,
+        isOperational: false,
+        note: 'Synthetic 6-intersection validation topology only. Blocked from live execution until municipal approval.',
+      },
+      {
+        city: jaipur,
+        stage: 'Test fixture — not operational',
+        readyPct: 35,
+        isOperational: false,
+        note: 'Synthetic 6-intersection validation topology only. Requires OSM geometry validation and municipal partner.',
+      },
+    ];
+  }, []);
+
   const [workspace, setWorkspace] = useState<OperatorWorkspaceSummary | null>(null);
   const [incidents, setIncidents] = useState<TrafficIncidentRecord[]>([]);
   const [reviews, setReviews] = useState<RecommendationReviewRecord[]>([]);
@@ -72,6 +162,7 @@ export function PilotOperationsPage({
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDeleteReportId, setConfirmDeleteReportId] = useState<number | null>(null);
   const [incidentFilter, setIncidentFilter] = useState<'all' | 'open' | 'investigating' | 'resolved'>('all');
+  const [expandedRunbookId, setExpandedRunbookId] = useState<string | null>('step-1');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -135,9 +226,12 @@ export function PilotOperationsPage({
       setIncTitle('');
       setIncDesc('');
       setFeedback('Traffic incident created and recorded in Cloud SQL audit trail.');
+      pushToast({ tone: 'success', title: 'Incident logged to Cloud SQL' });
       await loadPilotData();
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to create incident');
+      const msg = err instanceof Error ? err.message : 'Failed to create incident';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Incident creation failed', detail: msg });
     } finally {
       setBusy(null);
     }
@@ -157,9 +251,12 @@ export function PilotOperationsPage({
           nextStatus === 'resolved' ? 'Resolved by operator via Pilot Operations desk.' : undefined,
       });
       setFeedback(`Incident #${id} updated to ${nextStatus}.`);
+      pushToast({ tone: 'success', title: `Incident #${id} → ${nextStatus}` });
       await loadPilotData();
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update incident');
+      const msg = err instanceof Error ? err.message : 'Failed to update incident';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Incident update failed', detail: msg });
     } finally {
       setBusy(null);
     }
@@ -185,9 +282,12 @@ export function PilotOperationsPage({
       setFeedback(
         `Decision "${decision}" saved. Physical roadside hardware actuation remains locked.`,
       );
+      pushToast({ tone: 'success', title: `Recommendation ${decision}` });
       await loadPilotData();
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to record review decision');
+      const msg = err instanceof Error ? err.message : 'Failed to record review decision';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Review failed', detail: msg });
     } finally {
       setBusy(null);
     }
@@ -200,7 +300,7 @@ export function PilotOperationsPage({
     try {
       await createPilotConfigApi({
         pilotName: pilotName.trim(),
-        corridorIds: BHOPAL_CORRIDORS.slice(0, 2).map((c) => c.id),
+        corridorIds: cityCorridors.slice(0, 2).map((c) => c.id),
         intersectionIds: network.intersections.slice(0, 5).map((i) => i.id),
         operatingMode: pilotMode,
         startDateIso: new Date().toISOString().slice(0, 10),
@@ -209,9 +309,12 @@ export function PilotOperationsPage({
         isActive: true,
       });
       setFeedback('Pilot configuration saved with physical hardware lock enforced.');
+      pushToast({ tone: 'success', title: 'Pilot configuration activated' });
       await loadPilotData();
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save pilot config');
+      const msg = err instanceof Error ? err.message : 'Failed to save pilot config';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Config save failed', detail: msg });
     } finally {
       setBusy(null);
     }
@@ -227,9 +330,12 @@ export function PilotOperationsPage({
         periodLabel: reportPeriod.trim() || undefined,
       });
       setFeedback('Automated provenance-separated pilot report generated and persisted.');
+      pushToast({ tone: 'success', title: 'Pilot report generated' });
       await loadPilotData();
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to generate report');
+      const msg = err instanceof Error ? err.message : 'Failed to generate report';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Report generation failed', detail: msg });
     } finally {
       setBusy(null);
     }
@@ -243,9 +349,12 @@ export function PilotOperationsPage({
       await deletePilotReportApi(id);
       setConfirmDeleteReportId(null);
       setFeedback(`Pilot report #${id} deleted from Cloud SQL.`);
+      pushToast({ tone: 'info', title: `Pilot report #${id} deleted` });
       await loadPilotData();
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to delete pilot report');
+      const msg = err instanceof Error ? err.message : 'Failed to delete pilot report';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Delete failed', detail: msg });
     } finally {
       setBusy(null);
     }
@@ -268,151 +377,116 @@ export function PilotOperationsPage({
       : incidents.filter((i) => i.status === incidentFilter);
   const activeConfig = pilotConfigs.find((c) => c.isActive) ?? pilotConfigs[0] ?? null;
 
+  const verifiedCount = workspace?.readinessChecklist.filter((c) => c.status === 'VERIFIED').length ?? 0;
+  const totalChecklist = workspace?.readinessChecklist.length ?? 0;
+  const readinessPct = totalChecklist > 0 ? Math.round((verifiedCount / totalChecklist) * 100) : 0;
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800 pb-5">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-50">
-            Intelligent Traffic Operations &amp; Pilot Management
-          </h2>
-          <p className="text-sm text-slate-400 mt-1">
-            Operator workspace, incident workflow, human-in-the-loop non-actuating recommendation review, pilot reports, and readiness verification.
-          </p>
-          <DataProvenanceLine
-            source="SHADOW_MODE"
-            details={[
-              'Physical Street Signal Actuation: BLOCKED',
-              `Role: ${user ? userRole.toUpperCase() : 'READ-ONLY'}`,
-              `Tick: ${snapshot?.tick ?? workspace?.liveNetworkSummary.tick ?? 0}`,
-            ]}
-            className="mt-2"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => void loadPilotData()}
-          disabled={loading}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md border border-slate-700 bg-[#111827] hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh Workspace</span>
-        </button>
-      </div>
+      <PageHeader
+        title="Intelligent Traffic Operations & Pilot Management"
+        description="Operator workspace, incident workflow, human-in-the-loop non-actuating recommendation review, pilot reports, and readiness verification."
+        meta={
+          <>
+            <span>Physical Actuation Locked (SAFETY_BLOCK)</span>
+            <span aria-hidden="true">·</span>
+            <span>Role: {user ? userRole.toUpperCase() : 'Read-Only'}</span>
+            <span aria-hidden="true">·</span>
+            <span>Tick #{snapshot?.tick ?? workspace?.liveNetworkSummary.tick ?? 0}</span>
+          </>
+        }
+        badges={<ProvenanceChip kind="SHADOW" labelOverride="SHADOW PILOT DESK" />}
+        actions={
+          <button
+            type="button"
+            onClick={() => void loadPilotData()}
+            disabled={loading}
+            className={BUTTON_SECONDARY}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh Workspace</span>
+          </button>
+        }
+      />
 
       {/* Physical Actuation Safety Lock Notice */}
-      <div className="rounded-md bg-amber-950/30 border border-amber-800/60 px-4 py-3 text-xs text-amber-200 flex items-center gap-2.5">
-        <Lock className="w-4 h-4 shrink-0 text-amber-300" />
-        <span>
-          <strong>Safety Control Lock Active:</strong> Operator recommendation approvals record shadow-mode or simulation endorsements only. Direct actuation of physical municipal traffic signals is intentionally blocked.
-        </span>
-      </div>
+      <NoticeBanner tone="warning">
+        <strong>Safety Control Lock Active:</strong> Operator recommendation approvals record shadow-mode or simulation endorsements only. Direct actuation of physical municipal traffic signals is intentionally blocked.
+      </NoticeBanner>
 
-      {errorMsg && (
-        <div className="rounded-md bg-red-950/50 border border-red-800/70 px-4 py-3 text-xs text-red-200 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
+      {errorMsg && <NoticeBanner tone="error">{errorMsg}</NoticeBanner>}
 
-      {feedback && (
-        <div className="rounded-md bg-emerald-950/40 border border-emerald-800/60 px-4 py-3 text-xs text-emerald-200 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-          <span>{feedback}</span>
-        </div>
-      )}
+      {feedback && <NoticeBanner tone="success">{feedback}</NoticeBanner>}
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
-        {(
-          [
-            ['workspace', 'Operator Workspace'],
-            ['incidents', `Incidents (${openIncidentsCount})`],
-            ['reviews', `Recommendation Review (${workspace?.recommendations.length ?? 0})`],
-            ['reports', `Pilot Config & Reports (${reports.length})`],
-            ['readiness', 'Pilot Readiness Center'],
-          ] as Array<[PilotTab, string]>
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setActiveTab(id)}
-            className={`px-3.5 py-2 rounded-md text-xs font-medium transition-colors ${
-              activeTab === id
-                ? 'bg-blue-600/20 text-blue-300 border border-blue-700/50'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedTabs<PilotTab>
+        ariaLabel="Pilot operations sections"
+        value={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { id: 'workspace', label: 'Operator Workspace' },
+          { id: 'incidents', label: `Incidents (${openIncidentsCount})` },
+          { id: 'reviews', label: `Recommendation Review (${workspace?.recommendations.length ?? 0})` },
+          { id: 'reports', label: `Pilot Config & Reports (${reports.length})` },
+          { id: 'readiness', label: 'Pilot Readiness Center' },
+        ]}
+      />
 
       {/* Tab 1: Operator Workspace */}
       {activeTab === 'workspace' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-lg bg-[#111827] border border-slate-800 p-4">
-              <div className="text-xs text-slate-400">Live Vehicles / Wait</div>
-              <div className="text-lg font-bold text-slate-100 mt-1 font-mono tabular-nums">
-                {workspace?.liveNetworkSummary.totalVehicles ?? 0} veh ·{' '}
-                {workspace?.liveNetworkSummary.avgWaitSec ?? 0}s
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                Mode: {workspace?.liveNetworkSummary.controlMode ?? 'coordinated'}
-              </div>
-            </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <KpiCard
+              label="Live Vehicles / Wait"
+              value={`${workspace?.liveNetworkSummary.totalVehicles ?? 0} veh · ${workspace?.liveNetworkSummary.avgWaitSec ?? 0}s`}
+              subtext={`Mode: ${workspace?.liveNetworkSummary.controlMode ?? 'coordinated'}`}
+            />
 
-            <div className="rounded-lg bg-[#111827] border border-slate-800 p-4">
-              <div className="text-xs text-slate-400">Coordination & Closures</div>
-              <div className="text-lg font-bold text-slate-100 mt-1 font-mono tabular-nums">
-                {workspace?.liveNetworkSummary.activeClosures ?? 0} closures
-              </div>
-              <div className="text-[11px] text-slate-400 mt-1">
-                Status: {workspace?.liveNetworkSummary.coordinationStatus ?? '—'}
-              </div>
-            </div>
+            <KpiCard
+              label="Coordination & Closures"
+              value={`${workspace?.liveNetworkSummary.activeClosures ?? 0} closures`}
+              subtext={`Status: ${workspace?.liveNetworkSummary.coordinationStatus ?? '—'}`}
+            />
 
-            <div className="rounded-lg bg-[#111827] border border-slate-800 p-4">
-              <div className="text-xs text-slate-400">Active Incidents</div>
-              <div className="text-lg font-bold text-slate-100 mt-1 font-mono tabular-nums">
-                {user ? openIncidentsCount : 'Sign in'}
-              </div>
-              <div className="text-[11px] text-slate-500 mt-1">
-                {incidents.length} total tracked incidents
-              </div>
-            </div>
+            <KpiCard
+              label="Active Incidents"
+              value={user ? openIncidentsCount : 'Sign in'}
+              tone={user && openIncidentsCount > 0 ? 'warning' : 'default'}
+              subtext={`${incidents.length} total tracked incidents`}
+            />
 
-            <div className="rounded-lg bg-[#111827] border border-slate-800 p-4">
-              <div className="text-xs text-slate-400">Active Pilot Scope</div>
-              <div className="text-sm font-semibold text-slate-100 mt-1 truncate">
-                {activeConfig ? activeConfig.pilotName : 'Default Shadow Evaluation'}
-              </div>
-              <div className="text-[11px] text-emerald-400 mt-1 font-mono">
-                {activeConfig ? activeConfig.operatingMode : 'shadow_mode (locked)'}
-              </div>
-            </div>
+            <KpiCard
+              label="Active Pilot Scope"
+              value={
+                <span className="text-sm font-sans font-semibold block truncate">
+                  {activeConfig ? activeConfig.pilotName : 'Default Shadow Evaluation'}
+                </span>
+              }
+              tone="good"
+              subtext={activeConfig ? activeConfig.operatingMode : 'shadow_mode (locked)'}
+            />
           </div>
 
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-100">
-              Pending Explainable AI & Cooperative Recommendations
-            </h2>
+          <SectionCard
+            title="Pending Explainable AI & Cooperative Recommendations"
+            right={<ProvenanceChip kind="SHADOW" />}
+          >
             {(workspace?.recommendations ?? []).length === 0 ? (
-              <p className="text-xs text-slate-400">
-                Run or resume simulation to generate explainable signal & corridor recommendations.
-              </p>
+              <EmptyState
+                title="No pending recommendations"
+                description="Run or resume simulation to generate explainable signal and corridor recommendations."
+              />
             ) : (
               <div className="space-y-2.5">
                 {(workspace?.recommendations ?? []).slice(0, 5).map((rec) => (
                   <div
                     key={rec.candidateKey}
-                    className="rounded-md bg-[#0B1120] border border-slate-800/90 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                   >
                     <div className="space-y-1 flex-1 min-w-0">
-                      <div className="font-medium text-slate-100">{rec.title}</div>
-                      <div className="text-slate-400">{rec.rationale}</div>
-                      <div className="text-[11px] font-mono text-slate-500">
+                      <div className="font-medium text-[#E6EDF7]">{rec.title}</div>
+                      <div className="text-[#94A3B8]">{rec.rationale}</div>
+                      <div className="text-[11px] font-mono text-[#64748B]">
                         Source: {rec.sourceModule} · Confidence: {Math.round(rec.confidence * 100)}% · {rec.dataProvenance}
                       </div>
                     </div>
@@ -422,7 +496,7 @@ export function PilotOperationsPage({
                           type="button"
                           disabled={busy === `rev-${rec.candidateKey}`}
                           onClick={() => void handleReviewCandidate(rec, 'approved_shadow_mode')}
-                          className="px-2.5 py-1.5 rounded bg-emerald-700/80 hover:bg-emerald-600 text-white text-[11px] font-medium"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#22C55E]/20 hover:bg-[#22C55E]/30 border border-[#22C55E]/40 text-[#22C55E] text-xs font-medium transition-colors duration-150 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
                         >
                           Approve Shadow
                         </button>
@@ -430,7 +504,7 @@ export function PilotOperationsPage({
                           type="button"
                           disabled={busy === `rev-${rec.candidateKey}`}
                           onClick={() => void handleReviewCandidate(rec, 'rejected')}
-                          className="px-2.5 py-1.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px]"
+                          className={BUTTON_SECONDARY}
                         >
                           Reject
                         </button>
@@ -440,7 +514,7 @@ export function PilotOperationsPage({
                 ))}
               </div>
             )}
-          </div>
+          </SectionCard>
         </div>
       )}
 
@@ -448,28 +522,33 @@ export function PilotOperationsPage({
       {activeTab === 'incidents' && (
         <div className="space-y-6">
           {!user ? (
-            <div className="rounded-lg bg-[#111827] border border-slate-800 p-6 text-xs text-slate-400">
-              Sign in via Firebase Authentication to create, assign, investigate, and resolve operational traffic incidents.
-            </div>
+            <SectionCard>
+              <p className="text-xs text-[#94A3B8]">
+                Sign in via Firebase Authentication to create, assign, investigate, and resolve operational traffic incidents.
+              </p>
+            </SectionCard>
           ) : (
             <>
-              <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-                <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-sky-400" />
-                  <span>Log Operational Traffic Incident</span>
-                </h2>
+              <SectionCard
+                title={
+                  <span className="inline-flex items-center gap-2">
+                    <Plus className="w-4 h-4 text-[#22D3EE]" />
+                    <span>Log Operational Traffic Incident</span>
+                  </span>
+                }
+              >
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
                   <input
                     type="text"
                     placeholder="Incident title (e.g., Habibganj Junction Spillback Surge)"
                     value={incTitle}
                     onChange={(e) => setIncTitle(e.target.value)}
-                    className="rounded bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    className={INPUT_CLS}
                   />
                   <select
                     value={incCategory}
                     onChange={(e) => setIncCategory(e.target.value as IncidentCategory)}
-                    className="rounded bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    className={SELECT_CLS}
                   >
                     <option value="congestion_surge">Congestion Surge</option>
                     <option value="camera_outage">Camera Outage / Stale Telemetry</option>
@@ -481,7 +560,7 @@ export function PilotOperationsPage({
                   <select
                     value={incSeverity}
                     onChange={(e) => setIncSeverity(e.target.value as IncidentSeverity)}
-                    className="rounded bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    className={SELECT_CLS}
                   >
                     <option value="low">Low Severity</option>
                     <option value="medium">Medium Severity</option>
@@ -493,7 +572,7 @@ export function PilotOperationsPage({
                   <select
                     value={incIntersection}
                     onChange={(e) => setIncIntersection(e.target.value)}
-                    className="rounded bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    className={SELECT_CLS}
                   >
                     <option value="">Intersection (optional)</option>
                     {network.intersections.map((n) => (
@@ -505,10 +584,11 @@ export function PilotOperationsPage({
                   <select
                     value={incCorridor}
                     onChange={(e) => setIncCorridor(e.target.value)}
-                    className="rounded bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    aria-label="Corridor selection"
+                    className={SELECT_CLS}
                   >
                     <option value="">Corridor (optional)</option>
-                    {BHOPAL_CORRIDORS.map((c) => (
+                    {cityCorridors.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
@@ -520,43 +600,41 @@ export function PilotOperationsPage({
                   placeholder="Operational description, observed evidence, and immediate mitigation context..."
                   value={incDesc}
                   onChange={(e) => setIncDesc(e.target.value)}
-                  className="w-full rounded bg-[#0B1120] border border-slate-700 px-3 py-2 text-xs text-slate-100"
+                  className={INPUT_CLS}
                 />
                 <button
                   type="button"
                   disabled={busy === 'create-inc' || !incTitle.trim() || !incDesc.trim()}
                   onClick={() => void handleCreateIncident()}
-                  className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-xs font-medium text-white"
+                  className={BUTTON_PRIMARY}
                 >
                   Create Incident
                 </button>
-              </div>
+              </SectionCard>
 
-              <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-amber-300" />
+              <SectionCard
+                title={
+                  <span className="inline-flex items-center gap-2">
+                    <ShieldAlert className="w-4 h-4 text-[#F59E0B]" />
                     <span>Tracked Operational Incidents ({filteredIncidents.length})</span>
-                  </h2>
-                  <div className="inline-flex items-center p-0.5 rounded-md bg-[#0B1120] border border-slate-800 text-[11px]">
-                    {(['all', 'open', 'investigating', 'resolved'] as const).map((st) => (
-                      <button
-                        key={st}
-                        type="button"
-                        onClick={() => setIncidentFilter(st)}
-                        className={`px-2.5 py-1 rounded capitalize transition-colors ${
-                          incidentFilter === st
-                            ? 'bg-blue-600 text-white font-medium'
-                            : 'text-slate-400 hover:text-slate-100'
-                        }`}
-                      >
-                        {st}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                  </span>
+                }
+                right={
+                  <SegmentedTabs<'all' | 'open' | 'investigating' | 'resolved'>
+                    ariaLabel="Filter incidents by status"
+                    value={incidentFilter}
+                    onChange={setIncidentFilter}
+                    items={[
+                      { id: 'all', label: 'All' },
+                      { id: 'open', label: 'Open' },
+                      { id: 'investigating', label: 'Investigating' },
+                      { id: 'resolved', label: 'Resolved' },
+                    ]}
+                  />
+                }
+              >
                 {filteredIncidents.length === 0 ? (
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-[#94A3B8]">
                     {incidents.length === 0
                       ? 'No traffic incidents logged yet.'
                       : `No ${incidentFilter} incidents found.`}
@@ -566,18 +644,32 @@ export function PilotOperationsPage({
                     {filteredIncidents.map((inc) => (
                       <div
                         key={inc.id}
-                        className="rounded-md bg-[#0B1120] border border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                        className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                       >
                         <div className="space-y-1 flex-1 min-w-0">
-                          <div className="flex items-center gap-2 font-mono">
-                            <span className="uppercase text-amber-300">{inc.severity}</span>
-                            <span className="text-slate-400">{inc.category}</span>
-                            <span className={inc.status === 'resolved' ? 'text-emerald-400' : 'text-sky-400'}>
-                              [{inc.status.toUpperCase()}]
-                            </span>
+                          <div className="flex flex-wrap items-center gap-2 font-mono">
+                            <StatusBadge
+                              tone={
+                                inc.severity === 'critical'
+                                  ? 'critical'
+                                  : inc.severity === 'high' || inc.severity === 'medium'
+                                    ? 'warning'
+                                    : 'neutral'
+                              }
+                              className="uppercase text-[10px]"
+                            >
+                              {inc.severity}
+                            </StatusBadge>
+                            <span className="text-[var(--uf-text-secondary)]">{inc.category}</span>
+                            <StatusBadge
+                              tone={inc.status === 'resolved' ? 'good' : 'info'}
+                              className="uppercase text-[10px]"
+                            >
+                              {inc.status}
+                            </StatusBadge>
                           </div>
-                          <div className="font-medium text-slate-100">{inc.title}</div>
-                          <div className="text-slate-400">{inc.description}</div>
+                          <div className="font-medium text-[var(--uf-text-primary)]">{inc.title}</div>
+                          <div className="text-[var(--uf-text-secondary)]">{inc.description}</div>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {inc.status === 'open' && (
@@ -585,7 +677,7 @@ export function PilotOperationsPage({
                               type="button"
                               disabled={busy === `inc-${inc.id}`}
                               onClick={() => void handleTransitionIncident(inc.id, 'investigating')}
-                              className="px-2.5 py-1.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px]"
+                              className={BUTTON_SECONDARY}
                             >
                               Investigate
                             </button>
@@ -595,7 +687,7 @@ export function PilotOperationsPage({
                               type="button"
                               disabled={busy === `inc-${inc.id}`}
                               onClick={() => void handleTransitionIncident(inc.id, 'resolved')}
-                              className="px-2.5 py-1.5 rounded border border-emerald-700/60 bg-emerald-950/40 hover:bg-emerald-900/40 text-emerald-200 text-[11px]"
+                              className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg border border-[#22C55E]/40 bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#22C55E] text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
                             >
                               Resolve
                             </button>
@@ -605,7 +697,7 @@ export function PilotOperationsPage({
                     ))}
                   </div>
                 )}
-              </div>
+              </SectionCard>
             </>
           )}
         </div>
@@ -614,89 +706,88 @@ export function PilotOperationsPage({
       {/* Tab 3: Recommendation Review History */}
       {activeTab === 'reviews' && (
         <div className="space-y-5">
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-100">
-              Live Recommendations Queue (Shadow / Simulation Approval Only)
-            </h2>
-            {(workspace?.recommendations ?? []).map((rec) => (
-              <div
-                key={rec.candidateKey}
-                className="rounded-md bg-[#0B1120] border border-slate-800 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-              >
-                <div className="space-y-1 flex-1 min-w-0">
-                  <div className="font-medium text-slate-100">{rec.title}</div>
-                  <div className="text-slate-400">{rec.rationale}</div>
-                  <div className="text-[11px] font-mono text-slate-500">
-                    Expected: {rec.expectedOutcome}
+          <SectionCard
+            title="Live Recommendations Queue (Shadow / Simulation Approval Only)"
+            right={<ProvenanceChip kind="SHADOW" />}
+          >
+            <div className="space-y-2.5">
+              {(workspace?.recommendations ?? []).map((rec) => (
+                <div
+                  key={rec.candidateKey}
+                  className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1 flex-1 min-w-0">
+                    <div className="font-medium text-[#E6EDF7]">{rec.title}</div>
+                    <div className="text-[#94A3B8]">{rec.rationale}</div>
+                    <div className="text-[11px] font-mono text-[#64748B]">
+                      Expected: {rec.expectedOutcome}
+                    </div>
                   </div>
+                  {user ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleReviewCandidate(rec, 'approved_shadow_mode')}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#22C55E]/20 hover:bg-[#22C55E]/30 border border-[#22C55E]/40 text-[#22C55E] text-xs font-medium transition-colors duration-150 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
+                      >
+                        Approve Shadow
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleReviewCandidate(rec, 'approved_simulation')}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#3B82F6]/20 hover:bg-[#3B82F6]/30 border border-[#3B82F6]/40 text-[#3B82F6] text-xs font-medium transition-colors duration-150 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
+                      >
+                        Approve Sim
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleReviewCandidate(rec, 'deferred')}
+                        className={BUTTON_SECONDARY}
+                      >
+                        Defer
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleReviewCandidate(rec, 'rejected')}
+                        className={BUTTON_DESTRUCTIVE}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[#64748B]">Sign in to review</span>
+                  )}
                 </div>
-                {user ? (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleReviewCandidate(rec, 'approved_shadow_mode')}
-                      className="px-2.5 py-1.5 rounded bg-emerald-700/80 hover:bg-emerald-600 text-white text-[11px]"
-                    >
-                      Approve Shadow
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleReviewCandidate(rec, 'approved_simulation')}
-                      className="px-2.5 py-1.5 rounded bg-blue-700/80 hover:bg-blue-600 text-white text-[11px]"
-                    >
-                      Approve Sim
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleReviewCandidate(rec, 'deferred')}
-                      className="px-2.5 py-1.5 rounded border border-slate-700 bg-slate-900 text-slate-300 text-[11px]"
-                    >
-                      Defer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleReviewCandidate(rec, 'rejected')}
-                      className="px-2.5 py-1.5 rounded border border-red-800/60 bg-red-950/30 text-red-200 text-[11px]"
-                    >
-                      Reject
-                    </button>
-                  </div>
-                ) : (
-                  <span className="text-[11px] text-slate-500">Sign in to review</span>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </SectionCard>
 
           {user && (
-            <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3">
-              <h2 className="text-sm font-semibold text-slate-100">
-                Persisted Operator Review Log
-              </h2>
+            <SectionCard title="Persisted Operator Review Log">
               {reviews.length === 0 ? (
-                <p className="text-xs text-slate-400">No operator review decisions recorded yet.</p>
+                <p className="text-xs text-[#94A3B8]">No operator review decisions recorded yet.</p>
               ) : (
                 <div className="space-y-2 text-xs">
                   {reviews.map((rev) => (
                     <div
                       key={rev.id}
-                      className="rounded bg-[#0B1120] border border-slate-800 p-3 flex flex-wrap items-center justify-between gap-2"
+                      className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 flex flex-wrap items-center justify-between gap-2"
                     >
                       <div>
-                        <div className="text-slate-100 font-medium">{rev.recommendationTitle}</div>
-                        <div className="text-[11px] text-slate-400 font-mono">
+                        <div className="text-[#E6EDF7] font-medium">{rev.recommendationTitle}</div>
+                        <div className="text-[11px] text-[#94A3B8] font-mono">
                           {rev.reviewerEmail} · {rev.decision} · Hardware Locked:{' '}
                           {String(rev.physicalControlBlocked)}
                         </div>
                       </div>
-                      <span className="text-[11px] font-mono text-slate-500">
+                      <span className="text-[11px] font-mono text-[#64748B]">
                         {new Date(rev.createdAt).toLocaleString()}
                       </span>
                     </div>
                   ))}
                 </div>
               )}
-            </div>
+            </SectionCard>
           )}
         </div>
       )}
@@ -705,28 +796,33 @@ export function PilotOperationsPage({
       {activeTab === 'reports' && (
         <div className="space-y-6">
           {!user ? (
-            <div className="rounded-lg bg-[#111827] border border-slate-800 p-6 text-xs text-slate-400">
-              Sign in via Firebase Authentication to configure pilot scope and generate provenance-separated evaluation reports.
-            </div>
+            <SectionCard>
+              <p className="text-xs text-[#94A3B8]">
+                Sign in via Firebase Authentication to configure pilot scope and generate provenance-separated evaluation reports.
+              </p>
+            </SectionCard>
           ) : (
             <>
-              <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                    <Shield className="w-4 h-4 text-emerald-400" />
+              <SectionCard
+                title={
+                  <span className="inline-flex items-center gap-2">
+                    <Shield className="w-4 h-4 text-[#22C55E]" />
                     <span>Pilot Scope Configuration (Admin Governed)</span>
-                  </h2>
-                  <span className="text-[11px] text-slate-400">
+                  </span>
+                }
+                right={
+                  <span className="text-[11px] text-[#94A3B8]">
                     {userRole === 'admin' ? 'Admin edit enabled' : 'Read-only (admin role required)'}
                   </span>
-                </div>
+                }
+              >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   <input
                     type="text"
                     disabled={userRole !== 'admin'}
                     value={pilotName}
                     onChange={(e) => setPilotName(e.target.value)}
-                    className="rounded bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    className={INPUT_CLS}
                   />
                   <select
                     disabled={userRole !== 'admin'}
@@ -734,7 +830,7 @@ export function PilotOperationsPage({
                     onChange={(e) =>
                       setPilotMode(e.target.value as 'shadow_mode' | 'simulation_only')
                     }
-                    className="rounded bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    className={SELECT_CLS}
                   >
                     <option value="shadow_mode">Shadow Mode (Non-Actuating)</option>
                     <option value="simulation_only">Simulation-Only Evaluation</option>
@@ -745,39 +841,42 @@ export function PilotOperationsPage({
                     type="button"
                     disabled={busy === 'save-pilot'}
                     onClick={() => void handleSavePilotConfig()}
-                    className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white"
+                    className={BUTTON_PRIMARY}
                   >
                     Activate Pilot Configuration
                   </button>
                 )}
-              </div>
+              </SectionCard>
 
-              <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-                <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-sky-400" />
-                  <span>Generate Automated Provenance-Separated Pilot Report</span>
-                </h2>
+              <SectionCard
+                title={
+                  <span className="inline-flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-[#22D3EE]" />
+                    <span>Generate Automated Provenance-Separated Pilot Report</span>
+                  </span>
+                }
+              >
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                   <input
                     type="text"
                     value={reportTitle}
                     onChange={(e) => setReportTitle(e.target.value)}
-                    className="rounded bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    className={INPUT_CLS}
                   />
                   <input
                     type="text"
                     value={reportPeriod}
                     onChange={(e) => setReportPeriod(e.target.value)}
-                    className="rounded bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                    className={INPUT_CLS}
                   />
                 </div>
                 <button
                   type="button"
                   disabled={busy === 'gen-report'}
                   onClick={() => void handleGenerateReport()}
-                  className="px-4 py-2 rounded-md bg-emerald-700 hover:bg-emerald-600 text-xs font-medium text-white"
+                  className={BUTTON_PRIMARY}
                 >
-                  Generate & Persist Pilot Report
+                  Generate &amp; Persist Pilot Report
                 </button>
 
                 {reports.length > 0 && (
@@ -785,12 +884,12 @@ export function PilotOperationsPage({
                     {reports.map((rep) => (
                       <div
                         key={rep.id}
-                        className="rounded-md bg-[#0B1120] border border-slate-800 p-4 space-y-2 text-xs"
+                        className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-2 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <div className="font-semibold text-slate-100">{rep.title}</div>
-                            <div className="text-[11px] font-mono text-slate-400">
+                            <div className="font-semibold text-[var(--uf-text-primary)]">{rep.title}</div>
+                            <div className="text-[11px] font-mono text-[var(--uf-text-secondary)]">
                               {rep.periodLabel} · {new Date(rep.createdAt).toLocaleString()}
                             </div>
                           </div>
@@ -804,7 +903,7 @@ export function PilotOperationsPage({
                                   'application/json',
                                 )
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px]"
+                              className={BUTTON_SECONDARY}
                             >
                               <Download className="w-3 h-3" />
                               <span>JSON</span>
@@ -818,47 +917,26 @@ export function PilotOperationsPage({
                                   'text/markdown',
                                 )
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px]"
+                              className={BUTTON_SECONDARY}
                             >
                               <Download className="w-3 h-3" />
                               <span>Markdown</span>
                             </button>
-                            {confirmDeleteReportId === rep.id ? (
-                              <span className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={busy !== null}
-                                  onClick={() => void handleDeleteReport(rep.id)}
-                                  className="px-2.5 py-1 rounded border border-red-800/70 bg-red-950/50 hover:bg-red-900/50 text-red-200 text-[11px] disabled:opacity-50"
-                                >
-                                  {busy === `del-rep-${rep.id}` ? 'Deleting...' : 'Confirm Delete'}
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busy !== null}
-                                  onClick={() => setConfirmDeleteReportId(null)}
-                                  className="px-2 py-1 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-300 text-[11px]"
-                                >
-                                  Cancel
-                                </button>
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={busy !== null}
-                                onClick={() => setConfirmDeleteReportId(rep.id)}
-                                className="px-2.5 py-1 rounded border border-red-900/60 hover:bg-red-950/40 text-red-300 text-[11px] disabled:opacity-50"
-                              >
-                                Delete
-                              </button>
-                            )}
+                            <button
+                              type="button"
+                              disabled={busy !== null}
+                              onClick={() => setConfirmDeleteReportId(rep.id)}
+                              className={BUTTON_DESTRUCTIVE}
+                            >
+                              Delete
+                            </button>
                           </div>
                         </div>
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
+              </SectionCard>
             </>
           )}
         </div>
@@ -866,43 +944,158 @@ export function PilotOperationsPage({
 
       {/* Tab 5: Evidence-Based Pilot Readiness Center */}
       {activeTab === 'readiness' && (
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <ClipboardCheck className="w-4 h-4 text-emerald-400" />
-              <span>Evidence-Based Pilot Readiness Checklist</span>
-            </h2>
-            <span className="text-[11px] font-mono text-slate-400">
-              {workspace?.readinessChecklist.filter((c) => c.status === 'VERIFIED').length ?? 0}/
-              {workspace?.readinessChecklist.length ?? 0} VERIFIED
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="py-2 pr-3">Area</th>
-                  <th className="py-2 pr-3">Requirement</th>
-                  <th className="py-2 pr-3">Status</th>
-                  <th className="py-2">Measured Evidence</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {(workspace?.readinessChecklist ?? []).map((item) => (
-                  <tr key={item.id}>
-                    <td className="py-2.5 pr-3 font-medium text-slate-200">{item.area}</td>
-                    <td className="py-2.5 pr-3 text-slate-400">{item.requirement}</td>
-                    <td className={`py-2.5 pr-3 font-mono font-semibold ${readinessTone(item.status)}`}>
-                      {item.status}
-                    </td>
-                    <td className="py-2.5 text-slate-300">{item.evidence}</td>
+        <div className="space-y-5">
+          {/* Visual Readiness Progress Bar */}
+          <SectionCard
+            title={
+              <span className="inline-flex items-center gap-2">
+                <ClipboardCheck className="w-4 h-4 text-[#22C55E]" />
+                <span>Evidence-Based Pilot Readiness Checklist</span>
+              </span>
+            }
+            right={
+              <span className="text-[11px] font-mono tabular-nums text-[#22D3EE]">
+                {verifiedCount}/{totalChecklist} VERIFIED ({readinessPct}%)
+              </span>
+            }
+          >
+            <div className="space-y-1.5">
+              <div className="h-2.5 w-full rounded-full bg-[#0B1220] border border-[#22304D] overflow-hidden">
+                <div
+                  className="h-full bg-[#22C55E] transition-all duration-300"
+                  style={{ width: `${readinessPct}%` }}
+                />
+              </div>
+              <div className="text-[11px] text-[#94A3B8]">
+                Controlled Bhopal shadow-mode readiness based on live runtime probes, safety blocks, and persistence evidence.
+              </div>
+            </div>
+
+            <DataTableContainer>
+              <table className="w-full text-left text-xs">
+                <thead className={TABLE_HEAD_CLS}>
+                  <tr>
+                    <th className={TABLE_TH_CLS}>Area</th>
+                    <th className={TABLE_TH_CLS}>Requirement</th>
+                    <th className={TABLE_TH_CLS}>Status</th>
+                    <th className={TABLE_TH_CLS}>Measured Evidence</th>
                   </tr>
+                </thead>
+                <tbody>
+                  {(workspace?.readinessChecklist ?? []).map((item) => (
+                    <tr key={item.id} className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-medium`}>{item.area}</td>
+                      <td className={`${TABLE_TD_CLS} text-[var(--uf-text-secondary)]`}>{item.requirement}</td>
+                      <td className={TABLE_TD_CLS}>
+                        <StatusBadge tone={readinessStatusTone(item.status)} className="font-mono text-[10px] font-semibold">
+                          {item.status}
+                        </StatusBadge>
+                      </td>
+                      <td className={TABLE_TD_CLS}>{item.evidence}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </DataTableContainer>
+          </SectionCard>
+
+          {/* Collapsible Accordion Pilot Runbook + Per-City Expansion Cards */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <SectionCard
+              title="Shadow-Mode Pilot Execution Runbook"
+              subtitle="Step-by-step SOP for Bhopal Smart City control room operators."
+            >
+              <div className="space-y-2">
+                {PILOT_RUNBOOK_STEPS.map((step) => {
+                  const open = expandedRunbookId === step.id;
+                  return (
+                    <div
+                      key={step.id}
+                      className="rounded-lg bg-[#0B1220] border border-[#22304D] overflow-hidden"
+                    >
+                      <button
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => setExpandedRunbookId(open ? null : step.id)}
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-medium text-[#E6EDF7] hover:bg-[#16213A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#22D3EE]"
+                      >
+                        <span>{step.title}</span>
+                        {open ? (
+                          <ChevronDown className="w-4 h-4 text-[#22D3EE] shrink-0" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
+                        )}
+                      </button>
+                      {open && (
+                        <div className="px-3.5 pb-3 pt-1 text-xs text-[#94A3B8] border-t border-[#22304D]/60">
+                          {step.detail}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </SectionCard>
+
+            <SectionCard
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-[#22D3EE]" />
+                  <span>Per-City Multi-City Expansion Readiness</span>
+                </span>
+              }
+              subtitle="Only Bhopal is operationally active; Indore and Jaipur remain isolated test fixtures."
+            >
+              <div className="space-y-2.5">
+                {expansionCities.map(({ city, stage, readyPct, isOperational, note }) => (
+                  <div
+                    key={city.cityId}
+                    className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="font-semibold text-[#E6EDF7]">
+                        {city.displayName}{' '}
+                        <span className="font-mono text-[11px] text-[#64748B]">({city.cityId})</span>
+                      </div>
+                      <ProvenanceChip
+                        kind={isOperational ? 'OSM' : 'TEST_FIXTURE'}
+                        labelOverride={stage}
+                      />
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-[#111A2E] overflow-hidden">
+                      <div
+                        className={`h-full ${isOperational ? 'bg-[#22C55E]' : 'bg-[#F59E0B]'}`}
+                        style={{ width: `${readyPct}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] font-mono text-[#94A3B8]">
+                      <span>
+                        {city.intersections.length} junctions · {city.segments.length} segments · {city.corridors.length} corridors
+                      </span>
+                      <span>{readyPct}% gate</span>
+                    </div>
+                    <p className="text-[11px] text-[#94A3B8]">{note}</p>
+                  </div>
                 ))}
-              </tbody>
-            </table>
+              </div>
+            </SectionCard>
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmDeleteReportId !== null}
+        title="Delete Pilot Evaluation Report"
+        description={`Remove pilot evaluation report #${confirmDeleteReportId ?? ''} from Cloud SQL? This audit-logged deletion cannot be undone.`}
+        confirmLabel={busy?.startsWith('del-rep-') ? 'Deleting...' : 'Delete Report'}
+        busy={busy?.startsWith('del-rep-') ?? false}
+        onCancel={() => setConfirmDeleteReportId(null)}
+        onConfirm={() => {
+          if (confirmDeleteReportId !== null) {
+            void handleDeleteReport(confirmDeleteReportId);
+          }
+        }}
+      />
     </div>
   );
 }

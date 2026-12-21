@@ -1,7 +1,10 @@
 import { BHOPAL_NETWORK, INTERSECTION_BY_ID, SEGMENT_BY_ID } from '../traffic/bhopalNetwork.ts';
+import type { CityNetworkDefinition } from '../cities/types.ts';
 import { computeRoute, estimateSegmentTravelTime } from '../simulation/algorithms.ts';
 import type {
   ActiveClosureInfo,
+  IntersectionNode,
+  RoadSegment,
   RoutePrediction,
   SegmentMetrics,
   SignalState,
@@ -29,13 +32,21 @@ function scoreCandidateRoute(params: {
   signals: Record<string, SignalState>;
   closures: Map<string, ActiveClosureInfo>;
   divertedLoadBySegment?: Map<string, number>;
+  segmentById?: ReadonlyMap<string, RoadSegment>;
 }): {
   meanOccupancyPct: number;
   minDownstreamCapacityPct: number;
   spillbackRiskCount: number;
   capacityAdjustedCostSec: number;
 } {
-  const { route, segmentMetrics, signals, closures, divertedLoadBySegment } = params;
+  const {
+    route,
+    segmentMetrics,
+    signals,
+    closures,
+    divertedLoadBySegment,
+    segmentById = SEGMENT_BY_ID,
+  } = params;
   if (!route.reachable || route.segmentIds.length === 0) {
     return {
       meanOccupancyPct: 100,
@@ -52,7 +63,7 @@ function scoreCandidateRoute(params: {
 
   for (let i = 0; i < route.segmentIds.length; i++) {
     const segId = route.segmentIds[i];
-    const seg = SEGMENT_BY_ID.get(segId);
+    const seg = segmentById.get(segId);
     const m = segmentMetrics[segId];
     const peakOcc = Math.max(m?.forwardOccupancyPct ?? 0, m?.reverseOccupancyPct ?? 0);
     const cap = Math.max(0, 100 - peakOcc);
@@ -103,6 +114,7 @@ export function computeBalancedCorridorRoutes(params: {
   divertedLoadBySegment?: Map<string, number>;
   currentRouteSegmentIds?: string[];
   nowIso?: string;
+  city?: CityNetworkDefinition;
 }): BalancedRoutePlan {
   const {
     originId,
@@ -115,7 +127,26 @@ export function computeBalancedCorridorRoutes(params: {
     divertedLoadBySegment,
     currentRouteSegmentIds,
     nowIso = new Date().toISOString(),
+    city,
   } = params;
+
+  const cityGraph = city
+    ? {
+        city: city.displayName,
+        center: [city.center[0], city.center[1]] as [number, number],
+        defaultZoom: city.defaultZoom,
+        dataSource: city.metadata.dataSource,
+        intersections: [...city.intersections],
+        segments: [...city.segments],
+      }
+    : BHOPAL_NETWORK;
+  const citySegmentMap: ReadonlyMap<string, RoadSegment> = city
+    ? new Map(city.segments.map((s) => [s.id, s]))
+    : SEGMENT_BY_ID;
+  const cityIntersectionMap: ReadonlyMap<string, IntersectionNode> = city
+    ? new Map(city.intersections.map((n) => [n.id, n]))
+    : INTERSECTION_BY_ID;
+  const cityName = city?.displayName ?? 'Bhopal';
 
   const primary = computeRoute({
     originId,
@@ -125,6 +156,7 @@ export function computeBalancedCorridorRoutes(params: {
     signals,
     closuresBySegment: closures,
     trafficStates,
+    graph: cityGraph,
   });
 
   if (!primary.reachable || primary.segmentIds.length === 0) {
@@ -137,7 +169,7 @@ export function computeBalancedCorridorRoutes(params: {
       redistributionActive: false,
       hysteresisThresholdPct: REROUTE_HYSTERESIS_THRESHOLD_PCT,
       hysteresisCooldownTicks: REROUTE_HYSTERESIS_COOLDOWN_TICKS,
-      summary: 'No reachable corridor between selected Bhopal junctions under current closures.',
+      summary: `No reachable corridor between selected ${cityName} junctions under current closures.`,
       dataSource: 'PREDICTED',
       computedAtIso: nowIso,
     };
@@ -164,6 +196,7 @@ export function computeBalancedCorridorRoutes(params: {
       signals,
       closuresBySegment: altClosures,
       trafficStates,
+      graph: cityGraph,
     });
 
     if (alt.reachable && alt.segmentIds.length > 0) {
@@ -188,6 +221,7 @@ export function computeBalancedCorridorRoutes(params: {
       signals,
       closures,
       divertedLoadBySegment,
+      segmentById: citySegmentMap,
     }),
   }));
 
@@ -257,10 +291,10 @@ export function computeBalancedCorridorRoutes(params: {
   const redistributionActive =
     alternatives.length > 1 && alternatives.slice(1).some((a) => a.assignedSharePct >= 15);
 
-  const originName = INTERSECTION_BY_ID.get(originId)?.name ?? originId;
-  const destName = INTERSECTION_BY_ID.get(destinationId)?.name ?? destinationId;
+  const originName = cityIntersectionMap.get(originId)?.name ?? originId;
+  const destName = cityIntersectionMap.get(destinationId)?.name ?? destinationId;
   const summary = redistributionActive
-    ? `Redistributing flow across ${alternatives.filter((a) => a.assignedSharePct >= 15).length} Bhopal corridors from ${originName} to ${destName} (${alternatives.map((a) => `${a.assignedSharePct}%`).join(' / ')}) with ${REROUTE_HYSTERESIS_THRESHOLD_PCT}% hysteresis stability.`
+    ? `Redistributing flow across ${alternatives.filter((a) => a.assignedSharePct >= 15).length} ${cityName} corridors from ${originName} to ${destName} (${alternatives.map((a) => `${a.assignedSharePct}%`).join(' / ')}) with ${REROUTE_HYSTERESIS_THRESHOLD_PCT}% hysteresis stability.`
     : `Single primary corridor optimal from ${originName} to ${destName} (${alternatives[0]?.predictedEtaSec ?? 0}s ETA; alternatives exceed capacity-adjusted threshold).`;
 
   return {
@@ -293,6 +327,7 @@ export function selectDistributedVehicleRoute(params: {
   divertedLoadBySegment: Map<string, number>;
   currentRouteSegmentIds?: string[];
   ticksSinceLastReroute?: number;
+  city?: CityNetworkDefinition;
 }): {
   selectedRoute: RoutePrediction;
   rerouted: boolean;
@@ -309,6 +344,7 @@ export function selectDistributedVehicleRoute(params: {
     divertedLoadBySegment,
     currentRouteSegmentIds,
     ticksSinceLastReroute = 999,
+    city,
   } = params;
 
   const plan = computeBalancedCorridorRoutes({
@@ -321,6 +357,7 @@ export function selectDistributedVehicleRoute(params: {
     trafficStates,
     divertedLoadBySegment,
     currentRouteSegmentIds,
+    city,
   });
 
   if (!plan.primaryRoute.reachable || plan.alternatives.length === 0) {
@@ -386,10 +423,12 @@ export function computeCorridorTravelTimeSec(
   segmentIds: string[],
   segmentMetrics: Record<string, SegmentMetrics>,
   closures: Map<string, ActiveClosureInfo>,
+  segmentById?: ReadonlyMap<string, RoadSegment>,
 ): number {
+  const segLookup = segmentById ?? SEGMENT_BY_ID;
   let total = 0;
   for (const segId of segmentIds) {
-    const seg = SEGMENT_BY_ID.get(segId);
+    const seg = segLookup.get(segId);
     if (!seg) continue;
     const timing = estimateSegmentTravelTime(seg, segmentMetrics[segId], closures.get(segId));
     total += timing.totalSec;
@@ -405,6 +444,7 @@ export function summarizeRouteRedistribution(params: {
   divertedLoadBySegment: Map<string, number>;
   activeDiversionsCount: number;
   hysteresisSuppressedCount: number;
+  city?: CityNetworkDefinition;
 }): {
   activeDiversionsCount: number;
   hysteresisSuppressedCount: number;
@@ -421,9 +461,11 @@ export function summarizeRouteRedistribution(params: {
     divertedLoadBySegment,
     activeDiversionsCount,
     hysteresisSuppressedCount,
+    city,
   } = params;
+  const citySegments = city?.segments ?? BHOPAL_NETWORK.segments;
 
-  const entries = BHOPAL_NETWORK.segments.map((seg) => {
+  const entries = citySegments.map((seg) => {
     const m = segmentMetrics[seg.id];
     const occ = Math.max(m?.forwardOccupancyPct ?? 0, m?.reverseOccupancyPct ?? 0);
     const diverted = divertedLoadBySegment.get(seg.id) ?? 0;

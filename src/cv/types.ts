@@ -13,9 +13,14 @@ export interface BoundingBox {
   height: number;
 }
 
+export type MovementType = 'straight' | 'left_turn' | 'right_turn' | 'u_turn' | 'unknown';
+
+export type TrackLifecycleState = 'tentative' | 'confirmed' | 'occluded' | 'expired';
+
 export interface VehicleDetection {
   classId: number;
   vehicleClass: CvVehicleClass;
+  rawLabel?: string;
   confidence: number; // [0, 1]
   bbox: BoundingBox;
   centroid: { x: number; y: number };
@@ -68,6 +73,10 @@ export interface VirtualCountingLine {
   positiveDirection: CardinalDirection;
   /** Direction attributed when cross-product crossing sign is negative. */
   negativeDirection: CardinalDirection;
+  /** Optional human-readable road approach assigned in Camera Calibration Wizard. */
+  approachName?: string;
+  /** Optional primary approach direction associated with this counting line. */
+  approachDirection?: CardinalDirection;
 }
 
 export interface AnonymousVehicleTrack {
@@ -75,7 +84,12 @@ export interface AnonymousVehicleTrack {
   trackId: string;
   numericId: number;
   vehicleClass: CvVehicleClass;
+  rawLabel?: string;
   confidence: number;
+  /** Rolling mean detection confidence across matched observations. */
+  trackConfidence?: number;
+  /** Track lifecycle stage (tentative -> confirmed -> occluded -> expired). */
+  trackState?: TrackLifecycleState;
   bbox: BoundingBox;
   centroid: { x: number; y: number };
   /** Recent centroid history in source video pixel coordinates. */
@@ -85,6 +99,8 @@ export interface AnonymousVehicleTrack {
   vyPxPerSec: number;
   /** Cardinal movement direction inferred from trajectory displacement. */
   direction: CardinalDirection | 'STATIONARY';
+  /** Geometry-estimated turning movement (clearly marked non-verified). */
+  estimatedMovement?: MovementType;
   /** Calibrated speed in km/h, or null whenever valid camera calibration is absent. */
   estimatedSpeedKmh: number | null;
   /** Consecutive processed frames in which this track has been observed. */
@@ -104,7 +120,9 @@ export interface LineCrossingEvent {
   lineId: string;
   lineLabel: string;
   vehicleClass: CvVehicleClass;
+  rawLabel?: string;
   direction: CardinalDirection;
+  estimatedMovement?: MovementType;
   confidence: number;
   videoTimestampSec: number;
   measuredAtIso: string;
@@ -114,11 +132,13 @@ export interface LineCrossingEvent {
 export interface CvModelInfo {
   id: string;
   name: string;
+  profileId?: string;
   runtime: 'onnxruntime-web';
   executionProvider: 'webgpu' | 'wasm' | 'unloaded';
   weightsUrl: string;
   inputSize: number;
   supportedClasses: CvVehicleClass[];
+  supportsAutoRickshaw?: boolean;
   privacyGuarantee: string;
   limitations: string[];
 }
@@ -141,6 +161,10 @@ export interface CvFrameTelemetry {
   totalCrossings: number;
   directionCounts: Record<CardinalDirection, number>;
   classCounts: Record<CvVehicleClass, number>;
+  /** Cross-tabulated vehicle class counts per cardinal direction (additive). */
+  directionClassCounts?: Record<CardinalDirection, Record<CvVehicleClass, number>>;
+  /** Estimated trajectory movement counts (straight / left / right / u-turn / unknown). */
+  movementCounts?: Record<MovementType, number>;
   meanConfidence: number;
   calibratedAvgSpeedKmh: number | null;
   calibrationStatus: CalibrationEvaluation;

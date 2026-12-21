@@ -3,6 +3,7 @@ import {
   INTERSECTION_BY_ID,
   SEGMENT_BY_ID,
 } from '../traffic/bhopalNetwork.ts';
+import type { CityNetworkDefinition } from '../cities/types.ts';
 import {
   MAX_GREEN_SECONDS,
   MIN_GREEN_SECONDS,
@@ -10,6 +11,8 @@ import {
 } from '../simulation/algorithms.ts';
 import type {
   ActiveClosureInfo,
+  IntersectionNode,
+  RoadSegment,
   SegmentMetrics,
   SignalState,
   SimulatedVehicle,
@@ -58,6 +61,7 @@ function getDirectedSegmentMetrics(
   fromId: string,
   toId: string,
   segmentMetrics: Record<string, SegmentMetrics>,
+  segments: readonly RoadSegment[] = BHOPAL_NETWORK.segments,
 ): {
   segmentId: string;
   direction: 'forward' | 'reverse';
@@ -66,7 +70,7 @@ function getDirectedSegmentMetrics(
   flowVehPerHour: number;
   axis: 'NS' | 'EW';
 } | null {
-  for (const seg of BHOPAL_NETWORK.segments) {
+  for (const seg of segments) {
     const m = segmentMetrics[seg.id];
     if (seg.fromId === fromId && seg.toId === toId) {
       return {
@@ -103,11 +107,13 @@ export function exchangeNeighborStates(params: {
   segmentMetrics: Record<string, SegmentMetrics>;
   trafficStates: Record<string, IntersectionTrafficStateEstimate>;
   faultsByIntersection?: Map<string, NeighborLinkFault>;
+  city?: CityNetworkDefinition;
 }): NeighborStateMessage[] {
-  const { tick, nowIso, signals, segmentMetrics, trafficStates, faultsByIntersection } = params;
+  const { tick, nowIso, signals, segmentMetrics, trafficStates, faultsByIntersection, city } = params;
+  const segments = city?.segments ?? BHOPAL_NETWORK.segments;
   const messages: NeighborStateMessage[] = [];
 
-  for (const seg of BHOPAL_NETWORK.segments) {
+  for (const seg of segments) {
     const pairs: Array<{ fromId: string; toId: string; dir: 'forward' | 'reverse' }> = [
       { fromId: seg.fromId, toId: seg.toId, dir: 'forward' },
     ];
@@ -203,6 +209,7 @@ export function computeCorridorGreenWavePlans(params: {
   trafficStates: Record<string, IntersectionTrafficStateEstimate>;
   neighborMessages: NeighborStateMessage[];
   faultsByIntersection?: Map<string, NeighborLinkFault>;
+  city?: CityNetworkDefinition;
 }): CorridorGreenWavePlan[] {
   const {
     nowIso,
@@ -213,11 +220,13 @@ export function computeCorridorGreenWavePlans(params: {
     trafficStates,
     neighborMessages,
     faultsByIntersection,
+    city,
   } = params;
 
+  const corridors = city?.corridors ?? BHOPAL_CORRIDORS;
   const plans: CorridorGreenWavePlan[] = [];
 
-  for (const corridor of BHOPAL_CORRIDORS) {
+  for (const corridor of corridors) {
     plans.push(
       computeSingleCorridorGreenWave({
         corridor,
@@ -229,6 +238,7 @@ export function computeCorridorGreenWavePlans(params: {
         trafficStates,
         neighborMessages,
         faultsByIntersection,
+        city,
       }),
     );
   }
@@ -246,6 +256,7 @@ function computeSingleCorridorGreenWave(params: {
   trafficStates: Record<string, IntersectionTrafficStateEstimate>;
   neighborMessages: NeighborStateMessage[];
   faultsByIntersection?: Map<string, NeighborLinkFault>;
+  city?: CityNetworkDefinition;
 }): CorridorGreenWavePlan {
   const {
     corridor,
@@ -257,7 +268,15 @@ function computeSingleCorridorGreenWave(params: {
     trafficStates,
     neighborMessages,
     faultsByIntersection,
+    city,
   } = params;
+  const citySegments = city?.segments ?? BHOPAL_NETWORK.segments;
+  const citySegmentMap: ReadonlyMap<string, RoadSegment> = city
+    ? new Map(city.segments.map((s) => [s.id, s]))
+    : SEGMENT_BY_ID;
+  const cityIntersectionMap: ReadonlyMap<string, IntersectionNode> = city
+    ? new Map(city.intersections.map((n) => [n.id, n]))
+    : INTERSECTION_BY_ID;
 
   const activeConstraints: string[] = [
     'LOCAL_SAFETY_INTERLOCK_PRECEDENCE',
@@ -300,8 +319,8 @@ function computeSingleCorridorGreenWave(params: {
   for (let i = 0; i < corridor.intersectionIds.length - 1; i++) {
     const a = corridor.intersectionIds[i];
     const b = corridor.intersectionIds[i + 1];
-    const fwd = getDirectedSegmentMetrics(a, b, segmentMetrics);
-    const rev = getDirectedSegmentMetrics(b, a, segmentMetrics);
+    const fwd = getDirectedSegmentMetrics(a, b, segmentMetrics, citySegments);
+    const rev = getDirectedSegmentMetrics(b, a, segmentMetrics, citySegments);
     const sigA = signals[a];
     const sigB = signals[b];
     const tsA = trafficStates[a];
@@ -360,7 +379,7 @@ function computeSingleCorridorGreenWave(params: {
   if (fullClosureSegmentId) {
     fallbackToIndividual = true;
     status = 'fallback_individual';
-    fallbackReason = `Corridor broken by full road closure on ${SEGMENT_BY_ID.get(fullClosureSegmentId)?.name ?? fullClosureSegmentId}; reverting junctions to individual adaptive control.`;
+    fallbackReason = `Corridor broken by full road closure on ${citySegmentMap.get(fullClosureSegmentId)?.name ?? fullClosureSegmentId}; reverting junctions to individual adaptive control.`;
     activeConstraints.push('FULL_CLOSURE_CORRIDOR_FALLBACK');
   } else if (faultyNodes.length >= Math.ceil(corridor.intersectionIds.length / 2)) {
     fallbackToIndividual = true;
@@ -391,8 +410,8 @@ function computeSingleCorridorGreenWave(params: {
   for (let i = 0; i < orderedNodes.length - 1; i++) {
     const fromId = orderedNodes[i];
     const toId = orderedNodes[i + 1];
-    const dirInfo = getDirectedSegmentMetrics(fromId, toId, segmentMetrics);
-    const seg = dirInfo ? SEGMENT_BY_ID.get(dirInfo.segmentId) : undefined;
+    const dirInfo = getDirectedSegmentMetrics(fromId, toId, segmentMetrics, citySegments);
+    const seg = dirInfo ? citySegmentMap.get(dirInfo.segmentId) : undefined;
     if (!seg || !dirInfo) continue;
 
     const metrics = segmentMetrics[seg.id];
@@ -446,7 +465,7 @@ function computeSingleCorridorGreenWave(params: {
   // Build per-intersection signal timings with hard safety and capacity constraints
   const signalTimings: CorridorSignalTiming[] = orderedNodes.map((nodeId) => {
     const sig = signals[nodeId];
-    const nodeName = INTERSECTION_BY_ID.get(nodeId)?.name ?? nodeId;
+    const nodeName = cityIntersectionMap.get(nodeId)?.name ?? nodeId;
     const localQueue = sig ? sig.queueByAxis[corridor.primaryAxis] : 0;
     const opposingAxis: 'NS' | 'EW' = corridor.primaryAxis === 'NS' ? 'EW' : 'NS';
     const opposingQueue = sig ? sig.queueByAxis[opposingAxis] : 0;
@@ -587,6 +606,7 @@ export function buildCooperativeNodeStates(params: {
   trafficStates: Record<string, IntersectionTrafficStateEstimate>;
   downstreamForecasts: DownstreamArrivalForecast[];
   faultsByIntersection?: Map<string, NeighborLinkFault>;
+  city?: CityNetworkDefinition;
 }): Record<string, CooperativeNodeState> {
   const {
     signals,
@@ -595,11 +615,13 @@ export function buildCooperativeNodeStates(params: {
     trafficStates,
     downstreamForecasts,
     faultsByIntersection,
+    city,
   } = params;
 
   const states: Record<string, CooperativeNodeState> = {};
+  const intersections = city?.intersections ?? BHOPAL_NETWORK.intersections;
 
-  for (const node of BHOPAL_NETWORK.intersections) {
+  for (const node of intersections) {
     const sig = signals[node.id];
     if (!sig) continue;
     const incomingMsgs = neighborMessages.filter((m) => m.toIntersectionId === node.id);

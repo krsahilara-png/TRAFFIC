@@ -1,4 +1,5 @@
 import { BHOPAL_NETWORK, SEGMENT_BY_ID } from '../traffic/bhopalNetwork.ts';
+import type { CityNetworkDefinition } from '../cities/types.ts';
 import { estimateSegmentTravelTime, getEffectiveSegmentCapacity } from '../simulation/algorithms.ts';
 import type {
   ActiveClosureInfo,
@@ -58,6 +59,7 @@ export function analyzeCongestionPropagation(params: {
   trafficStates: Record<string, IntersectionTrafficStateEstimate>;
   downstreamForecasts: DownstreamArrivalForecast[];
   previousQueueByIntersection: Record<string, number>;
+  city?: CityNetworkDefinition;
 }): CongestionPropagationReport {
   const {
     nowIso,
@@ -68,6 +70,7 @@ export function analyzeCongestionPropagation(params: {
     trafficStates,
     downstreamForecasts,
     previousQueueByIntersection,
+    city,
   } = params;
 
   const emergencySegSet = new Set<string>();
@@ -79,12 +82,16 @@ export function analyzeCongestionPropagation(params: {
 
   const propagationEdges: CongestionPropagationEdge[] = [];
   const bottlenecks: CorridorBottleneck[] = [];
+  const citySegments = city?.segments ?? BHOPAL_NETWORK.segments;
+  const cityCorridors = city?.corridors ?? BHOPAL_CORRIDORS;
 
-  for (const seg of BHOPAL_NETWORK.segments) {
+  for (const seg of citySegments) {
     const metrics = segmentMetrics[seg.id];
     const closure = closures.get(seg.id);
     const emergencyAffected = emergencySegSet.has(seg.id);
-    const corridor = findCorridorForSegment(seg.id);
+    const corridor = city
+      ? (cityCorridors.find((c) => c.segmentIds.includes(seg.id)) ?? null)
+      : findCorridorForSegment(seg.id);
 
     const pairs: Array<{ fromId: string; toId: string; direction: 'forward' | 'reverse' }> = [
       { fromId: seg.fromId, toId: seg.toId, direction: 'forward' },
@@ -290,6 +297,7 @@ export function computeRegionalDemandBalance(params: {
   vehicles: SimulatedVehicle[];
   closures: Map<string, ActiveClosureInfo>;
   previousZoneUtilization: Record<string, number>;
+  city?: CityNetworkDefinition;
 }): RegionalDemandBalanceReport {
   const {
     nowIso,
@@ -298,11 +306,18 @@ export function computeRegionalDemandBalance(params: {
     vehicles,
     closures,
     previousZoneUtilization,
+    city,
   } = params;
 
-  // Precompute spare capacity for each Bhopal corridor
+  const cityCorridors = city?.corridors ?? BHOPAL_CORRIDORS;
+  const cityZones = city?.zones ?? BHOPAL_REGIONAL_ZONES;
+  const citySegments = city?.segments ?? BHOPAL_NETWORK.segments;
+  const cityName = city?.displayName ?? 'Bhopal';
+  const intersectionCount = city?.intersections.length ?? BHOPAL_NETWORK.intersections.length;
+
+  // Precompute spare capacity for each corridor
   const corridorSpareCap = new Map<string, number>();
-  for (const c of BHOPAL_CORRIDORS) {
+  for (const c of cityCorridors) {
     let closedFull = false;
     let occSum = 0;
     for (const segId of c.segmentIds) {
@@ -318,9 +333,9 @@ export function computeRegionalDemandBalance(params: {
   let totalNetworkPcu = 0;
   let totalNetworkCap = 0;
 
-  for (const zone of BHOPAL_REGIONAL_ZONES) {
+  for (const zone of cityZones) {
     const nodeSet = new Set(zone.intersectionIds);
-    const zoneSegments = BHOPAL_NETWORK.segments.filter(
+    const zoneSegments = citySegments.filter(
       (s) => nodeSet.has(s.fromId) || nodeSet.has(s.toId),
     );
     const zoneSegSet = new Set(zoneSegments.map((s) => s.id));
@@ -362,7 +377,7 @@ export function computeRegionalDemandBalance(params: {
 
     const availableReliefCorridors = zone.reliefCorridorIds
       .map((cid) => {
-        const c = BHOPAL_CORRIDORS.find((item) => item.id === cid);
+        const c = cityCorridors.find((item) => item.id === cid);
         return {
           corridorId: cid,
           corridorName: c?.name ?? cid,
@@ -426,14 +441,13 @@ export function computeRegionalDemandBalance(params: {
   }
   if (recommendedRedistributionActions.length === 0) {
     recommendedRedistributionActions.push(
-      `All 5 modeled Bhopal zones remain balanced (spatial imbalance ${spatialImbalanceIndexPct}%); maintain standard cooperative green-wave progression.`,
+      `All ${cityZones.length} modeled ${cityName} zones remain balanced (spatial imbalance ${spatialImbalanceIndexPct}%); maintain standard cooperative green-wave progression.`,
     );
   }
 
   return {
     timestampIso: nowIso,
-    coverageDisclaimer:
-      'Regional demand analysis covers strictly the 14 monitored Bhopal intersections, 20 OpenStreetMap road segments, 5 arterial corridors, and 5 regional zones; it does not claim complete Bhopal city-wide coverage.',
+    coverageDisclaimer: `Regional demand analysis covers strictly the ${intersectionCount} monitored ${cityName} intersections, ${citySegments.length} road segments, ${cityCorridors.length} arterial corridors, and ${cityZones.length} regional zones; it does not claim complete ${cityName} city-wide coverage.`,
     networkDemandUtilizationPct,
     spatialImbalanceIndexPct,
     highCongestionZoneIds,

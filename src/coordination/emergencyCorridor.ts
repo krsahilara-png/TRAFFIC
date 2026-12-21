@@ -1,4 +1,5 @@
-import { INTERSECTION_BY_ID, SEGMENT_BY_ID } from '../traffic/bhopalNetwork.ts';
+import { BHOPAL_NETWORK, INTERSECTION_BY_ID, SEGMENT_BY_ID } from '../traffic/bhopalNetwork.ts';
+import type { CityNetworkDefinition } from '../cities/types.ts';
 import {
   ALL_RED_CLEARANCE_SECONDS,
   YELLOW_CLEARANCE_SECONDS,
@@ -8,6 +9,8 @@ import {
 import type {
   ActiveClosureInfo,
   EmergencyCorridor,
+  IntersectionNode,
+  RoadSegment,
   SegmentMetrics,
   SignalState,
   SimulatedVehicle,
@@ -42,13 +45,30 @@ export function evaluateEmergencyReplanning(params: {
   closures: Map<string, ActiveClosureInfo>;
   trafficStates: Record<string, IntersectionTrafficStateEstimate>;
   faultsByIntersection?: Map<string, NeighborLinkFault>;
+  city?: CityNetworkDefinition;
 }): {
   needsReplan: boolean;
   reason: string | null;
   newRouteNodeIds?: string[];
   newRouteSegmentIds?: string[];
 } {
-  const { corridor, vehicle, segmentMetrics, signals, closures, trafficStates, faultsByIntersection } = params;
+  const { corridor, vehicle, segmentMetrics, signals, closures, trafficStates, faultsByIntersection, city } = params;
+  const citySegmentMap: ReadonlyMap<string, RoadSegment> = city
+    ? new Map(city.segments.map((s) => [s.id, s]))
+    : SEGMENT_BY_ID;
+  const cityIntersectionMap: ReadonlyMap<string, IntersectionNode> = city
+    ? new Map(city.intersections.map((n) => [n.id, n]))
+    : INTERSECTION_BY_ID;
+  const cityGraph = city
+    ? {
+        city: city.displayName,
+        center: [city.center[0], city.center[1]] as [number, number],
+        defaultZoom: city.defaultZoom,
+        dataSource: city.metadata.dataSource,
+        intersections: [...city.intersections],
+        segments: [...city.segments],
+      }
+    : BHOPAL_NETWORK;
 
   const remainingSegments = corridor.routeSegmentIds.slice(vehicle.routeIndex);
   const remainingNodes = corridor.routeNodeIds.slice(vehicle.routeIndex + 1);
@@ -83,7 +103,7 @@ export function evaluateEmergencyReplanning(params: {
   // Temporarily treat disconnected node's incident segments as full closures when replanning
   const augmentedClosures = new Map(closures);
   if (unavailableNode) {
-    for (const seg of SEGMENT_BY_ID.values()) {
+    for (const seg of citySegmentMap.values()) {
       if (seg.fromId === unavailableNode || seg.toId === unavailableNode) {
         augmentedClosures.set(seg.id, {
           segmentId: seg.id,
@@ -102,6 +122,7 @@ export function evaluateEmergencyReplanning(params: {
     signals,
     closuresBySegment: augmentedClosures,
     trafficStates,
+    graph: cityGraph,
   });
 
   if (!replan.reachable || replan.nodeIds.length < 2) {
@@ -121,8 +142,8 @@ export function evaluateEmergencyReplanning(params: {
   return {
     needsReplan: true,
     reason: blockedSeg
-      ? `Replanned corridor around newly closed segment ${SEGMENT_BY_ID.get(blockedSeg)?.name ?? blockedSeg}.`
-      : `Replanned corridor around unavailable intersection ${INTERSECTION_BY_ID.get(unavailableNode!)?.name ?? unavailableNode}.`,
+      ? `Replanned corridor around newly closed segment ${citySegmentMap.get(blockedSeg)?.name ?? blockedSeg}.`
+      : `Replanned corridor around unavailable intersection ${cityIntersectionMap.get(unavailableNode!)?.name ?? unavailableNode}.`,
     newRouteNodeIds: mergedNodes,
     newRouteSegmentIds: mergedSegments,
   };
@@ -142,6 +163,7 @@ export function planCooperativeEmergencyCorridors(params: {
   closures: Map<string, ActiveClosureInfo>;
   trafficStates: Record<string, IntersectionTrafficStateEstimate>;
   replannedByCorridorId?: Map<string, string>;
+  city?: CityNetworkDefinition;
 }): {
   plans: EmergencyCorridorPlan[];
   conflicts: EmergencyConflictResolution[];
@@ -159,7 +181,14 @@ export function planCooperativeEmergencyCorridors(params: {
     closures,
     trafficStates,
     replannedByCorridorId,
+    city,
   } = params;
+  const citySegmentMap: ReadonlyMap<string, RoadSegment> = city
+    ? new Map(city.segments.map((s) => [s.id, s]))
+    : SEGMENT_BY_ID;
+  const cityIntersectionMap: ReadonlyMap<string, IntersectionNode> = city
+    ? new Map(city.intersections.map((n) => [n.id, n]))
+    : INTERSECTION_BY_ID;
 
   interface CandidateRequest {
     corridorId: string;
@@ -184,10 +213,10 @@ export function planCooperativeEmergencyCorridors(params: {
     for (let i = 0; i < corridor.routeSegmentIds.length; i++) {
       const segId = corridor.routeSegmentIds[i];
       const targetNodeId = corridor.routeNodeIds[i + 1];
-      const seg = SEGMENT_BY_ID.get(segId);
+      const seg = citySegmentMap.get(segId);
       if (!seg || !targetNodeId) continue;
 
-      const targetName = INTERSECTION_BY_ID.get(targetNodeId)?.name ?? targetNodeId;
+      const targetName = cityIntersectionMap.get(targetNodeId)?.name ?? targetNodeId;
       const sig = signals[targetNodeId];
       const closure = closures.get(segId);
       const metrics = segmentMetrics[segId];
@@ -323,7 +352,7 @@ export function planCooperativeEmergencyCorridors(params: {
     });
 
     if (list.length > 1) {
-      const nodeName = INTERSECTION_BY_ID.get(intersectionId)?.name ?? intersectionId;
+      const nodeName = cityIntersectionMap.get(intersectionId)?.name ?? intersectionId;
       for (let i = 1; i < list.length; i++) {
         const loser = list[i];
         const conflictingAxes = loser.axis !== winner.axis;

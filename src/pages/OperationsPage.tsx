@@ -2,8 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Activity,
-  AlertTriangle,
-  CheckCircle2,
   Database,
   RefreshCw,
   Search,
@@ -21,7 +19,27 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { DataProvenanceLine } from '../components/DataProvenanceLine.tsx';
+import {
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  CHART_THEME,
+  DataTableContainer,
+  EmptyState,
+  INPUT_CLS,
+  KpiCard,
+  NoticeBanner,
+  PageHeader,
+  ProvenanceChip,
+  SectionCard,
+  SegmentedTabs,
+  StatusBadge,
+  TABLE_HEAD_CLS,
+  TABLE_TD_CLS,
+  TABLE_TH_CLS,
+  TABLE_TR_CLS,
+  type StatusTone,
+} from '../components/ui/ControlRoomPrimitives.tsx';
+import { useToast } from '../components/ui/ToastProvider.tsx';
 import {
   acknowledgeAlertApi,
   fetchAuditLogsApi,
@@ -34,15 +52,19 @@ import {
   resolveAlertApi,
   resolveOperationalErrorApi,
   updateOperationalThresholdsApi,
+  verifyAdminAccessApi,
+  verifyAuthSessionApi,
 } from '../services/api.ts';
 import type {
   AlertThresholdConfig,
   AuditLogRecord,
+  AuthSessionVerificationDto,
   BackupReadinessReport,
   CentralSystemHealthReport,
   OperationalAlertRecord,
   OperationalErrorRecord,
   PerformanceMetricsSummary,
+  ProductionReadinessStatusTag,
 } from '../operations/types.ts';
 
 interface OperationsPageProps {
@@ -52,14 +74,53 @@ interface OperationsPageProps {
 
 type OpsTab = 'health' | 'trends' | 'alerts_errors' | 'audit' | 'backup';
 
-function statusColor(status: string) {
-  if (status === 'healthy' || status === 'resolved') return 'text-emerald-400';
-  if (status === 'degraded' || status === 'acknowledged' || status === 'warning')
-    return 'text-amber-300';
-  return 'text-red-400';
+function statusTone(status: string): StatusTone {
+  if (status === 'healthy' || status === 'resolved') return 'good';
+  if (status === 'degraded' || status === 'acknowledged' || status === 'warning') {
+    return 'warning';
+  }
+  return 'critical';
 }
 
+function readinessTone(tag: ProductionReadinessStatusTag): StatusTone {
+  if (tag === 'VERIFIED') return 'good';
+  if (tag === 'SIMULATED' || tag === 'MANUAL VERIFICATION REQUIRED') return 'warning';
+  if (tag === 'IMPORTED_DATASET' || tag === 'BLOCKED FOR SAFETY') return 'info';
+  if (tag === 'NOT RUN') return 'neutral';
+  return 'critical';
+}
+
+const HUMAN_AUTH_CHECKLIST_ITEMS = [
+  {
+    id: 'oauth-signin',
+    label: 'Google OAuth Sign-In popup completes without cross-origin or popup-blocked errors',
+  },
+  {
+    id: 'session-reload',
+    label: 'Reloading browser retains Firebase session and fetches user role from Cloud SQL',
+  },
+  {
+    id: 'rbac-boundary',
+    label: 'Operator vs Admin RBAC check enforces 403 on admin-only routes for non-admin accounts',
+  },
+  {
+    id: 'signout-revoke',
+    label: 'Signing out clears protected state and returns 401 on subsequent /api/db/* requests',
+  },
+] as const;
+
+const RESPONSIVE_VIEWPORT_CHECKLIST_ITEMS = [
+  { id: 'vp-390', label: '390×844 (Mobile): Navigation drawer, map fit, and tables scroll cleanly without overflow' },
+  { id: 'vp-768', label: '768×1024 (Tablet): Split map/inspector stacks cleanly without clipped controls' },
+  { id: 'vp-1024', label: '1024×768 (Compact Desktop): Sidebar, charts, and Pilot review panels remain legible' },
+  { id: 'vp-1440', label: '1440×900 (Standard Command): Leaflet tiles fill map panel with aligned traffic overlays' },
+  { id: 'vp-1920', label: '1920×1080 (Large Wallboard): High-density KPIs and readiness matrix maintain hierarchy' },
+] as const;
+
+const CHECKLIST_STORAGE_KEY = 'urbanflow_phase14_human_checklist_v1';
+
 export function OperationsPage({ user, userRole = 'operator' }: OperationsPageProps) {
+  const { pushToast } = useToast();
   const [activeTab, setActiveTab] = useState<OpsTab>('health');
   const [healthReport, setHealthReport] = useState<CentralSystemHealthReport | null>(null);
   const [metricsSummary, setMetricsSummary] = useState<PerformanceMetricsSummary | null>(null);
@@ -74,6 +135,29 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [authProbe, setAuthProbe] = useState<AuthSessionVerificationDto | null>(null);
+  const [adminCheckSummary, setAdminCheckSummary] = useState<string | null>(null);
+  const [humanChecks, setHumanChecks] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = window.localStorage.getItem(CHECKLIST_STORAGE_KEY);
+      if (raw) return JSON.parse(raw) as Record<string, boolean>;
+    } catch {
+      // ignore storage failure
+    }
+    return {};
+  });
+
+  const toggleHumanCheck = (id: string) => {
+    setHumanChecks((prev) => {
+      const next = { ...prev, [id]: !prev[id] };
+      try {
+        window.localStorage.setItem(CHECKLIST_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage failure
+      }
+      return next;
+    });
+  };
 
   const loadAll = useCallback(
     async (silent = false) => {
@@ -128,10 +212,14 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
     setErrorMsg(null);
     try {
       await acknowledgeAlertApi(id);
-      setFeedback(`Alert #${id} acknowledged and logged in audit trail.`);
+      const msg = `Alert #${id} acknowledged and logged in audit trail.`;
+      setFeedback(msg);
+      pushToast({ tone: 'success', title: `Alert #${id} acknowledged` });
       await loadAll();
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to acknowledge alert');
+      const msg = err instanceof Error ? err.message : 'Failed to acknowledge alert';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Acknowledge failed', detail: msg });
     } finally {
       setBusyAction(null);
     }
@@ -142,10 +230,14 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
     setErrorMsg(null);
     try {
       await resolveAlertApi(id);
-      setFeedback(`Alert #${id} resolved and logged in audit trail.`);
+      const msg = `Alert #${id} resolved and logged in audit trail.`;
+      setFeedback(msg);
+      pushToast({ tone: 'success', title: `Alert #${id} resolved` });
       await loadAll();
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to resolve alert');
+      const msg = err instanceof Error ? err.message : 'Failed to resolve alert';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Resolve failed', detail: msg });
     } finally {
       setBusyAction(null);
     }
@@ -157,9 +249,12 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
     try {
       await resolveOperationalErrorApi(id);
       setFeedback(`Operational error #${id} marked resolved.`);
+      pushToast({ tone: 'success', title: `Error #${id} resolved` });
       await loadAll();
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to resolve error');
+      const msg = err instanceof Error ? err.message : 'Failed to resolve error';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Error update failed', detail: msg });
     } finally {
       setBusyAction(null);
     }
@@ -175,8 +270,44 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
       setThresholds(res.thresholds);
       dirtyThresholdsRef.current = false;
       setFeedback('Alert threshold policy updated in Cloud SQL.');
+      pushToast({ tone: 'success', title: 'Alert thresholds saved to Cloud SQL' });
     } catch (err: unknown) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save thresholds');
+      const msg = err instanceof Error ? err.message : 'Failed to save thresholds';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Save failed', detail: msg });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleVerifyServerAuth = async () => {
+    setBusyAction('verify-auth');
+    setErrorMsg(null);
+    setFeedback(null);
+    try {
+      const sessionRes = await verifyAuthSessionApi();
+      setAuthProbe(sessionRes);
+      try {
+        const adminRes = await verifyAdminAccessApi();
+        setAdminCheckSummary(
+          `HTTP 200 Allowed (${adminRes.role.toUpperCase()} verified at ${new Date(adminRes.checkedAtIso).toLocaleTimeString()})`,
+        );
+      } catch (adminErr: unknown) {
+        setAdminCheckSummary(
+          adminErr instanceof Error
+            ? `RBAC Denied for role "${sessionRes.role}": ${adminErr.message}`
+            : 'RBAC Denied (403)',
+        );
+      }
+      const msg = `Server verified Firebase ID token for ${sessionRes.email ?? sessionRes.uid} (${sessionRes.role}).`;
+      setFeedback(msg);
+      pushToast({ tone: 'success', title: 'Firebase & RBAC verified', detail: `${sessionRes.role.toUpperCase()} role` });
+    } catch (err: unknown) {
+      setAuthProbe(null);
+      setAdminCheckSummary(null);
+      const msg = err instanceof Error ? err.message : 'Server auth verification failed';
+      setErrorMsg(msg);
+      pushToast({ tone: 'error', title: 'Auth verification failed', detail: msg });
     } finally {
       setBusyAction(null);
     }
@@ -211,269 +342,402 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800 pb-5">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-50">
-            Operations, Observability &amp; Reliability
-          </h2>
-          <p className="text-sm text-slate-400 mt-1">
-            Central measured subsystem health, latency trends, scrubbed error tracking, alerts, audit activity, and backup readiness.
-          </p>
-          <DataProvenanceLine
-            source="SYSTEM_TELEMETRY"
-            details={[
-              `Status: ${healthReport?.overallStatus?.toUpperCase() ?? 'CHECKING'}`,
-              `Uptime: ${healthReport?.uptimeSeconds ?? 0}s`,
-              `Role: ${user ? userRole.toUpperCase() : 'UNAUTHENTICATED'}`,
-            ]}
-            className="mt-2"
-          />
-        </div>
+      <PageHeader
+        title="Operations, Observability & Reliability"
+        description="Central measured subsystem health, latency trends, scrubbed error tracking, alerts, audit activity, and Cloud SQL backup readiness."
+        meta={
+          <>
+            <span>Uptime {healthReport?.uptimeSeconds ?? 0}s</span>
+            <span aria-hidden="true">·</span>
+            <span>Role: {user ? userRole.toUpperCase() : 'Unauthenticated'}</span>
+            <span aria-hidden="true">·</span>
+            <span>{healthReport?.subsystems.filter((s) => s.status === 'healthy').length ?? 0}/{healthReport?.subsystems.length ?? 9} subsystems healthy</span>
+          </>
+        }
+        badges={<ProvenanceChip kind="DB" labelOverride="CLOUD SQL OBSERVABILITY" />}
+        actions={
+          <button
+            type="button"
+            onClick={() => void loadAll(false)}
+            disabled={loading}
+            className={BUTTON_SECONDARY}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh Telemetry</span>
+          </button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={() => void loadAll(false)}
-          disabled={loading}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-md border border-slate-700 bg-[#111827] hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap shrink-0"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh Telemetry</span>
-        </button>
-      </div>
+      {errorMsg && <NoticeBanner tone="error">{errorMsg}</NoticeBanner>}
 
-      {errorMsg && (
-        <div className="rounded-md bg-red-950/50 border border-red-800/70 px-4 py-3 text-xs text-red-200 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
-          <span>{errorMsg}</span>
-        </div>
-      )}
-
-      {feedback && (
-        <div className="rounded-md bg-emerald-950/40 border border-emerald-800/60 px-4 py-3 text-xs text-emerald-200 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-          <span>{feedback}</span>
-        </div>
-      )}
+      {feedback && <NoticeBanner tone="success">{feedback}</NoticeBanner>}
 
       {/* Top KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">Overall Health</div>
-          <div className={`text-lg font-bold mt-1 uppercase ${statusColor(healthReport?.overallStatus ?? 'healthy')}`}>
-            {healthReport?.overallStatus ?? '—'}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
-            {healthReport?.subsystems.filter((s) => s.status === 'healthy').length ?? 0}/
-            {healthReport?.subsystems.length ?? 9} healthy
-          </div>
-        </div>
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+        <KpiCard
+          label="Overall Health"
+          value={<span className="uppercase">{healthReport?.overallStatus ?? '—'}</span>}
+          tone={
+            healthReport?.overallStatus === 'degraded'
+              ? 'warning'
+              : healthReport?.overallStatus === 'unavailable'
+                ? 'critical'
+                : 'good'
+          }
+          subtext={`${healthReport?.subsystems.filter((s) => s.status === 'healthy').length ?? 0}/${healthReport?.subsystems.length ?? 9} healthy`}
+        />
 
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">API P95 Latency</div>
-          <div className="text-lg font-bold text-slate-100 mt-1 font-mono tabular-nums">
-            {metricsSummary?.aggregates.apiP95LatencyMs ?? 0} ms
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
-            {metricsSummary?.aggregates.totalApiRequests ?? 0} req · {metricsSummary?.aggregates.apiErrorRatePct ?? 0}% 5xx
-          </div>
-        </div>
+        <KpiCard
+          label="API P95 / P99 Latency"
+          value={`${metricsSummary?.aggregates.apiP95LatencyMs ?? 0} / ${metricsSummary?.aggregates.apiP99LatencyMs ?? 0} ms`}
+          subtext={`${metricsSummary?.aggregates.totalApiRequests ?? 0} req · ${metricsSummary?.aggregates.apiErrorRatePct ?? 0}% 5xx`}
+        />
 
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">Cloud SQL Pool & Probe</div>
-          <div className="text-lg font-bold text-slate-100 mt-1 font-mono tabular-nums">
-            {metricsSummary?.latest.dbQueryLatencyMs !== null &&
+        <KpiCard
+          label="Cloud SQL Pool & Probe"
+          value={
+            metricsSummary?.latest.dbQueryLatencyMs !== null &&
             metricsSummary?.latest.dbQueryLatencyMs !== undefined
               ? `${metricsSummary.latest.dbQueryLatencyMs} ms`
-              : '—'}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
-            Pool {metricsSummary?.latest.dbPoolTotal ?? 0} total / {metricsSummary?.latest.dbPoolIdle ?? 0} idle
-          </div>
-        </div>
+              : '—'
+          }
+          subtext={`Pool ${metricsSummary?.latest.dbPoolTotal ?? 0} total / ${metricsSummary?.latest.dbPoolIdle ?? 0} idle`}
+        />
 
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">Sim Tick & Memory</div>
-          <div className="text-lg font-bold text-slate-100 mt-1 font-mono tabular-nums">
-            {metricsSummary?.aggregates.avgSimTickDurationMs ?? 0} ms
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
-            RSS {metricsSummary?.aggregates.currentRssMb ?? 0} MB · CPU {metricsSummary?.aggregates.currentCpuPct ?? 0}%
-          </div>
-        </div>
+        <KpiCard
+          label="Sim Tick & Memory"
+          value={`${metricsSummary?.aggregates.avgSimTickDurationMs ?? 0} ms`}
+          subtext={`RSS ${metricsSummary?.aggregates.currentRssMb ?? 0} MB · CPU ${metricsSummary?.aggregates.currentCpuPct ?? 0}%`}
+        />
 
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">Alerts & Scrubbed Errors</div>
-          <div className="text-lg font-bold text-slate-100 mt-1 font-mono tabular-nums">
-            {user ? `${openAlertsCount} / ${unresolvedErrorsCount}` : 'Sign in'}
-          </div>
-          <div className="text-[11px] text-slate-500 mt-1">
-            {user ? 'Open alerts / unresolved errors' : 'Auth required for alert/error records'}
-          </div>
-        </div>
+        <KpiCard
+          label="Alerts & Scrubbed Errors"
+          value={user ? `${openAlertsCount} / ${unresolvedErrorsCount}` : 'Sign in'}
+          tone={user && (openAlertsCount > 0 || unresolvedErrorsCount > 0) ? 'warning' : 'default'}
+          subtext={user ? 'Open alerts / unresolved errors' : 'Auth required for alert/error records'}
+        />
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-800 pb-2">
-        {(
-          [
-            ['health', 'System Health'],
-            ['trends', 'Performance Trends'],
-            ['alerts_errors', `Alerts & Errors (${openAlertsCount + unresolvedErrorsCount})`],
-            ['audit', 'Audit Log'],
-            ['backup', 'Backup & Recovery'],
-          ] as Array<[OpsTab, string]>
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setActiveTab(id)}
-            className={`px-3.5 py-2 rounded-md text-xs font-medium transition-colors ${
-              activeTab === id
-                ? 'bg-blue-600/20 text-blue-300 border border-blue-700/50'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <SegmentedTabs<OpsTab>
+        ariaLabel="Operations sections"
+        value={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { id: 'health', label: 'System Health' },
+          { id: 'trends', label: 'Performance Trends' },
+          { id: 'alerts_errors', label: `Alerts & Errors (${openAlertsCount + unresolvedErrorsCount})` },
+          { id: 'audit', label: 'Audit Log' },
+          { id: 'backup', label: 'Backup & Recovery' },
+        ]}
+      />
 
       {/* Tab 1: Central Subsystem Health */}
       {activeTab === 'health' && (
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <Server className="w-4 h-4 text-sky-400" />
-              <span>Measured Subsystem Health Matrix</span>
-            </h2>
-            <span className="text-[11px] font-mono text-slate-400">
-              {healthReport?.measuredAtIso ?? ''}
-            </span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {(healthReport?.subsystems ?? []).map((sub) => (
-              <div
-                key={sub.key}
-                className="rounded-md bg-[#0B1120] border border-slate-800/90 p-4 space-y-2"
+        <div className="space-y-5">
+          <SectionCard
+            title={
+              <span className="inline-flex items-center gap-2">
+                <Server className="w-4 h-4 text-[#22D3EE]" />
+                <span>Measured Subsystem Health Matrix</span>
+              </span>
+            }
+            right={
+              <span className="text-[11px] font-mono text-[#64748B]">
+                {healthReport?.measuredAtIso ?? ''}
+              </span>
+            }
+          >
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {(healthReport?.subsystems ?? []).map((sub) => (
+                <div
+                  key={sub.key}
+                  className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--uf-text-primary)]">{sub.label}</span>
+                    <StatusBadge tone={statusTone(sub.status)} className="font-mono uppercase text-[10px]">
+                      {sub.status}
+                    </StatusBadge>
+                  </div>
+                  <p className="text-xs text-[var(--uf-text-secondary)] leading-relaxed">{sub.detail}</p>
+                  {sub.latencyMs !== null && (
+                    <div className="text-[11px] font-mono tabular-nums text-[var(--uf-text-muted)]">
+                      Measured latency: {sub.latencyMs} ms
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </SectionCard>
+
+          {healthReport?.operationalReadiness && (
+            <SectionCard
+              title={
+                <span className="inline-flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#22C55E]" />
+                  <span>Production Readiness &amp; Provenance Matrix</span>
+                </span>
+              }
+              right={
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[var(--uf-text-secondary)] tabular-nums">
+                  <span>City: {healthReport.operationalReadiness.activeCityId}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>WS: {healthReport.operationalReadiness.wsProtocolVersion}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    Deltas: {healthReport.operationalReadiness.realtimeDelta.deltasSent} (
+                    {healthReport.operationalReadiness.realtimeDelta.avgBandwidthSavingsPct}% saved)
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>Freshness: {healthReport.operationalReadiness.dataFreshnessSec}s</span>
+                </div>
+              }
+            >
+              <DataTableContainer>
+                <table className="w-full text-left text-xs">
+                  <thead className={TABLE_HEAD_CLS}>
+                    <tr>
+                      <th className={TABLE_TH_CLS}>Capability &amp; Limitation</th>
+                      <th className={TABLE_TH_CLS}>Status</th>
+                      <th className={TABLE_TH_CLS}>Verification Method &amp; Evidence</th>
+                      <th className={TABLE_TH_CLS}>Last Verified</th>
+                      <th className={TABLE_TH_CLS}>Required Next Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="align-top">
+                    {healthReport.operationalReadiness.checks.map((item) => (
+                      <tr key={item.key} className={TABLE_TR_CLS}>
+                        <td className={`${TABLE_TD_CLS} min-w-[220px]`}>
+                          <div className="font-semibold text-[var(--uf-text-primary)]">{item.label}</div>
+                          <div className="text-[11px] text-[var(--uf-text-secondary)] mt-0.5">{item.detail}</div>
+                          <div className="text-[11px] text-[var(--uf-text-muted)] mt-1">
+                            Limitation: {item.knownLimitation}
+                          </div>
+                        </td>
+                        <td className={`${TABLE_TD_CLS} whitespace-nowrap`}>
+                          <StatusBadge tone={readinessTone(item.statusTag)} className="font-mono text-[10px] font-semibold">
+                            {item.statusTag}
+                          </StatusBadge>
+                        </td>
+                        <td className={`${TABLE_TD_CLS} min-w-[200px]`}>
+                          <div className="text-[var(--uf-text-primary)]">{item.verificationMethod}</div>
+                          <div className="text-[11px] font-mono text-[var(--uf-text-muted)] mt-0.5">
+                            {item.evidenceReference}
+                          </div>
+                        </td>
+                        <td className={`${TABLE_TD_CLS} font-mono text-[11px] text-[var(--uf-text-secondary)] tabular-nums whitespace-nowrap`}>
+                          {item.lastVerifiedAtIso
+                            ? new Date(item.lastVerifiedAtIso).toLocaleTimeString()
+                            : 'Not executed'}
+                        </td>
+                        <td className={`${TABLE_TD_CLS} text-[11px] text-[var(--uf-text-secondary)] min-w-[180px]`}>
+                          {item.requiredNextAction}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </DataTableContainer>
+            </SectionCard>
+          )}
+
+          {/* Human-Assisted Auth, RBAC & Multi-Viewport Verification Checklists */}
+          <SectionCard
+            title="Human Verification Checklists (Auth & Multi-Viewport UI)"
+            subtitle="Operator checklist saved in browser storage for pilot sign-off; server readiness remains MANUAL VERIFICATION REQUIRED / NOT RUN automatically."
+            right={
+              <button
+                type="button"
+                disabled={!user || busyAction === 'verify-auth'}
+                onClick={() => void handleVerifyServerAuth()}
+                className={BUTTON_PRIMARY}
               >
+                {busyAction === 'verify-auth'
+                  ? 'Verifying...'
+                  : user
+                    ? 'Verify Server Auth & RBAC'
+                    : 'Sign In to Verify Auth'}
+              </button>
+            }
+          >
+            {authProbe && (
+              <div className="rounded-lg bg-[#0B1220] border border-[#22C55E]/40 p-3 text-xs grid grid-cols-1 md:grid-cols-3 gap-2 font-mono">
+                <div>
+                  <span className="text-[#94A3B8]">Account: </span>
+                  <span className="text-[#22C55E]">{authProbe.email ?? authProbe.uid}</span>
+                </div>
+                <div>
+                  <span className="text-[#94A3B8]">Resolved DB Role: </span>
+                  <span className="text-[#E6EDF7] uppercase">{authProbe.role}</span>
+                </div>
+                <div>
+                  <span className="text-[#94A3B8]">Admin Gate: </span>
+                  <span className="text-[#E6EDF7]">{adminCheckSummary ?? 'Checked'}</span>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+              <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-200">{sub.label}</span>
-                  <span className={`text-[11px] font-mono uppercase font-semibold ${statusColor(sub.status)}`}>
-                    {sub.status}
+                  <span className="font-semibold text-[var(--uf-text-primary)]">
+                    Firebase OAuth &amp; RBAC Lifecycle
+                  </span>
+                  <span className="font-mono text-[10px] text-[#F59E0B]">
+                    MANUAL VERIFICATION REQUIRED
                   </span>
                 </div>
-                <p className="text-xs text-slate-400 leading-relaxed">{sub.detail}</p>
-                {sub.latencyMs !== null && (
-                  <div className="text-[11px] font-mono tabular-nums text-slate-500">
-                    Measured latency: {sub.latencyMs} ms
-                  </div>
-                )}
+                <div className="space-y-2">
+                  {HUMAN_AUTH_CHECKLIST_ITEMS.map((item) => (
+                    <label
+                      key={item.id}
+                      className="flex items-start gap-2.5 text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(humanChecks[item.id])}
+                        onChange={() => toggleHumanCheck(item.id)}
+                        className="mt-0.5 rounded border-[var(--uf-border)] bg-[var(--uf-raised)] accent-[#22D3EE]"
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  ))}
+                </div>
               </div>
-            ))}
-          </div>
+
+              <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--uf-text-primary)]">
+                    Multi-Viewport Responsive UI Audit
+                  </span>
+                  <span className="font-mono text-[10px] text-[var(--uf-text-muted)]">NOT RUN (Automated)</span>
+                </div>
+                <div className="space-y-2">
+                  {RESPONSIVE_VIEWPORT_CHECKLIST_ITEMS.map((item) => (
+                    <label
+                      key={item.id}
+                      className="flex items-start gap-2.5 text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(humanChecks[item.id])}
+                        onChange={() => toggleHumanCheck(item.id)}
+                        className="mt-0.5 rounded border-[var(--uf-border)] bg-[var(--uf-raised)] accent-[#22D3EE]"
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </SectionCard>
         </div>
       )}
 
       {/* Tab 2: Historical Performance Trends */}
       {activeTab === 'trends' && (
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <Activity className="w-4 h-4 text-sky-400" />
-              <span>Runtime Latency & Memory Telemetry (5s Sampling Ring Buffer)</span>
-            </h2>
-            <div className="text-xs font-mono tabular-nums text-slate-400">
+        <SectionCard
+          title={
+            <span className="inline-flex items-center gap-2">
+              <Activity className="w-4 h-4 text-[#22D3EE]" />
+              <span>Runtime Latency &amp; Memory Telemetry (5s Sampling Ring Buffer)</span>
+            </span>
+          }
+          right={
+            <div className="text-xs font-mono tabular-nums text-[var(--uf-text-secondary)]">
               WS connections: {metricsSummary?.aggregates.wsTotalConnections ?? 0} · Reconnects:{' '}
               {metricsSummary?.aggregates.wsTotalReconnects ?? 0}
             </div>
-          </div>
-
+          }
+        >
           {trendData.length === 0 ? (
-            <p className="text-xs text-slate-400 py-8 text-center">
-              Collecting initial 5-second server telemetry samples. Refresh in a few seconds.
-            </p>
+            <EmptyState
+              title="Collecting telemetry samples"
+              description="Initial 5-second server latency and memory samples are being recorded. Click Refresh Telemetry shortly."
+            />
           ) : (
             <div className="h-72 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={trendData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
-                  <XAxis dataKey="time" stroke="#64748B" tick={{ fontSize: 11 }} />
-                  <YAxis stroke="#64748B" tick={{ fontSize: 11 }} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0B1120',
-                      borderColor: '#334155',
-                      fontSize: 12,
-                    }}
-                  />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
+                  <XAxis dataKey="time" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Line type="monotone" dataKey="apiP95" name="API P95 (ms)" stroke="#38BDF8" dot={false} />
-                  <Line type="monotone" dataKey="simTick" name="Sim Tick (ms)" stroke="#34D399" dot={false} />
-                  <Line type="monotone" dataKey="dbLatency" name="DB Probe (ms)" stroke="#FBBF24" dot={false} />
+                  <Line type="monotone" dataKey="apiP95" name="API P95 (ms)" stroke={CHART_THEME.colors.cyan} strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="simTick" name="Sim Tick (ms)" stroke={CHART_THEME.colors.green} strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="dbLatency" name="DB Probe (ms)" stroke={CHART_THEME.colors.amber} strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           )}
-        </div>
+        </SectionCard>
       )}
 
       {/* Tab 3: Alerts, Thresholds & Scrubbed Errors */}
       {activeTab === 'alerts_errors' && (
         <div className="space-y-6">
           {!user ? (
-            <div className="rounded-lg bg-[#111827] border border-slate-800 p-6 text-xs text-slate-400">
-              Sign in via Firebase Authentication in the sidebar to inspect Cloud SQL operational alerts, threshold policies, and scrubbed error records.
-            </div>
+            <SectionCard>
+              <p className="text-xs text-[#94A3B8]">
+                Sign in via Firebase Authentication in the top bar to inspect Cloud SQL operational alerts, threshold policies, and scrubbed error records.
+              </p>
+            </SectionCard>
           ) : (
             <>
-              <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-semibold text-slate-100">
-                    Active & Historical Operational Alerts
-                  </h2>
-                  <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+              <SectionCard
+                title="Active & Historical Operational Alerts"
+                right={
+                  <span className="text-[11px] text-[#94A3B8] font-mono tabular-nums">
                     {alerts.length} alert record(s)
                   </span>
-                </div>
+                }
+              >
                 {alerts.length === 0 ? (
-                  <p className="text-xs text-slate-400">
-                    No threshold breaches detected under current operating parameters.
-                  </p>
+                  <EmptyState
+                    title="No operational threshold breaches"
+                    description="All monitored API latency, WebSocket disconnect, and Cloud SQL probe thresholds are within configured bounds."
+                  />
                 ) : (
-                  <div className="overflow-x-auto">
+                  <DataTableContainer>
                     <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr className="border-b border-slate-800 text-slate-400">
-                          <th className="py-2 pr-3">Rule / Component</th>
-                          <th className="py-2 pr-3">Severity</th>
-                          <th className="py-2 pr-3">Status</th>
-                          <th className="py-2 pr-3">Measured vs Threshold</th>
-                          <th className="py-2 text-right">Actions</th>
+                      <thead className={TABLE_HEAD_CLS}>
+                        <tr>
+                          <th className={TABLE_TH_CLS}>Rule / Component</th>
+                          <th className={TABLE_TH_CLS}>Severity</th>
+                          <th className={TABLE_TH_CLS}>Status</th>
+                          <th className={TABLE_TH_CLS}>Measured vs Threshold</th>
+                          <th className={`${TABLE_TH_CLS} text-right`}>Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-800/70">
+                      <tbody>
                         {alerts.map((al) => (
-                          <tr key={al.id}>
-                            <td className="py-2.5 pr-3">
-                              <div className="font-medium text-slate-200">{al.title}</div>
-                              <div className="text-[11px] text-slate-400">{al.message}</div>
+                          <tr key={al.id} className={TABLE_TR_CLS}>
+                            <td className={TABLE_TD_CLS}>
+                              <div className="font-medium text-[var(--uf-text-primary)]">{al.title}</div>
+                              <div className="text-[11px] text-[var(--uf-text-secondary)]">{al.message}</div>
                             </td>
-                            <td className={`py-2.5 pr-3 font-mono uppercase ${statusColor(al.severity)}`}>
-                              {al.severity}
+                            <td className={TABLE_TD_CLS}>
+                              <StatusBadge tone={statusTone(al.severity)} className="font-mono uppercase text-[10px]">
+                                {al.severity}
+                              </StatusBadge>
                             </td>
-                            <td className={`py-2.5 pr-3 font-mono uppercase ${statusColor(al.status)}`}>
-                              {al.status}
+                            <td className={TABLE_TD_CLS}>
+                              <StatusBadge tone={statusTone(al.status)} className="font-mono uppercase text-[10px]">
+                                {al.status}
+                              </StatusBadge>
                             </td>
-                            <td className="py-2.5 pr-3 font-mono tabular-nums text-slate-300">
+                            <td className={`${TABLE_TD_CLS} font-mono tabular-nums`}>
                               {al.measuredValue ?? '—'} / {al.thresholdValue ?? '—'}
                             </td>
-                            <td className="py-2.5 text-right space-x-2 whitespace-nowrap">
+                            <td className={`${TABLE_TD_CLS} text-right space-x-2 whitespace-nowrap`}>
                               {al.status === 'open' && (
                                 <button
                                   type="button"
                                   disabled={busyAction === `ack-${al.id}`}
                                   onClick={() => void handleAckAlert(al.id)}
-                                  className="px-2.5 py-1 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px]"
+                                  className={BUTTON_SECONDARY}
                                 >
                                   Acknowledge
                                 </button>
@@ -483,7 +747,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                                   type="button"
                                   disabled={busyAction === `resolve-${al.id}`}
                                   onClick={() => void handleResolveAlert(al.id)}
-                                  className="px-2.5 py-1 rounded border border-emerald-700/60 bg-emerald-950/40 hover:bg-emerald-900/40 text-emerald-200 text-[11px]"
+                                  className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg border border-[#22C55E]/50 bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#22C55E] text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
                                 >
                                   Resolve
                                 </button>
@@ -493,25 +757,24 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                         ))}
                       </tbody>
                     </table>
-                  </div>
+                  </DataTableContainer>
                 )}
-              </div>
+              </SectionCard>
 
               {thresholds && (
-                <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold text-slate-100">
-                      Configurable Alert Thresholds
-                    </h2>
-                    <span className="text-[11px] text-slate-400">
+                <SectionCard
+                  title="Configurable Alert Thresholds"
+                  right={
+                    <span className="text-[11px] text-[#94A3B8]">
                       {userRole === 'admin'
                         ? 'Administrator edit enabled'
                         : 'Read-only (admin role required to modify)'}
                     </span>
-                  </div>
+                  }
+                >
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                     <label className="space-y-1">
-                      <span className="text-slate-400 block">Max DB Latency (ms)</span>
+                      <span className="text-[#94A3B8] block">Max DB Latency (ms)</span>
                       <input
                         type="number"
                         disabled={userRole !== 'admin'}
@@ -520,11 +783,11 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                           dirtyThresholdsRef.current = true;
                           setThresholds({ ...thresholds, maxDbLatencyMs: Number(e.target.value) });
                         }}
-                        className="w-full rounded bg-[#0B1120] border border-slate-700 px-2.5 py-1.5 text-slate-100 font-mono tabular-nums"
+                        className={`${INPUT_CLS} font-mono tabular-nums`}
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-slate-400 block">Max WS Disconnects/min</span>
+                      <span className="text-[#94A3B8] block">Max WS Disconnects/min</span>
                       <input
                         type="number"
                         disabled={userRole !== 'admin'}
@@ -536,11 +799,11 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                             maxWsDisconnectsPerMinute: Number(e.target.value),
                           });
                         }}
-                        className="w-full rounded bg-[#0B1120] border border-slate-700 px-2.5 py-1.5 text-slate-100 font-mono tabular-nums"
+                        className={`${INPUT_CLS} font-mono tabular-nums`}
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-slate-400 block">Max Prediction MAE</span>
+                      <span className="text-[#94A3B8] block">Max Prediction MAE</span>
                       <input
                         type="number"
                         step="0.5"
@@ -550,11 +813,11 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                           dirtyThresholdsRef.current = true;
                           setThresholds({ ...thresholds, maxPredictionMae: Number(e.target.value) });
                         }}
-                        className="w-full rounded bg-[#0B1120] border border-slate-700 px-2.5 py-1.5 text-slate-100 font-mono tabular-nums"
+                        className={`${INPUT_CLS} font-mono tabular-nums`}
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-slate-400 block">Max Sim Tick (ms)</span>
+                      <span className="text-[#94A3B8] block">Max Sim Tick (ms)</span>
                       <input
                         type="number"
                         disabled={userRole !== 'admin'}
@@ -566,7 +829,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                             maxSimTickDurationMs: Number(e.target.value),
                           });
                         }}
-                        className="w-full rounded bg-[#0B1120] border border-slate-700 px-2.5 py-1.5 text-slate-100 font-mono tabular-nums"
+                        className={`${INPUT_CLS} font-mono tabular-nums`}
                       />
                     </label>
                   </div>
@@ -575,37 +838,42 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                       type="button"
                       disabled={busyAction === 'save-thresholds'}
                       onClick={() => void handleSaveThresholds()}
-                      className="px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-xs font-medium text-white"
+                      className={BUTTON_PRIMARY}
                     >
                       Save Threshold Policy
                     </button>
                   )}
-                </div>
+                </SectionCard>
               )}
 
-              <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-                <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-                  <Terminal className="w-4 h-4 text-amber-300" />
-                  <span>Structured Error Tracker (Credentials & Tokens Scrubbed)</span>
-                </h2>
+              <SectionCard
+                title={
+                  <span className="inline-flex items-center gap-2">
+                    <Terminal className="w-4 h-4 text-[#F59E0B]" />
+                    <span>Structured Error Tracker (Credentials &amp; Tokens Scrubbed)</span>
+                  </span>
+                }
+              >
                 {errors.length === 0 ? (
-                  <p className="text-xs text-slate-400">No scrubbed operational errors recorded.</p>
+                  <p className="text-xs text-[#94A3B8]">No scrubbed operational errors recorded.</p>
                 ) : (
                   <div className="space-y-2">
                     {errors.map((err) => (
                       <div
                         key={err.id}
-                        className="rounded-md bg-[#0B1120] border border-slate-800/90 p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                        className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
                       >
                         <div className="space-y-1 min-w-0 flex-1">
-                          <div className="flex items-center gap-2 font-mono">
-                            <span className={statusColor(err.severity)}>{err.severity.toUpperCase()}</span>
-                            <span className="text-slate-300">{err.component}</span>
-                            <span className="text-slate-500">{err.errorCode}</span>
-                            <span className="text-slate-500 tabular-nums">×{err.occurrenceCount}</span>
+                          <div className="flex flex-wrap items-center gap-2 font-mono">
+                            <StatusBadge tone={statusTone(err.severity)} className="uppercase text-[10px]">
+                              {err.severity}
+                            </StatusBadge>
+                            <span className="text-[var(--uf-text-primary)]">{err.component}</span>
+                            <span className="text-[var(--uf-text-muted)]">{err.errorCode}</span>
+                            <span className="text-[var(--uf-text-muted)] tabular-nums">×{err.occurrenceCount}</span>
                           </div>
-                          <div className="text-slate-200 break-words">{err.message}</div>
-                          <div className="text-[11px] font-mono text-slate-500">
+                          <div className="text-[var(--uf-text-primary)] break-words">{err.message}</div>
+                          <div className="text-[11px] font-mono text-[var(--uf-text-muted)] tabular-nums">
                             {err.endpoint ? `${err.httpMethod ?? 'REQ'} ${err.endpoint} · ` : ''}
                             Last: {new Date(err.lastOccurredAt).toLocaleString()}
                           </div>
@@ -615,18 +883,20 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                             type="button"
                             disabled={busyAction === `err-${err.id}`}
                             onClick={() => void handleResolveError(err.id)}
-                            className="px-3 py-1.5 rounded border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-[11px]"
+                            className={BUTTON_SECONDARY}
                           >
                             Mark Resolved
                           </button>
                         ) : (
-                          <span className="text-[11px] font-mono text-emerald-400">RESOLVED</span>
+                          <StatusBadge tone="good" className="font-mono text-[10px]">
+                            RESOLVED
+                          </StatusBadge>
                         )}
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
+              </SectionCard>
             </>
           )}
         </div>
@@ -634,149 +904,246 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
 
       {/* Tab 4: Role-Scoped Cloud SQL Audit Log */}
       {activeTab === 'audit' && (
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+        <SectionCard
+          title={
+            <span className="inline-flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#22C55E]" />
               <span>Cloud SQL Audit Log ({userRole === 'admin' ? 'All Operators' : 'My Operator Scope'})</span>
-            </h2>
+            </span>
+          }
+          right={
             <div className="flex flex-wrap items-center gap-3">
               {user && auditLogs.length > 0 && (
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="search"
                     value={auditQuery}
                     onChange={(e) => setAuditQuery(e.target.value)}
                     placeholder="Filter actor, action, entity..."
-                    className="pl-8 pr-3 py-1.5 rounded-md bg-[#0B1120] border border-slate-700 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-blue-500 w-52"
+                    className={`${INPUT_CLS} pl-8 w-full sm:w-56`}
                   />
                 </div>
               )}
-              <span className="text-[11px] font-mono text-slate-400">
+              <span className="text-[11px] font-mono text-[#94A3B8]">
                 {filteredAuditLogs.length} / {auditLogs.length} event(s)
               </span>
             </div>
-          </div>
+          }
+        >
           {!user ? (
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#94A3B8]">
               Sign in to inspect your role-scoped Cloud SQL audit trail.
             </p>
           ) : auditLogs.length === 0 ? (
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#94A3B8]">
               No persisted operational or governance audit events recorded yet.
             </p>
           ) : filteredAuditLogs.length === 0 ? (
-            <div className="py-6 text-center text-xs text-slate-400 space-y-2">
+            <div className="py-6 text-center text-xs text-[#94A3B8] space-y-2">
               <div>No audit events match "{auditQuery}".</div>
               <button
                 type="button"
                 onClick={() => setAuditQuery('')}
-                className="text-blue-400 hover:text-blue-300 underline"
+                className="text-[#22D3EE] hover:underline"
               >
                 Clear search
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <DataTableContainer>
               <table className="w-full text-left text-xs">
-                <thead>
-                  <tr className="border-b border-slate-800 text-slate-400">
-                    <th className="py-2 pr-3">Timestamp</th>
-                    <th className="py-2 pr-3">Actor</th>
-                    <th className="py-2 pr-3">Action</th>
-                    <th className="py-2 pr-3">Entity</th>
-                    <th className="py-2">Summary</th>
+                <thead className={TABLE_HEAD_CLS}>
+                  <tr>
+                    <th className={TABLE_TH_CLS}>Timestamp</th>
+                    <th className={TABLE_TH_CLS}>Actor</th>
+                    <th className={TABLE_TH_CLS}>Action</th>
+                    <th className={TABLE_TH_CLS}>Entity</th>
+                    <th className={TABLE_TH_CLS}>Summary</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody>
                   {filteredAuditLogs.map((log) => (
-                    <tr key={log.id}>
-                      <td className="py-2 pr-3 font-mono tabular-nums text-slate-400 whitespace-nowrap">
+                    <tr key={log.id} className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-mono tabular-nums text-[var(--uf-text-secondary)] whitespace-nowrap`}>
                         {new Date(log.createdAt).toLocaleString()}
                       </td>
-                      <td className="py-2 pr-3 text-slate-300">
+                      <td className={TABLE_TD_CLS}>
                         {log.actorEmail}{' '}
-                        <span className="font-mono text-[11px] text-slate-500">({log.actorRole})</span>
+                        <span className="font-mono text-[11px] text-[var(--uf-text-muted)]">({log.actorRole})</span>
                       </td>
-                      <td className="py-2 pr-3 font-mono text-sky-300">{log.action}</td>
-                      <td className="py-2 pr-3 font-mono text-slate-400">
+                      <td className={`${TABLE_TD_CLS} font-mono text-[#22D3EE]`}>{log.action}</td>
+                      <td className={`${TABLE_TD_CLS} font-mono text-[var(--uf-text-secondary)]`}>
                         {log.entityType}
                         {log.entityId ? `#${log.entityId}` : ''}
                       </td>
-                      <td className="py-2 text-slate-200">{log.summary}</td>
+                      <td className={TABLE_TD_CLS}>{log.summary}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </DataTableContainer>
           )}
-        </div>
+        </SectionCard>
       )}
 
       {/* Tab 5: Backup & Recovery Readiness */}
       {activeTab === 'backup' && (
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
-              <Database className="w-4 h-4 text-emerald-400" />
-              <span>Cloud SQL PostgreSQL Backup & Recovery Readiness (Read-Only Probe)</span>
-            </h2>
-            <span className="text-[11px] font-mono text-slate-400">
+        <SectionCard
+          title={
+            <span className="inline-flex items-center gap-2">
+              <Database className="w-4 h-4 text-[#22C55E]" />
+              <span>Cloud SQL PostgreSQL Backup &amp; Recovery Readiness (Read-Only Probe)</span>
+            </span>
+          }
+          right={
+            <span className="text-[11px] font-mono tabular-nums text-[var(--uf-text-muted)]">
               {backupReport?.checkedAtIso ?? ''}
             </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            <div className="rounded-md bg-[#0B1120] border border-slate-800 p-4 space-y-1">
-              <div className="text-slate-400">Database & Engine</div>
-              <div className="font-mono text-slate-100 font-semibold">
+          }
+        >
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-1">
+              <div className="text-[var(--uf-text-secondary)]">Database &amp; Engine</div>
+              <div className="font-mono text-[var(--uf-text-primary)] font-semibold">
                 {backupReport?.databaseName ?? 'Unavailable'}
               </div>
-              <div className="text-[11px] text-slate-500 truncate">
+              <div className="text-[11px] text-[var(--uf-text-muted)] truncate">
                 {backupReport?.postgresVersion ?? backupReport?.probeWarning ?? ''}
               </div>
             </div>
-            <div className="rounded-md bg-[#0B1120] border border-slate-800 p-4 space-y-1">
-              <div className="text-slate-400">Size & Recovery State</div>
-              <div className="font-mono tabular-nums text-slate-100 font-semibold">
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-1">
+              <div className="text-[var(--uf-text-secondary)]">Size &amp; WAL State</div>
+              <div className="font-mono tabular-nums text-[var(--uf-text-primary)] font-semibold">
                 {backupReport?.databaseSizeBytes !== null &&
                 backupReport?.databaseSizeBytes !== undefined
                   ? `${(backupReport.databaseSizeBytes / (1024 * 1024)).toFixed(2)} MB`
                   : '—'}
               </div>
-              <div className="text-[11px] text-slate-400">
-                Standby recovery: {String(backupReport?.inRecoveryMode ?? 'unknown')} · WAL:{' '}
+              <div className="text-[11px] text-[var(--uf-text-secondary)]">
+                Standby: {String(backupReport?.inRecoveryMode ?? 'unknown')} · WAL:{' '}
                 {backupReport?.walLevel ?? 'restricted'}
               </div>
             </div>
-            <div className="rounded-md bg-[#0B1120] border border-slate-800 p-4 space-y-1">
-              <div className="text-slate-400">Policy Targets (Not Guarantees)</div>
-              <div className="font-mono tabular-nums text-amber-300 font-semibold">
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-1">
+              <div className="text-[var(--uf-text-secondary)]">Backup &amp; PITR Evidence</div>
+              <div className="font-mono text-[#FCA5A5] font-semibold">
+                Backup: {backupReport?.lastVerifiedBackupStatus ?? 'UNAVAILABLE'}
+              </div>
+              <div className="text-[11px] text-[var(--uf-text-secondary)]">
+                Config: {backupReport?.backupConfigurationStatus ?? 'POLICY_DEFINED_ONLY'} · PITR:{' '}
+                {backupReport?.pitrConfigurationStatus ?? 'UNAVAILABLE'}
+              </div>
+            </div>
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-1">
+              <div className="text-[var(--uf-text-secondary)]">Policy Targets (Not Guarantees)</div>
+              <div className="font-mono tabular-nums text-[#F59E0B] font-semibold">
                 RPO ≤ {backupReport?.rpoTargetMinutes ?? 15}m · RTO ≤{' '}
                 {backupReport?.rtoTargetMinutes ?? 30}m
               </div>
-              <div className="text-[11px] text-slate-400">
+              <div className="text-[11px] text-[var(--uf-text-secondary)]">
                 {backupReport?.cadenceDescription ?? ''}
               </div>
             </div>
           </div>
 
-          <div className="rounded-md bg-amber-950/30 border border-amber-800/50 p-3.5 text-xs text-amber-200">
-            {backupReport?.targetCaveat}
-          </div>
+          <NoticeBanner tone="warning">
+            <div className="space-y-1">
+              <div>{backupReport?.targetCaveat}</div>
+              {backupReport?.providerPermissionsStatus && (
+                <div className="text-[11px] opacity-90">
+                  Provider Visibility: {backupReport.providerPermissionsStatus}
+                </div>
+              )}
+              {backupReport?.nonProdRestoreDrillStatus && (
+                <div className="font-mono text-[11px]">
+                  Non-Prod Restore Drill:{' '}
+                  <span className="font-semibold">{backupReport.nonProdRestoreDrillStatus}</span>
+                  {backupReport.nonProdRestoreDrillReason
+                    ? ` — ${backupReport.nonProdRestoreDrillReason}`
+                    : ''}
+                </div>
+              )}
+            </div>
+          </NoticeBanner>
+
+          {backupReport?.nonProductionRestoreChecklist &&
+            backupReport.nonProductionRestoreChecklist.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold text-[var(--uf-text-primary)]">
+                  Pre-Pilot Non-Production Restore Verification Gate
+                </h4>
+                <DataTableContainer>
+                  <table className="w-full text-left text-xs">
+                    <thead className={TABLE_HEAD_CLS}>
+                      <tr>
+                        <th className={TABLE_TH_CLS}>Verification Step</th>
+                        <th className={TABLE_TH_CLS}>Approval Gate</th>
+                        <th className={TABLE_TH_CLS}>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {backupReport.nonProductionRestoreChecklist.map((step) => (
+                        <tr key={step.id} className={TABLE_TR_CLS}>
+                          <td className={TABLE_TD_CLS}>{step.label}</td>
+                          <td className={`${TABLE_TD_CLS} font-mono text-[11px] text-[var(--uf-text-secondary)]`}>
+                            {step.requiresTwoPersonApproval ? 'Two-Person Sign-Off' : 'Operator Check'}
+                          </td>
+                          <td className={TABLE_TD_CLS}>
+                            <StatusBadge tone="warning" className="font-mono text-[10px]">
+                              {step.status}
+                            </StatusBadge>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </DataTableContainer>
+              </div>
+            )}
 
           <div className="space-y-2">
-            <h3 className="text-xs font-semibold text-slate-200">
+            <h4 className="text-xs font-semibold text-[#E6EDF7]">
               Safe Non-Production Restore Verification Runbook
-            </h3>
-            <ul className="space-y-1.5 text-xs text-slate-400 font-mono">
+            </h4>
+            <ul className="space-y-1.5 text-xs text-[#94A3B8] font-mono">
               {(backupReport?.nonProductionRestoreRunbook ?? []).map((step, i) => (
                 <li key={i}>{step}</li>
               ))}
             </ul>
           </div>
-        </div>
+
+          {(backupReport?.downtimeConsiderations?.length ||
+            backupReport?.dataLossLimitations?.length ||
+            backupReport?.humanApprovalPrerequisites?.length) && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs pt-2 border-t border-[#22304D]">
+              <div className="space-y-1.5">
+                <h4 className="font-semibold text-[#E6EDF7]">Downtime Expectations</h4>
+                <ul className="space-y-1 text-[#94A3B8] list-disc pl-4">
+                  {(backupReport?.downtimeConsiderations ?? []).map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="space-y-1.5">
+                <h4 className="font-semibold text-[#E6EDF7]">Data-Loss Limitations</h4>
+                <ul className="space-y-1 text-[#94A3B8] list-disc pl-4">
+                  {(backupReport?.dataLossLimitations ?? []).map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="space-y-1.5">
+                <h4 className="font-semibold text-[#E6EDF7]">Human Approval Gates</h4>
+                <ul className="space-y-1 text-[#94A3B8] list-disc pl-4">
+                  {(backupReport?.humanApprovalPrerequisites ?? []).map((item, idx) => (
+                    <li key={idx}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+        </SectionCard>
       )}
     </div>
   );

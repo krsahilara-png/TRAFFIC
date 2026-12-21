@@ -1,5 +1,52 @@
-import { ArrowRight, FlaskConical, Map as MapIcon, Siren } from 'lucide-react';
-import { DataProvenanceLine } from '../components/DataProvenanceLine.tsx';
+import { useMemo, useState } from 'react';
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  Car,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Compass,
+  Gauge,
+  Map as MapIcon,
+  Pause,
+  Play,
+  Radio,
+  RotateCcw,
+  Siren,
+  SkipForward,
+} from 'lucide-react';
+import { BhopalMap } from '../map/BhopalMap.tsx';
+import {
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  CHART_THEME,
+  DataTableContainer,
+  EmptyState,
+  KpiCard,
+  PageHeader,
+  ProvenanceChip,
+  SectionCard,
+  SkeletonBlock,
+  StatusBadge,
+  TABLE_HEAD_CLS,
+  TABLE_TD_CLS,
+  TABLE_TH_CLS,
+  TABLE_TR_CLS,
+} from '../components/ui/ControlRoomPrimitives.tsx';
+import { useToast } from '../components/ui/ToastProvider.tsx';
+import { updateSimulationControl } from '../services/api.ts';
 import type {
   BhopalNetworkGraph,
   HealthStatus,
@@ -12,287 +59,594 @@ interface OverviewPageProps {
   network: BhopalNetworkGraph;
   modules: ModuleStatusItem[];
   snapshot: SimulationSnapshot | null;
+  onSnapshotUpdate: (snap: SimulationSnapshot) => void;
+  historySeries: {
+    tick: number;
+    avgSpeedKmh: number;
+    avgWaitSec: number;
+    totalQueued: number;
+    totalVehicles: number;
+  }[];
+  telemetryAgeSec: number;
+  isTelemetryStale: boolean;
   health: HealthStatus | null;
   onNavigate: (section: NavSectionId) => void;
+  onStartTour?: () => void;
 }
 
-const STATUS_STYLE: Record<ModuleStatusItem['status'], { label: string; cls: string }> = {
-  implemented: { label: 'Implemented', cls: 'text-emerald-400' },
-  partial: { label: 'Partial / Experimental', cls: 'text-amber-400' },
-  test_mode: { label: 'Test Mode Only', cls: 'text-amber-300' },
-  planned: { label: 'Planned', cls: 'text-slate-400' },
+const STATUS_BADGE: Record<ModuleStatusItem['status'], { label: string; cls: string }> = {
+  implemented: { label: 'Implemented', cls: 'text-[#4ADE80]' },
+  partial: { label: 'Partial / Exp.', cls: 'text-[#FBBF24]' },
+  test_mode: { label: 'Test Mode', cls: 'text-[#FBBF24]' },
+  planned: { label: 'Planned', cls: 'text-[#94A3B8]' },
 };
 
 export function OverviewPage({
   network,
   modules,
   snapshot,
+  onSnapshotUpdate,
+  historySeries,
+  telemetryAgeSec,
+  isTelemetryStale,
   health,
   onNavigate,
+  onStartTour,
 }: OverviewPageProps) {
-  const implementedCount = modules.filter((m) => m.status === 'implemented').length;
-  const totalRoadKm = (
-    network.segments.reduce((acc, s) => acc + s.lengthMeters, 0) / 1000
-  ).toFixed(1);
+  const { pushToast } = useToast();
+  const [selectedMapNodeId, setSelectedMapNodeId] = useState<string>(
+    network.intersections[6]?.id ?? network.intersections[0]?.id ?? 'board-office',
+  );
+  const [simBusy, setSimBusy] = useState(false);
+  const [showTracker, setShowTracker] = useState(false);
+
+  const avgCongestionPct = useMemo(() => {
+    if (!snapshot) return 0;
+    const vals = Object.values(snapshot.signals).map((s) => s.occupancyPct);
+    if (vals.length === 0) return 0;
+    return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+  }, [snapshot]);
+
+  const avgQueuePerJunction = useMemo(() => {
+    if (!snapshot || network.intersections.length === 0) return '0.0';
+    return (snapshot.summary.totalQueued / network.intersections.length).toFixed(1);
+  }, [snapshot, network.intersections.length]);
+
+  const topCongested = useMemo(() => {
+    return network.intersections
+      .map((node) => {
+        const sig = snapshot?.signals[node.id];
+        const queue = sig ? sig.queueByAxis.NS + sig.queueByAxis.EW : 0;
+        const occ = Math.round(sig?.occupancyPct ?? 0);
+        return { node, sig, queue, occ };
+      })
+      .sort((a, b) => b.occ - a.occ || b.queue - a.queue)
+      .slice(0, 6);
+  }, [network.intersections, snapshot]);
+
+  const handleSimAction = async (
+    payload: Parameters<typeof updateSimulationControl>[0],
+    label: string,
+  ) => {
+    setSimBusy(true);
+    try {
+      const updated = await updateSimulationControl(payload);
+      onSnapshotUpdate(updated);
+      pushToast({ tone: 'success', title: label, detail: `Tick ${updated.tick}` });
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Simulation control failed',
+        detail: err instanceof Error ? err.message : 'Request failed',
+      });
+    } finally {
+      setSimBusy(false);
+    }
+  };
+
+  if (!snapshot) {
+    return (
+      <div className="space-y-4">
+        <SkeletonBlock className="h-16 w-full" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <SkeletonBlock key={i} className="h-28" />
+          ))}
+        </div>
+        <SkeletonBlock className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  const prevPoint = historySeries.length >= 2 ? historySeries[historySeries.length - 2] : null;
+  const waitDelta = prevPoint
+    ? Math.round((snapshot.summary.avgWaitSec - prevPoint.avgWaitSec) * 10) / 10
+    : 0;
+  const activeCameraCount = snapshot.predictiveControl?.activeCameraIntersections.length ?? 0;
 
   return (
-    <div className="space-y-8">
-      {/* Header & Honest Scope Banner */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-slate-800/90 pb-6">
-        <div className="space-y-2 max-w-3xl">
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-50 [text-wrap:balance]">
-            Bhopal Traffic Intelligence Command Center
-          </h2>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            Modular smart-city simulation, adaptive signal coordination, Dijkstra/A* predictive ETA,
-            and emergency corridor preemption built on real OpenStreetMap Bhopal junctions. All
-            traffic counts and speeds below come from the discrete-time simulator unless explicitly
-            marked as persisted database records or OSM geometry.
-          </p>
-          <DataProvenanceLine
-            source="SIMULATED"
-            details={[
-              `OSM Graph: ${network.intersections.length} intersections · ${network.segments.length} road segments · 5 corridors · 5 zones`,
-              `Backend API: ${health?.status === 'ok' ? 'Healthy' : 'Unavailable'}`,
-              `PostgreSQL: ${
-                health?.databaseStatus === 'connected'
-                  ? 'Connected (Verified)'
-                  : health?.databaseStatus === 'configured'
-                    ? 'Configured'
-                    : 'Unconfigured'
-              }`,
-            ]}
-          />
+    <div className="space-y-5">
+      <PageHeader
+        title="Bhopal Network Overview"
+        description="Simulated traffic flow, adaptive signal state, and corridor pressure across 14 monitored intersections and 20 road segments."
+        meta={
+          <>
+            <span
+              className={`font-mono font-semibold ${
+                snapshot.running ? 'text-[#4ADE80]' : 'text-[#FBBF24]'
+              }`}
+            >
+              {snapshot.running ? 'SIM RUNNING' : 'SIM PAUSED'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span
+              className={`font-mono ${isTelemetryStale ? 'text-[#FCA5A5]' : 'text-[#4ADE80]'}`}
+              title={isTelemetryStale ? 'Telemetry updates delayed or paused' : 'Receiving live updates'}
+            >
+              {isTelemetryStale ? 'DATA NOT UPDATING' : 'UPDATING LIVE'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono text-[#FBBF24]">SIMULATED TRAFFIC</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono text-[#94A3B8]">OSM MAP</span>
+            {activeCameraCount > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-mono text-[#22D3EE]">
+                  CAMERA CV ({activeCameraCount})
+                </span>
+              </>
+            )}
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {onStartTour && (
+              <button
+                type="button"
+                onClick={onStartTour}
+                className={BUTTON_SECONDARY}
+              >
+                <Compass className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <span>Take the tour</span>
+              </button>
+            )}
+            <div
+              role="group"
+              aria-label="Simulation playback controls"
+              className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-[var(--uf-border)] bg-[var(--uf-card)] p-1.5"
+            >
+            <span className="inline-flex items-center gap-1.5 px-2.5 text-[11px] font-mono text-[var(--uf-text-secondary)] tabular-nums">
+              <span
+                aria-hidden="true"
+                className={`w-2 h-2 rounded-full ${
+                  snapshot.running ? 'bg-[#22C55E]' : 'bg-[#F59E0B]'
+                }`}
+              />
+              <span>{snapshot.running ? 'Running' : 'Paused'}</span>
+              <span className="text-[var(--uf-text-muted)]" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-[var(--uf-text-primary)]">Tick #{snapshot.tick}</span>
+            </span>
+
+            <button
+              type="button"
+              disabled={simBusy}
+              onClick={() =>
+                void handleSimAction(
+                  { running: !snapshot.running },
+                  snapshot.running ? 'Simulation paused' : 'Simulation resumed',
+                )
+              }
+              className={BUTTON_PRIMARY}
+            >
+              {snapshot.running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{snapshot.running ? 'Pause' : 'Resume'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={simBusy}
+              onClick={() => void handleSimAction({ action: 'step' }, 'Stepped +1s')}
+              className={BUTTON_SECONDARY}
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              <span>Step +1s</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={simBusy}
+              onClick={() =>
+                void handleSimAction(
+                  { action: 'reset', seed: 202604 },
+                  'Simulation reset (Seed 202604)',
+                )
+              }
+              className={BUTTON_SECONDARY}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset</span>
+            </button>
+            </div>
+          </div>
+        }
+      />
+
+      {/* 1-Line AI Network Advisory Banner */}
+      {topCongested[0] && (
+        <div className="rounded-xl border border-[#22D3EE]/30 bg-[#0B1220] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-block w-2 h-2 rounded-full bg-[#22D3EE] shrink-0" aria-hidden="true" />
+            <span className="text-[var(--uf-text-primary)] truncate">
+              <strong>Network Advisory:</strong> Highest pressure at{' '}
+              <span className="text-[#22D3EE] font-medium">{topCongested[0].node.name}</span>{' '}
+              ({topCongested[0].occ}% occupancy, {topCongested[0].queue} queued vehicles).{' '}
+              {topCongested[0].occ >= 75
+                ? 'Review adaptive green split or corridor wave.'
+                : 'Flow remains within nominal bounds.'}
+            </span>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="font-mono text-[10px] text-[#FBBF24]">SIMULATED</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('network_intel')}
+              className="text-[#22D3EE] hover:underline font-medium whitespace-nowrap"
+            >
+              Open Forecasts →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Simplified 4-Card High-Signal KPI Grid */}
+      <section
+        aria-label="Network KPIs"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"
+      >
+        <KpiCard
+          label="Traffic Speed & Flow"
+          value={snapshot.summary.avgSpeedKmh}
+          unit="km/h"
+          tone={avgCongestionPct >= 75 ? 'critical' : avgCongestionPct >= 50 ? 'warning' : 'good'}
+          icon={<Car className="w-4 h-4" />}
+          subtext={`${snapshot.summary.totalVehicles} active vehicles · ${snapshot.summary.completedTrips} trips completed`}
+        />
+
+        <KpiCard
+          label="Average Delay"
+          value={snapshot.summary.avgWaitSec}
+          unit="sec"
+          tone={snapshot.summary.avgWaitSec >= 35 ? 'warning' : 'accent'}
+          icon={<Clock className="w-4 h-4" />}
+          subtext={
+            waitDelta === 0
+              ? `Avg queue ${avgQueuePerJunction} veh/junction`
+              : `${waitDelta > 0 ? '+' : ''}${waitDelta}s vs previous · ${snapshot.summary.totalQueued} queued`
+          }
+        />
+
+        <KpiCard
+          label="Congested Junctions"
+          value={Object.values(snapshot.signals).filter((s) => s.occupancyPct >= 65).length}
+          unit={`/ ${network.intersections.length}`}
+          tone={
+            Object.values(snapshot.signals).some((s) => s.occupancyPct >= 80)
+              ? 'critical'
+              : avgCongestionPct >= 50
+                ? 'warning'
+                : 'good'
+          }
+          icon={<Gauge className="w-4 h-4" />}
+          subtext={`Avg congestion ${avgCongestionPct}% · ${snapshot.summary.spillbackIntersections} spillback risk`}
+        />
+
+        <KpiCard
+          label="System & Camera Health"
+          value={isTelemetryStale ? 'Delayed' : 'Healthy'}
+          tone={isTelemetryStale ? 'critical' : 'good'}
+          icon={<Radio className="w-4 h-4" />}
+          subtext={`${activeCameraCount} video camera${activeCameraCount === 1 ? '' : 's'} active · ${telemetryAgeSec}s ago · DB ${health?.databaseStatus ?? 'ok'}`}
+        />
+      </section>
+
+      {/* Network Map Preview + Top Congested Intersections */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+        <div className="xl:col-span-7 flex flex-col">
+          <SectionCard
+            title="Network Map Preview"
+            subtitle="OSM Basemap with simulated junction queues — click any node to inspect or open full GIS map."
+            right={
+              <div className="flex items-center gap-2">
+                <ProvenanceChip kind="SIMULATED" />
+                <button
+                  type="button"
+                  onClick={() => onNavigate('map')}
+                  className={BUTTON_SECONDARY}
+                >
+                  <MapIcon className="w-3.5 h-3.5 text-[#22D3EE]" />
+                  <span>Full Map</span>
+                </button>
+              </div>
+            }
+            className="flex-1 flex flex-col"
+          >
+            <BhopalMap
+              network={network}
+              snapshot={snapshot}
+              selectedIntersectionId={selectedMapNodeId}
+              onSelectIntersection={setSelectedMapNodeId}
+              heightClass="h-[420px] md:h-[460px]"
+            />
+          </SectionCard>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => onNavigate('map')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors whitespace-nowrap"
+        <div className="xl:col-span-5 flex flex-col">
+          <SectionCard
+            title="Top Congested Intersections"
+            subtitle="Ranked by simulated occupancy % and queued vehicles"
+            right={
+              <button
+                type="button"
+                onClick={() => onNavigate('intersections')}
+                className="text-xs font-medium text-[#22D3EE] hover:text-[#06B6D4] inline-flex items-center gap-1 whitespace-nowrap"
+              >
+                <span>All {network.intersections.length}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            }
+            className="flex-1 flex flex-col"
           >
-            <MapIcon className="w-4 h-4" />
-            <span>Open Bhopal Map</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('emergency')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-slate-700 bg-[#111827] hover:bg-slate-800 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap"
-          >
-            <Siren className="w-4 h-4 text-red-400" />
-            <span>Dispatch Emergency</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('simulation')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-slate-700 bg-[#111827] hover:bg-slate-800 text-slate-200 text-xs font-medium transition-colors whitespace-nowrap"
-          >
-            <FlaskConical className="w-4 h-4 text-sky-400" />
-            <span>Run Benchmark</span>
-          </button>
+            <div className="flex items-center justify-between gap-3 px-2.5 pb-2 border-b border-[var(--uf-border)] text-[11px] font-medium uppercase tracking-wider text-[var(--uf-text-muted)]">
+              <span>Junction / Signal State</span>
+              <div className="flex items-center gap-3 shrink-0">
+                <span className="w-16 text-right">Queue</span>
+                <span className="w-14 text-center">Occ</span>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[var(--uf-border)]/60">
+              {topCongested.map(({ node, sig, queue, occ }) => {
+                const isSelected = selectedMapNodeId === node.id;
+                const tone = occ >= 75 ? 'critical' : occ >= 50 ? 'warning' : 'good';
+
+                return (
+                  <button
+                    key={node.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedMapNodeId(node.id)}
+                    className={`w-full py-2.5 px-2.5 rounded-lg flex items-center justify-between gap-3 text-left transition-colors duration-150 ${
+                      isSelected
+                        ? 'bg-[var(--uf-raised)] ring-1 ring-[#22D3EE]/45'
+                        : 'hover:bg-[var(--uf-raised)]/50'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-[var(--uf-text-primary)] truncate">
+                        {node.name}
+                      </div>
+                      <div className="text-[11px] text-[var(--uf-text-secondary)] truncate font-mono">
+                        {node.corridor} ·{' '}
+                        {sig ? `${sig.activeAxis} ${sig.phase} (${sig.remainingSeconds}s)` : '—'}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0 font-mono text-xs tabular-nums">
+                      <span className="w-16 text-right text-[var(--uf-text-primary)]">
+                        {queue} veh
+                      </span>
+                      <StatusBadge tone={tone} className="w-14 justify-center font-mono font-semibold">
+                        {occ}%
+                      </StatusBadge>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-auto pt-3 border-t border-[var(--uf-border)]/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--uf-text-secondary)]">
+              <span>Select any junction to highlight on map</span>
+              <button
+                type="button"
+                onClick={() => onNavigate('signals')}
+                className="text-[#22D3EE] hover:underline font-medium whitespace-nowrap"
+              >
+                Inspect in Signal Control →
+              </button>
+            </div>
+          </SectionCard>
         </div>
       </div>
 
-      {/* Primary KPI Strip (flat 1-elevation hairline cells) */}
-      <section aria-label="Network and simulation metrics">
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5">
-            <div className="text-xs text-slate-400">Real OSM Network Coverage</div>
-            <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-50">
-              {totalRoadKm} km
-            </div>
-            <div className="mt-1.5 text-xs text-emerald-400">
-              {network.intersections.length} intersections · {network.segments.length} road segments · 5 corridors · 5 zones
-            </div>
-          </div>
-
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5">
-            <div className="text-xs text-slate-400">Simulated Active Fleet</div>
-            <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-50">
-              {snapshot?.summary.totalVehicles ?? 0}
-            </div>
-            <div className="mt-1.5 text-xs text-sky-400 tabular-nums">
-              Avg speed {snapshot?.summary.avgSpeedKmh ?? 0} km/h · {snapshot?.summary.completedTrips ?? 0} trips finished
-            </div>
-          </div>
-
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5">
-            <div className="text-xs text-slate-400">Simulated Queue &amp; Delay</div>
-            <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-50">
-              {snapshot?.summary.totalQueued ?? 0} queued
-            </div>
-            <div className="mt-1.5 text-xs text-slate-400 tabular-nums">
-              Mean wait {snapshot?.summary.avgWaitSec ?? 0}s · {snapshot?.summary.spillbackIntersections ?? 0} spillback alerts
-            </div>
-          </div>
-
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5">
-            <div className="text-xs text-slate-400">Platform Implementation Progress</div>
-            <div className="mt-2 text-2xl font-semibold font-mono tabular-nums text-slate-50">
-              {implementedCount} / {modules.length}
-            </div>
-            <div className="mt-1.5 text-xs text-slate-400">
-              Remaining modules in explicit test mode (CCTV / DRL)
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Active Operational Alerts & Quick Shortcuts */}
-      <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100">Active Road Closures</h3>
-            <p className="mt-1 text-xs text-slate-400">
-              {snapshot?.summary.activeClosures
-                ? `${snapshot.summary.activeClosures} Bhopal road segment(s) currently closed; Dijkstra/A* routing is actively diverting traffic.`
-                : 'All 20 monitored Bhopal road segments are currently open to traffic.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('routes')}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-400 hover:text-blue-300 w-fit"
+      {/* Bottom: Simulated Delay & Queue Trend + Closures, Emergencies & Shortcuts */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+        <div className="xl:col-span-7">
+          <SectionCard
+            title="Delay & Queue Trend Over Time"
+            subtitle="Recent simulation ticks (simulated delay and queued vehicle volume)"
+            right={
+              <div className="flex items-center gap-2">
+                <ProvenanceChip kind="SIMULATED" />
+                <button
+                  type="button"
+                  onClick={() => onNavigate('analytics')}
+                  className="text-xs font-medium text-[#22D3EE] hover:text-[#06B6D4] inline-flex items-center gap-1 whitespace-nowrap"
+                >
+                  <span>Benchmarks</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            }
           >
-            <span>Manage closures &amp; routes</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
+            {historySeries.length < 2 ? (
+              <EmptyState
+                title="Collecting simulated time-series"
+                description="Run or step the simulation for a few seconds to render queue and delay trends."
+              />
+            ) : (
+              <div className="h-56 w-full min-w-0">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={historySeries}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
+                    <XAxis dataKey="tick" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                    <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                    <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
+                    <Legend wrapperStyle={{ fontSize: '11px', color: '#94A3B8' }} />
+                    <Area
+                      type="monotone"
+                      dataKey="avgWaitSec"
+                      name="Avg Delay (s, Sim)"
+                      stroke={CHART_THEME.colors.cyan}
+                      fill={CHART_THEME.colors.cyan}
+                      fillOpacity={0.14}
+                      strokeWidth={2}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="totalQueued"
+                      name="Queued Vehicles (Sim)"
+                      stroke={CHART_THEME.colors.amber}
+                      fill={CHART_THEME.colors.amber}
+                      fillOpacity={0.1}
+                      strokeWidth={2}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </SectionCard>
         </div>
 
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100">
-              Signal Strategy &amp; City-Wide Coordination
-            </h3>
-            <p className="mt-1 text-xs text-slate-400">
-              Controller mode:{' '}
-              <span className="text-slate-200 font-medium capitalize">
-                {snapshot?.networkControlMode.replace('_', ' ') ?? 'adaptive'}
-              </span>{' '}
-              · Spillback guard:{' '}
-              <span className={snapshot?.spillbackGuardEnabled ? 'text-emerald-400' : 'text-amber-400'}>
-                {snapshot?.spillbackGuardEnabled ? 'Enabled' : 'Disabled'}
-              </span>
-              {snapshot?.cityWideCoordination && (
-                <>
-                  {' · '}Corridors:{' '}
-                  <span className="text-cyan-400 font-mono">
-                    {snapshot.cityWideCoordination.corridorPlans.length}
-                  </span>{' '}
-                  · Risk:{' '}
-                  <span className="text-slate-200 uppercase font-mono">
-                    {snapshot.cityWideCoordination.congestionPropagation.networkRiskLevel}
-                  </span>
-                </>
-              )}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <button
-              type="button"
-              onClick={() => onNavigate('signals')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-400 hover:text-blue-300 w-fit"
-            >
-              <span>Signal phases</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('coordination')}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-cyan-400 hover:text-cyan-300 w-fit"
-            >
-              <span>City-Wide Coordination</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 flex flex-col justify-between gap-4">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100">
-              Camera Vision &amp; Predictive Control
-            </h3>
-            <p className="mt-1 text-xs text-slate-400">
-              Active CV-driven junctions:{' '}
-              <span className="font-mono text-cyan-400 font-medium">
-                {snapshot?.predictiveControl?.activeCameraIntersections.length ?? 0}
-              </span>{' '}
-              · Automatic fallbacks:{' '}
-              <span className="font-mono text-amber-400 font-medium">
-                {snapshot?.predictiveControl?.fallbackIntersections.length ?? 0}
-              </span>{' '}
-              · Downstream forecasts:{' '}
-              <span className="font-mono text-slate-200 font-medium">
-                {snapshot?.predictiveControl?.downstreamForecasts.length ?? 0}
-              </span>
-              . Browser ONNX YOLOv8n uploaded-video telemetry feeds predictive signal control with
-              safe fallback to simulation. Live municipal RTSP CCTV streams are not connected.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('cameras')}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-400 hover:text-blue-300 w-fit"
+        <div className="xl:col-span-5">
+          <SectionCard
+            title="Active Road Closures & Emergencies"
+            subtitle={`Signal mode: ${snapshot.networkControlMode.replace('_', ' ')} · Spillback protection: ${
+              snapshot.spillbackGuardEnabled ? 'ON' : 'OFF'
+            }`}
+            className="h-full"
           >
-            <span>Open Camera Intelligence</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </section>
-
-      {/* Honest 17-Module Implementation Status Registry */}
-      <section className="rounded-lg bg-[#111827] border border-slate-800 overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h3 className="text-base font-semibold text-slate-100">
-              Module Implementation Tracker
-            </h3>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Mirrors IMPLEMENTATION_STATUS.md — distinguishes working algorithms from hardware-gated test modes.
-            </p>
-          </div>
-          <span className="text-xs font-mono tabular-nums text-slate-400">
-            {modules.length} Tracked Capabilities
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-slate-800 text-xs text-slate-400 bg-[#0D1424]">
-                <th className="py-2.5 px-4 font-medium w-12">#</th>
-                <th className="py-2.5 px-4 font-medium">Module</th>
-                <th className="py-2.5 px-4 font-medium w-44">Status</th>
-                <th className="py-2.5 px-4 font-medium">Engineering Scope &amp; Real-World Notes</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {modules.map((mod) => {
-                const st = STATUS_STYLE[mod.status];
-                return (
-                  <tr key={mod.number} className="hover:bg-slate-800/30 transition-colors">
-                    <td className="py-3 px-4 font-mono tabular-nums text-xs text-slate-500">
-                      {String(mod.number).padStart(2, '0')}
-                    </td>
-                    <td className="py-3 px-4 font-medium text-slate-200">{mod.title}</td>
-                    <td className={`py-3 px-4 text-xs font-medium whitespace-nowrap ${st.cls}`}>
-                      {st.label}
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-400 leading-relaxed">
-                      <div>{mod.summary}</div>
-                      {mod.realWorldRequirement && (
-                        <div className="mt-1 text-amber-300/90">
-                          Deployment requirement: {mod.realWorldRequirement}
+            <div className="space-y-3 text-xs">
+              {snapshot.activeClosures.length === 0 && snapshot.activeEmergencies.length === 0 ? (
+                <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3 text-[var(--uf-text-secondary)] flex items-center gap-2.5">
+                  <Activity className="w-4 h-4 text-[#22C55E] shrink-0" />
+                  <span>All 20 Bhopal road segments open · 0 active simulated emergencies.</span>
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--uf-border)] rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)]">
+                  {snapshot.activeClosures.map((c) => (
+                    <div
+                      key={c.segmentId}
+                      className="p-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0" />
+                        <div className="truncate">
+                          <span className="font-medium text-[var(--uf-text-primary)]">
+                            {c.segmentId}
+                          </span>
+                          <span className="text-[var(--uf-text-secondary)]"> · {c.severity}</span>
                         </div>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('routes')}
+                        className="text-[#22D3EE] hover:underline shrink-0"
+                      >
+                        Manage
+                      </button>
+                    </div>
+                  ))}
+                  {snapshot.activeEmergencies.map((emg) => (
+                    <div
+                      key={emg.id}
+                      className="p-2.5 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Siren className="w-4 h-4 text-[#EF4444] shrink-0" />
+                        <div className="truncate font-mono text-[var(--uf-text-primary)]">
+                          {emg.unitCode} · ETA {emg.etaSeconds}s (Sim)
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('emergency')}
+                        className="text-[#22D3EE] hover:underline shrink-0"
+                      >
+                        Inspect
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--uf-border)]/70 text-[11px] text-[var(--uf-text-muted)]">
+                <span>Need video analysis or scenarios? Use the sidebar or jump directly:</span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('cameras')}
+                  className="text-[#22D3EE] hover:underline font-medium whitespace-nowrap"
+                >
+                  Open Video &amp; Cameras →
+                </button>
+              </div>
+            </div>
+          </SectionCard>
         </div>
-      </section>
+      </div>
+
+      {/* Collapsible Module Implementation Registry */}
+      <SectionCard
+        title={`Capability Status Tracker (${modules.length} modules)`}
+        subtitle="Audit registry tracking verified capabilities vs hardware-gated test modes"
+        right={
+          <button
+            type="button"
+            aria-expanded={showTracker}
+            onClick={() => setShowTracker((p) => !p)}
+            className={BUTTON_SECONDARY}
+          >
+            {showTracker ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            <span>{showTracker ? 'Hide Matrix' : 'Expand Matrix'}</span>
+          </button>
+        }
+      >
+        {showTracker && (
+          <DataTableContainer>
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className={TABLE_HEAD_CLS}>
+                  <th className={TABLE_TH_CLS}>#</th>
+                  <th className={TABLE_TH_CLS}>Capability</th>
+                  <th className={TABLE_TH_CLS}>Status</th>
+                  <th className={TABLE_TH_CLS}>Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {modules.map((mod) => {
+                  const st = STATUS_BADGE[mod.status];
+                  return (
+                    <tr key={mod.number} className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-mono text-[var(--uf-text-muted)]`}>
+                        {String(mod.number).padStart(2, '0')}
+                      </td>
+                      <td className={`${TABLE_TD_CLS} font-medium`}>{mod.title}</td>
+                      <td className={`${TABLE_TD_CLS} font-mono whitespace-nowrap ${st.cls}`}>
+                        {st.label}
+                      </td>
+                      <td className={`${TABLE_TD_CLS} text-[var(--uf-text-secondary)]`}>
+                        {mod.summary}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </DataTableContainer>
+        )}
+      </SectionCard>
     </div>
   );
 }

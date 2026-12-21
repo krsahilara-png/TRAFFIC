@@ -5,6 +5,7 @@ import type {
   CameraCalibration,
   CvVehicleClass,
   LineCrossingEvent,
+  MovementType,
   VirtualCountingLine,
 } from './types.ts';
 
@@ -159,7 +160,9 @@ export function evaluateCountingLineCrossings(params: {
         lineId: line.id,
         lineLabel: line.label,
         vehicleClass: track.vehicleClass,
+        rawLabel: track.rawLabel,
         direction,
+        estimatedMovement: track.estimatedMovement ?? 'unknown',
         confidence: track.confidence,
         videoTimestampSec,
         measuredAtIso,
@@ -216,4 +219,26 @@ export function createEmptyDirectionCounts(): Record<CardinalDirection, number> 
 
 export function createEmptyClassCounts(): Record<CvVehicleClass, number> {
   return { car: 0, motorcycle: 0, bus: 0, truck: 0, bicycle: 0 };
+}
+
+export function createEmptyDirectionClassCounts(): Record<
+  CardinalDirection,
+  Record<CvVehicleClass, number>
+> {
+  return {
+    N: createEmptyClassCounts(),
+    S: createEmptyClassCounts(),
+    E: createEmptyClassCounts(),
+    W: createEmptyClassCounts(),
+  };
+}
+
+export function createEmptyMovementCounts(): Record<MovementType, number> {
+  return {
+    straight: 0,
+    left_turn: 0,
+    right_turn: 0,
+    u_turn: 0,
+    unknown: 0,
+  };
 }

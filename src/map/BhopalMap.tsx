@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { Compass, Layers, RefreshCw } from 'lucide-react';
+import { Compass, Layers, Maximize2, Minimize2, RefreshCw, X } from 'lucide-react';
 import {
   DEFAULT_MAP_TILE_PROVIDER,
   MAP_TILE_PROVIDERS,
@@ -8,7 +8,11 @@ import {
   getNextFallbackTileProvider,
   type MapTileProviderId,
 } from './tileProviders.ts';
-import { CORRIDOR_BY_ID } from '../coordination/corridors.ts';
+import { CITY_REGISTRY } from '../cities/cityRegistry.ts';
+import {
+  generateCongestionForecast,
+  scoreToCongestionLevel,
+} from '../intelligence/congestionForecast.ts';
 import type {
   BhopalNetworkGraph,
   CongestionLevel,
@@ -26,6 +30,13 @@ export type VehicleCategoryFilter =
   | 'transit'
   | 'emergency';
 
+export interface MapFocusRequest {
+  key: number;
+  bounds?: [[number, number], [number, number]];
+  center?: [number, number];
+  zoom?: number;
+}
+
 interface BhopalMapProps {
   network: BhopalNetworkGraph;
   snapshot: SimulationSnapshot | null;
@@ -34,23 +45,38 @@ interface BhopalMapProps {
   selectedSegmentId?: string | null;
   onSelectSegment?: (id: string | null) => void;
   selectedCorridorId?: string | null;
+  highlightedSegmentIds?: string[] | null;
+  highlightedIntersectionIds?: string[] | null;
+  roadSeverityFilter?: 'all' | CongestionLevel;
+  focusRequest?: MapFocusRequest | null;
+  resetViewKey?: number;
   routeOverlay?: RoutePrediction | null;
   showTraffic?: boolean;
   showVehicles?: boolean;
   showSignals?: boolean;
   showCoordination?: boolean;
   showCongestion?: boolean;
+  showHeatmap?: boolean;
+  heatmapMode?: 'current' | 'pred_15' | 'pred_30' | 'pred_60' | 'peak';
+  showEmergencyCorridors?: boolean;
   vehicleCategoryFilter?: VehicleCategoryFilter;
+  wsConnected?: boolean;
+  wsReconnectCount?: number;
+  isTelemetryStale?: boolean;
+  telemetryAgeSec?: number;
+  selectedAreaLabel?: string | null;
+  onClearSelectedArea?: () => void;
   heightClass?: string;
+  wrapperClassName?: string;
 }
 
 type TileStatusState = 'loading' | 'ready' | 'fallback' | 'vector_only';
 
 const CONGESTION_COLORS: Record<CongestionLevel, string> = {
-  free: '#16A34A',
-  moderate: '#F59E0B',
-  heavy: '#EF4444',
-  gridlock: '#7F1D1D',
+  free: '#22C55E',
+  moderate: '#EAB308',
+  heavy: '#F97316',
+  gridlock: '#DC2626',
 };
 
 const VEHICLE_CLASS_LABELS: Record<VehicleClass, string> = {
@@ -81,9 +107,10 @@ function buildSegmentPopupElement(
   seg: RoadSegment,
   metrics: SegmentMetrics | undefined,
   color: string,
+  isStale = false,
 ): HTMLElement {
   const root = document.createElement('div');
-  root.style.minWidth = '205px';
+  root.style.minWidth = '210px';
   root.style.fontSize = '12px';
 
   const titleEl = document.createElement('div');
@@ -102,19 +129,22 @@ function buildSegmentPopupElement(
   statusEl.style.color = color === '#7F1D1D' ? '#FCA5A5' : color;
   statusEl.style.fontWeight = '600';
   statusEl.style.marginBottom = '3px';
+  const staleSuffix = isStale ? ' · STALE' : '';
   if (metrics?.closed && metrics.closureSeverity === 'full') {
-    statusEl.textContent = `FULL CLOSURE (${metrics.closureReason || 'Diversion'}) · Sim`;
+    statusEl.textContent = `FULL CLOSURE (${metrics.closureReason || 'Diversion'}) · Sim${staleSuffix}`;
   } else if (metrics?.closureSeverity === 'partial') {
-    statusEl.textContent = `PARTIAL CLOSURE 50% CAP · Sim ${metrics.avgSpeedKmh} km/h`;
+    statusEl.textContent = `PARTIAL CLOSURE 50% CAP · Est. ${metrics.avgSpeedKmh} km/h${staleSuffix}`;
   } else {
-    statusEl.textContent = `${(metrics?.congestionLevel ?? 'free').toUpperCase()} (Sim) · ${metrics?.avgSpeedKmh ?? seg.speedLimitKmh} km/h · ${metrics?.vehicleCount ?? 0} sim vehicles`;
+    statusEl.textContent = `${(metrics?.congestionLevel ?? 'free').toUpperCase()} (Sim) · ${metrics?.avgSpeedKmh ?? seg.speedLimitKmh} km/h (Est.) · ${metrics?.vehicleCount ?? 0} sim vehicles${staleSuffix}`;
   }
   root.appendChild(statusEl);
 
   const srcEl = document.createElement('div');
   srcEl.style.color = '#64748b';
   srcEl.style.fontSize = '11px';
-  srcEl.textContent = 'Geometry: Real OSM · Traffic/Speed: Simulated Engine';
+  srcEl.textContent = isStale
+    ? 'Geometry: Real OSM · Traffic: Simulated (Telemetry Stale)'
+    : 'Geometry: Real OSM · Traffic/Speed: Simulated Engine';
   root.appendChild(srcEl);
 
   return root;
@@ -128,14 +158,29 @@ export function BhopalMap({
   selectedSegmentId = null,
   onSelectSegment,
   selectedCorridorId = null,
+  highlightedSegmentIds = null,
+  highlightedIntersectionIds = null,
+  roadSeverityFilter = 'all',
+  focusRequest = null,
+  resetViewKey = 0,
   routeOverlay = null,
   showTraffic = true,
   showVehicles = true,
   showSignals = true,
   showCoordination = true,
   showCongestion = true,
+  showHeatmap = false,
+  heatmapMode = 'current',
+  showEmergencyCorridors = true,
   vehicleCategoryFilter = 'all',
+  wsConnected = true,
+  wsReconnectCount = 0,
+  isTelemetryStale = false,
+  telemetryAgeSec = 0,
+  selectedAreaLabel = null,
+  onClearSelectedArea,
   heightClass = 'h-[580px]',
+  wrapperClassName = '',
 }: BhopalMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -156,11 +201,13 @@ export function BhopalMap({
     Map<string, { halo: L.CircleMarker; marker: L.CircleMarker }>
   >(new Map());
 
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
   const [providerId, setProviderId] = useState<MapTileProviderId>(DEFAULT_MAP_TILE_PROVIDER);
   const [tileStatus, setTileStatus] = useState<TileStatusState>('loading');
   const [tileNotice, setTileNotice] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
   const [mapZoom, setMapZoom] = useState<number>(network.defaultZoom);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const centerLat = network.center[0];
   const centerLng = network.center[1];
@@ -172,6 +219,11 @@ export function BhopalMap({
   onSelectIntersectionRef.current = onSelectIntersection;
   const onSelectSegmentRef = useRef(onSelectSegment);
   onSelectSegmentRef.current = onSelectSegment;
+
+  const bhopalCityDef = useMemo(
+    () => CITY_REGISTRY.getCity('bhopal') ?? CITY_REGISTRY.getDefaultCity(),
+    [],
+  );
 
   const fitBhopalViewport = (map: L.Map, animate: boolean) => {
     const pts = intersectionsRef.current.map((n) => [n.lat, n.lng] as [number, number]);
@@ -188,20 +240,35 @@ export function BhopalMap({
     }
   };
 
-  // Initialize Leaflet map once for component lifetime and sync size cleanly across resizes
+  // Initialize Leaflet map once for component lifetime and enforce Bhopal-only maxBounds/zoom
   useEffect(() => {
     const el = containerRef.current;
     if (!el || mapRef.current) return;
 
+    const { minLat, maxLat, minLng, maxLng } = bhopalCityDef.bounds;
+    const bhopalMaxBounds = L.latLngBounds(
+      [minLat - 0.03, minLng - 0.03],
+      [maxLat + 0.03, maxLng + 0.03],
+    );
+
     const map = L.map(el, {
       center: [centerLat, centerLng],
       zoom: defaultZoom,
+      minZoom: 11,
+      maxZoom: 18,
+      maxBounds: bhopalMaxBounds,
+      maxBoundsViscosity: 0.85,
       zoomControl: true,
       preferCanvas: false,
       zoomSnap: 0.5,
       zoomDelta: 0.5,
       fadeAnimation: false,
     });
+
+    const nodesPane = map.createPane('nodesPane');
+    nodesPane.style.zIndex = '450';
+    const vehiclesPane = map.createPane('vehiclesPane');
+    vehiclesPane.style.zIndex = '465';
 
     corridorHaloGroupRef.current = L.layerGroup().addTo(map);
     segmentsGroupRef.current = L.layerGroup().addTo(map);
@@ -436,6 +503,7 @@ export function BhopalMap({
 
     for (const node of network.intersections) {
       const halo = L.circleMarker([node.lat, node.lng], {
+        pane: 'nodesPane',
         radius: 13,
         color: '#0F172A',
         weight: 1.5,
@@ -446,6 +514,7 @@ export function BhopalMap({
       }).addTo(nodeGroup);
 
       const marker = L.circleMarker([node.lat, node.lng], {
+        pane: 'nodesPane',
         radius: 6,
         color: '#FFFFFF',
         weight: 1.75,
@@ -469,15 +538,56 @@ export function BhopalMap({
     };
   }, [network]);
 
+  // Operational Bhopal definition only (never load synthetic test fixtures on the operational map)
+  const activeCityDef = bhopalCityDef;
+
   const activeCorridor = useMemo(
-    () => (selectedCorridorId ? CORRIDOR_BY_ID.get(selectedCorridorId) ?? null : null),
-    [selectedCorridorId],
+    () =>
+      selectedCorridorId
+        ? activeCityDef.corridors.find((c) => c.id === selectedCorridorId) ?? null
+        : null,
+    [activeCityDef, selectedCorridorId],
   );
+
+  // Explicit pan/zoom when user selects a Bhopal place, road, intersection, or corridor
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusRequest) return;
+    if (focusRequest.bounds) {
+      const [[minLat, minLng], [maxLat, maxLng]] = focusRequest.bounds;
+      const latSpan = Math.abs(maxLat - minLat);
+      const lngSpan = Math.abs(maxLng - minLng);
+      if (latSpan < 0.002 && lngSpan < 0.002) {
+        map.setView([(minLat + maxLat) / 2, (minLng + maxLng) / 2], 15, { animate: true });
+      } else {
+        map.fitBounds(focusRequest.bounds, {
+          paddingTopLeft: [56, 56],
+          paddingBottomRight: [56, 56],
+          maxZoom: 15,
+          animate: true,
+        });
+      }
+    } else if (focusRequest.center) {
+      map.setView(focusRequest.center, focusRequest.zoom ?? 15, { animate: true });
+    }
+  }, [focusRequest]);
+
+  // Return to full Bhopal network extent when requested externally
+  useEffect(() => {
+    if (resetViewKey <= 0) return;
+    const map = mapRef.current;
+    if (!map) return;
+    fitBhopalViewport(map, true);
+  }, [resetViewKey]);
 
   // Layer B (Traffic) & Layer C (Intersections) — fast in-place style updates (preserves open popups/tooltips)
   useEffect(() => {
     const corridorSegs = activeCorridor ? new Set(activeCorridor.segmentIds) : null;
     const corridorNodes = activeCorridor ? new Set(activeCorridor.intersectionIds) : null;
+    const areaSegs = highlightedSegmentIds ? new Set(highlightedSegmentIds) : null;
+    const areaNodes = highlightedIntersectionIds ? new Set(highlightedIntersectionIds) : null;
+    const zoomScale =
+      mapZoom >= 15 ? 1.32 : mapZoom >= 13.5 ? 1.14 : mapZoom <= 11.5 ? 0.85 : 1.0;
 
     for (const seg of network.segments) {
       const layers = segmentLayersMapRef.current.get(seg.id);
@@ -487,42 +597,64 @@ export function BhopalMap({
       const fullClosed = Boolean(metrics?.closed && metrics.closureSeverity !== 'partial');
       const partialClosed = metrics?.closureSeverity === 'partial';
       const inCorridor = !corridorSegs || corridorSegs.has(seg.id);
+      const inArea = !areaSegs || areaSegs.has(seg.id);
+      const segLevel: CongestionLevel = metrics?.congestionLevel ?? 'free';
+      const matchesSeverity =
+        roadSeverityFilter === 'all' || segLevel === roadSeverityFilter;
       const isSelectedSeg = seg.id === selectedSegmentId;
+      const isHighlighted = inCorridor && inArea && matchesSeverity;
 
       const color = showTraffic
         ? fullClosed
           ? '#7F1D1D'
           : partialClosed
             ? '#F59E0B'
-            : CONGESTION_COLORS[metrics?.congestionLevel ?? 'free']
+            : CONGESTION_COLORS[segLevel]
         : '#475569';
 
       const baseWeight =
-        seg.roadClass === 'arterial' ? 4.2 : seg.roadClass === 'primary' ? 3.4 : 2.8;
-      const weight = isSelectedSeg ? baseWeight + 2 : baseWeight;
+        (seg.roadClass === 'arterial' ? 4.2 : seg.roadClass === 'primary' ? 3.4 : 2.8) *
+        zoomScale;
+      const weight = isSelectedSeg
+        ? baseWeight + 2.2
+        : areaSegs && inArea
+          ? baseWeight + 0.9
+          : baseWeight;
 
       layers.casing.setStyle({
         color: isSelectedSeg ? '#38BDF8' : '#0F172A',
         weight: weight + (isSelectedSeg ? 3 : 2),
-        opacity: isSelectedSeg ? 0.72 : showTraffic ? (inCorridor ? 0.36 : 0.14) : 0.22,
+        opacity: isSelectedSeg
+          ? 0.78
+          : !matchesSeverity
+            ? 0.08
+            : showTraffic
+              ? isHighlighted
+                ? 0.38
+                : 0.12
+              : 0.2,
       });
 
       layers.ribbon.setStyle({
         color,
         weight,
-        opacity: showTraffic
-          ? inCorridor
-            ? fullClosed
-              ? 0.96
-              : 0.9
-            : 0.3
-          : inCorridor
-            ? 0.52
-            : 0.22,
+        opacity: !matchesSeverity
+          ? 0.12
+          : showTraffic
+            ? isHighlighted
+              ? fullClosed
+                ? 0.96
+                : 0.94
+              : 0.24
+            : isHighlighted
+              ? 0.52
+              : 0.2,
         dashArray: fullClosed ? '8, 8' : partialClosed ? '4, 6' : undefined,
       });
 
-      layers.ribbon.setPopupContent(buildSegmentPopupElement(seg, metrics, color));
+      layers.ribbon.setPopupContent(
+        buildSegmentPopupElement(seg, metrics, color, isTelemetryStale),
+      );
     }
 
     for (const node of network.intersections) {
@@ -532,6 +664,8 @@ export function BhopalMap({
       const sig = snapshot?.signals[node.id];
       const isSelected = node.id === selectedIntersectionId;
       const inCorridor = !corridorNodes || corridorNodes.has(node.id);
+      const inArea = !areaNodes || areaNodes.has(node.id);
+      const nodeHighlighted = inCorridor && inArea;
 
       let fillColor = '#38BDF8';
       if (showSignals && sig) {
@@ -550,18 +684,23 @@ export function BhopalMap({
         fillColor = '#64748B';
       }
 
+      const showAreaHalo = Boolean(areaNodes && inArea && !isSelected);
       layers.halo.setStyle({
-        opacity: isSelected ? 0.85 : 0,
-        fillOpacity: isSelected ? 0.22 : 0,
+        color: isSelected ? '#22D3EE' : '#38BDF8',
+        fillColor: isSelected ? '#22D3EE' : '#38BDF8',
+        opacity: isSelected ? 0.95 : showAreaHalo ? 0.65 : 0,
+        fillOpacity: isSelected ? 0.25 : showAreaHalo ? 0.14 : 0,
       });
 
-      layers.marker.setRadius(isSelected ? 8 : showSignals ? 6 : 4.5);
+      layers.marker.setRadius(
+        isSelected ? 8.5 : showAreaHalo ? 7 : showSignals ? 6 : 4.5,
+      );
       layers.marker.setStyle({
         color: '#FFFFFF',
         weight: isSelected ? 2.5 : 1.75,
         fillColor,
-        fillOpacity: inCorridor ? 0.98 : 0.45,
-        opacity: inCorridor ? 1 : 0.55,
+        fillOpacity: nodeHighlighted ? 0.98 : 0.35,
+        opacity: nodeHighlighted ? 1 : 0.45,
       });
 
       const srcShort =
@@ -570,8 +709,9 @@ export function BhopalMap({
           : sig?.activeControlSource === 'MANUAL'
             ? 'MANUAL'
             : 'SIM';
+      const staleTag = isTelemetryStale ? ' · STALE' : '';
       layers.marker.setTooltipContent(
-        `${node.name}${sig ? ` (${sig.phase === 'ALL_RED' ? 'ALL-RED' : `${sig.activeAxis} ${sig.phase}`} ${sig.remainingSeconds}s · Sim Q:${sig.queueByAxis.NS + sig.queueByAxis.EW} · ${srcShort})` : ''}`,
+        `${node.name}${sig ? ` (${sig.phase === 'ALL_RED' ? 'ALL-RED' : `${sig.activeAxis} ${sig.phase}`} ${sig.remainingSeconds}s · Sim Q:${sig.queueByAxis.NS + sig.queueByAxis.EW} · ${srcShort}${staleTag})` : ''}`,
       );
     }
   }, [
@@ -580,8 +720,13 @@ export function BhopalMap({
     selectedIntersectionId,
     selectedSegmentId,
     activeCorridor,
+    highlightedSegmentIds,
+    highlightedIntersectionIds,
+    roadSeverityFilter,
     showTraffic,
     showSignals,
+    mapZoom,
+    isTelemetryStale,
   ]);
 
   // Layer E (Network Coordination, Corridor Highlight, Congestion Propagation, Routes & Emergencies)
@@ -595,20 +740,22 @@ export function BhopalMap({
     coordGroup.clearLayers();
     congGroup.clearLayers();
 
-    // Highlight active corridor roads lightly beneath the traffic ribbon
-    if (activeCorridor) {
-      for (const segId of activeCorridor.segmentIds) {
-        const seg = network.segments.find((s) => s.id === segId);
-        if (!seg) continue;
-        L.polyline(seg.waypoints, {
-          color: '#0284C7',
-          weight: 10,
-          opacity: 0.26,
-          lineCap: 'round',
-          lineJoin: 'round',
-          interactive: false,
-        }).addTo(haloGroup);
-      }
+    // Highlight selected area segments or active corridor lightly beneath the traffic ribbon
+    const haloIds = new Set<string>([
+      ...(activeCorridor?.segmentIds ?? []),
+      ...(highlightedSegmentIds ?? []),
+    ]);
+    for (const segId of haloIds) {
+      const seg = network.segments.find((s) => s.id === segId);
+      if (!seg) continue;
+      L.polyline(seg.waypoints, {
+        color: '#0284C7',
+        weight: 10,
+        opacity: 0.28,
+        lineCap: 'round',
+        lineJoin: 'round',
+        interactive: false,
+      }).addTo(haloGroup);
     }
 
     if (routeOverlay && routeOverlay.reachable && routeOverlay.waypoints.length >= 2) {
@@ -661,7 +808,9 @@ export function BhopalMap({
           }
         }
       }
+    }
 
+    if (showEmergencyCorridors && snapshot) {
       // Active emergency preemption corridors
       for (const emg of snapshot.activeEmergencies) {
         if (emg.status !== 'active') continue;
@@ -680,6 +829,96 @@ export function BhopalMap({
             dashArray: '10, 6',
           }).addTo(coordGroup);
         }
+      }
+    }
+
+    // Predictive & Current Congestion Heatmap (native Leaflet translucent circles — zero paid deps)
+    if (showHeatmap && snapshot) {
+      const forecast =
+        heatmapMode === 'current'
+          ? null
+          : generateCongestionForecast({
+              network,
+              snapshot,
+              horizonMinutes:
+                heatmapMode === 'pred_15'
+                  ? 15
+                  : heatmapMode === 'pred_60'
+                    ? 60
+                    : 30,
+              overrideReferenceHour: heatmapMode === 'peak' ? 17.5 : undefined,
+            });
+      const nodeForecastById = new Map(
+        (forecast?.intersections ?? []).map((n) => [n.intersectionId, n]),
+      );
+      const segForecastById = new Map(
+        (forecast?.segments ?? []).map((s) => [s.segmentId, s]),
+      );
+      const modeLabel =
+        heatmapMode === 'current'
+          ? 'Current (Sim)'
+          : heatmapMode === 'pred_15'
+            ? '+15m Predicted'
+            : heatmapMode === 'pred_30'
+              ? '+30m Predicted'
+              : heatmapMode === 'pred_60'
+                ? '+60m Predicted'
+                : 'Peak Pattern (18:00 IST Model)';
+
+      for (const node of network.intersections) {
+        const sig = snapshot.signals[node.id];
+        const fc = nodeForecastById.get(node.id);
+        const score = fc ? fc.predictedScore : Math.round(sig?.occupancyPct ?? 0);
+        const lvl = scoreToCongestionLevel(score);
+        if (roadSeverityFilter !== 'all' && lvl !== roadSeverityFilter) continue;
+        const heatColor =
+          score >= 80
+            ? '#DC2626'
+            : score >= 58
+              ? '#F97316'
+              : score >= 34
+                ? '#EAB308'
+                : '#22C55E';
+        const radiusMeters = 280 + Math.min(440, score * 4.2);
+        L.circle([node.lat, node.lng], {
+          radius: radiusMeters,
+          color: heatColor,
+          weight: 0,
+          fillColor: heatColor,
+          fillOpacity: Math.min(0.42, 0.14 + (score / 100) * 0.28),
+          interactive: false,
+        }).addTo(haloGroup);
+      }
+
+      for (const seg of network.segments) {
+        if (seg.waypoints.length < 2) continue;
+        const metrics = snapshot.segmentMetrics[seg.id];
+        const sfc = segForecastById.get(seg.id);
+        const score = sfc
+          ? sfc.predictedScore
+          : Math.max(metrics?.forwardOccupancyPct ?? 0, metrics?.reverseOccupancyPct ?? 0);
+        const lvl = scoreToCongestionLevel(score);
+        if (roadSeverityFilter !== 'all' && lvl !== roadSeverityFilter) continue;
+        const heatColor =
+          score >= 80
+            ? '#DC2626'
+            : score >= 58
+              ? '#F97316'
+              : score >= 34
+                ? '#EAB308'
+                : '#22C55E';
+        const midPt = seg.waypoints[Math.floor(seg.waypoints.length / 2)];
+        const circle = L.circle(midPt, {
+          radius: 190 + Math.min(260, score * 2.5),
+          color: heatColor,
+          weight: 0,
+          fillColor: heatColor,
+          fillOpacity: Math.min(0.32, 0.08 + (score / 100) * 0.22),
+        }).addTo(haloGroup);
+        circle.bindTooltip(
+          `${modeLabel}: ${seg.name} · Index ${Math.round(score)}/100`,
+          { direction: 'top' },
+        );
       }
     }
 
@@ -718,9 +957,14 @@ export function BhopalMap({
     snapshot,
     selectedIntersectionId,
     activeCorridor,
+    highlightedSegmentIds,
+    roadSeverityFilter,
     routeOverlay,
     showCoordination,
     showCongestion,
+    showHeatmap,
+    heatmapMode,
+    showEmergencyCorridors,
   ]);
 
   // Layer D (Vehicle Movement) — isolated high-frequency update with zoom-aware spatial decluttering
@@ -739,6 +983,7 @@ export function BhopalMap({
     const emergencies = filtered.filter((v) => v.isEmergency);
     for (const veh of emergencies) {
       const m = L.circleMarker([veh.lat, veh.lng], {
+        pane: 'vehiclesPane',
         radius: mapZoom >= 14 ? 6 : 5,
         color: '#FFFFFF',
         weight: 2,
@@ -778,6 +1023,7 @@ export function BhopalMap({
 
         const queued = veh.speedKmh < 2;
         const m = L.circleMarker([veh.lat, veh.lng], {
+          pane: 'vehiclesPane',
           radius: mapZoom >= 14 ? 3.2 : 2.6,
           color: '#FFFFFF',
           weight: 1.25,
@@ -792,26 +1038,43 @@ export function BhopalMap({
     }
   }, [snapshot, showVehicles, vehicleCategoryFilter, mapZoom]);
 
+  const currentProvider = MAP_TILE_PROVIDERS[providerId];
+
+  const handleRetryTiles = () => {
+    setTileNotice(null);
+    setTileStatus('loading');
+    setProviderId(DEFAULT_MAP_TILE_PROVIDER);
+    setRetryToken((prev) => prev + 1);
+  };
+
   const handleRecenter = () => {
     const map = mapRef.current;
     if (!map) return;
     fitBhopalViewport(map, true);
   };
 
-  const handleRetryTiles = () => {
-    setTileNotice(null);
-    if (providerId === 'vector_only') {
-      setProviderId(DEFAULT_MAP_TILE_PROVIDER);
-    } else {
-      setRetryToken((c) => c + 1);
+  const handleToggleFullscreen = async () => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    try {
+      if (!document.fullscreenElement) {
+        await el.requestFullscreen();
+        setIsFullscreen(true);
+      } else {
+        await document.exitFullscreen();
+        setIsFullscreen(false);
+      }
+    } catch {
+      // Fullscreen unavailable in embedded sandbox; ignore safely
     }
   };
 
-  const currentProvider = MAP_TILE_PROVIDERS[providerId];
-
   return (
-    <div className="relative w-full min-w-0 rounded-lg border border-slate-800 overflow-hidden bg-[#0B1120]">
-      <div className={`relative w-full min-w-0 ${heightClass} min-h-[420px] overflow-hidden`}>
+    <div
+      ref={wrapperRef}
+      className={`relative w-full min-w-0 flex flex-col rounded-xl border border-[var(--uf-border)] overflow-hidden bg-[var(--uf-bg)] ${wrapperClassName}`}
+    >
+      <div className={`relative w-full min-w-0 flex-1 ${heightClass} min-h-[340px] overflow-hidden`}>
         <div
           ref={containerRef}
           data-basemap={
@@ -824,10 +1087,29 @@ export function BhopalMap({
           className="w-full h-full"
         />
 
-        {/* Top-right keyless basemap & reset-to-network controls (above all Leaflet panes) */}
-        <div className="absolute top-3 right-3 z-[800] flex flex-wrap items-center gap-1.5">
-          <label className="inline-flex items-center gap-1.5 rounded-md bg-[#0C1220]/95 border border-slate-700/90 px-2.5 py-1.5 text-[11px] text-slate-200 shadow-lg">
-            <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+        {/* Compact Selected-Area Indicator (top-left beside Leaflet zoom controls, never overlapping roads) */}
+        {selectedAreaLabel && (
+          <div className="absolute top-2.5 left-12 z-[800] max-w-[calc(100%-280px)] hidden sm:inline-flex items-center gap-2 rounded-lg bg-[var(--uf-card)]/95 backdrop-blur border border-[#22D3EE]/50 px-3 py-1 text-[11px] text-[var(--uf-text-primary)] shadow-lg">
+            <span className="w-2 h-2 rounded-full bg-[#22D3EE] shrink-0" aria-hidden="true" />
+            <span className="truncate font-medium">{selectedAreaLabel}</span>
+            {onClearSelectedArea && (
+              <button
+                type="button"
+                onClick={onClearSelectedArea}
+                title="Clear selected area"
+                aria-label="Clear selected area"
+                className="text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Top-right keyless basemap, reset view & fullscreen controls */}
+        <div className="absolute top-2.5 right-2.5 z-[800] max-w-[calc(100%-54px)] flex flex-wrap items-center justify-end gap-1.5">
+          <label className="inline-flex items-center gap-1.5 min-h-[32px] rounded-lg bg-[var(--uf-card)]/95 backdrop-blur border border-[var(--uf-border)] px-2.5 py-1 text-[11px] text-[var(--uf-text-primary)] shadow-lg">
+            <Layers className="w-3.5 h-3.5 text-[#22D3EE] shrink-0" />
             <select
               aria-label="Map tile layer"
               value={providerId}
@@ -835,10 +1117,10 @@ export function BhopalMap({
                 setTileNotice(null);
                 setProviderId(e.target.value as MapTileProviderId);
               }}
-              className="bg-transparent text-slate-100 focus:outline-none cursor-pointer"
+              className="bg-transparent text-[var(--uf-text-primary)] focus:outline-none cursor-pointer"
             >
               {TILE_PROVIDER_FALLBACK_ORDER.map((id) => (
-                <option key={id} value={id} className="bg-[#0C1220] text-slate-100">
+                <option key={id} value={id} className="bg-[#111A2E] text-[#E6EDF7]">
                   {MAP_TILE_PROVIDERS[id].shortLabel}
                 </option>
               ))}
@@ -849,17 +1131,32 @@ export function BhopalMap({
             type="button"
             onClick={handleRecenter}
             title="Reset map bounds to monitored Bhopal network"
-            className="inline-flex items-center gap-1 rounded-md bg-[#0C1220]/95 hover:bg-slate-800 border border-slate-700/90 px-2.5 py-1.5 text-[11px] text-slate-200 shadow-lg transition-colors"
+            aria-label="Reset map view"
+            className="inline-flex items-center gap-1.5 min-h-[32px] rounded-lg bg-[var(--uf-card)]/95 backdrop-blur hover:bg-[var(--uf-raised)] border border-[var(--uf-border)] px-2.5 py-1 text-[11px] text-[var(--uf-text-primary)] shadow-lg transition-colors"
           >
-            <Compass className="w-3.5 h-3.5 text-blue-400" />
-            <span>Reset View</span>
+            <Compass className="w-3.5 h-3.5 text-[#22D3EE]" />
+            <span className="hidden sm:inline whitespace-nowrap">Reset View</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleToggleFullscreen()}
+            title="Toggle map fullscreen"
+            aria-label="Toggle map fullscreen"
+            className="inline-flex items-center justify-center min-h-[32px] min-w-[32px] rounded-lg bg-[var(--uf-card)]/95 backdrop-blur hover:bg-[var(--uf-raised)] border border-[var(--uf-border)] p-1.5 text-[var(--uf-text-primary)] shadow-lg transition-colors"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="w-3.5 h-3.5 text-[#22D3EE]" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5 text-[var(--uf-text-secondary)]" />
+            )}
           </button>
 
           {(tileStatus === 'vector_only' || tileStatus === 'fallback') && (
             <button
               type="button"
               onClick={handleRetryTiles}
-              className="inline-flex items-center gap-1 rounded-md bg-[#0C1220]/95 hover:bg-slate-800 border border-amber-700/70 px-2.5 py-1.5 text-[11px] text-amber-300 shadow-lg transition-colors"
+              className="inline-flex items-center gap-1 min-h-[32px] rounded-lg bg-[var(--uf-card)]/95 hover:bg-[var(--uf-raised)] border border-[#F59E0B]/60 px-2.5 py-1 text-[11px] text-[#F59E0B] shadow-lg transition-colors"
             >
               <RefreshCw className="w-3 h-3" />
               <span>Retry Tiles</span>
@@ -867,80 +1164,92 @@ export function BhopalMap({
           )}
         </div>
 
-        {/* Bottom-left monitored scope & provenance badge */}
-        <div className="pointer-events-none absolute bottom-3 left-3 z-[800] flex flex-col gap-1.5">
+        {/* Unobtrusive bottom-left simulated provenance & WS freshness status */}
+        <div className="pointer-events-none absolute bottom-2.5 left-2.5 z-[800] flex flex-col gap-1 max-w-[calc(100%-160px)]">
           {tileStatus === 'loading' && (
-            <div className="rounded-md bg-[#0C1220]/90 border border-slate-700/80 px-2.5 py-1 text-[11px] text-slate-300">
-              Loading {currentProvider.shortLabel} tiles (no API key required)...
+            <div className="w-fit rounded-md bg-[var(--uf-card)]/95 border border-[var(--uf-border)] px-2.5 py-0.5 text-[11px] text-[var(--uf-text-secondary)]">
+              Loading {currentProvider.shortLabel} tiles...
             </div>
           )}
 
           {tileNotice && (
-            <div className="pointer-events-auto max-w-md rounded-md bg-amber-950/90 border border-amber-700/70 px-2.5 py-1.5 text-[11px] text-amber-200 shadow-lg">
+            <div className="pointer-events-auto max-w-sm rounded-md bg-[var(--uf-card)]/95 border border-[#F59E0B]/60 px-2.5 py-1 text-[11px] text-[#F59E0B] shadow-lg">
               {tileNotice}
             </div>
           )}
 
-          {snapshot && (
-            <div className="inline-flex w-fit items-center gap-1.5 rounded-md bg-amber-950/90 border border-amber-700/70 px-2.5 py-1 text-[11px] font-mono text-amber-200 shadow-md">
-              <span className="font-semibold">SIMULATED DATA</span>
-              <span className="text-amber-300/90">
-                · Tick {snapshot.tick}
-                {(snapshot.predictiveControl?.activeCameraIntersections.length ?? 0) > 0
-                  ? ` · ${snapshot.predictiveControl?.activeCameraIntersections.length} REAL_CV_INFERENCE`
-                  : ' · Live municipal feed unconfigured'}
-              </span>
+          {isTelemetryStale && (
+            <div
+              role="status"
+              className="w-fit rounded-md bg-[#7F1D1D]/95 border border-[#EF4444]/70 px-2.5 py-0.5 text-[11px] font-mono font-semibold text-[#FECACA] shadow-lg"
+            >
+              STALE TELEMETRY ({telemetryAgeSec}s old) — Not live
             </div>
           )}
 
-          <div className="rounded-md bg-[#0C1220]/90 border border-slate-700/80 px-2.5 py-1 text-[11px] text-slate-200 shadow-md">
-            Monitored: {network.intersections.length} intersections · {network.segments.length} road
-            segments · {CORRIDOR_BY_ID.size} corridors · 5 zones
-          </div>
+          {snapshot && (
+            <div className="inline-flex w-fit flex-wrap items-center gap-1.5 rounded-md bg-[var(--uf-card)]/95 backdrop-blur border border-[#F59E0B]/40 px-2.5 py-0.5 text-[11px] font-mono text-[#F59E0B] shadow">
+              <span className="font-semibold">SIMULATED</span>
+              <span className="text-[var(--uf-text-secondary)] tabular-nums">
+                · Tick {snapshot.tick}
+                {(snapshot.predictiveControl?.activeCameraIntersections.length ?? 0) > 0
+                  ? ` · ${snapshot.predictiveControl?.activeCameraIntersections.length} CAMERA`
+                  : ''}
+              </span>
+              <span
+                className={
+                  isTelemetryStale
+                    ? 'text-[#FCA5A5]'
+                    : wsConnected
+                      ? 'text-[#4ADE80]'
+                      : wsReconnectCount > 0
+                        ? 'text-[#FBBF24]'
+                        : 'text-[var(--uf-text-secondary)]'
+                }
+              >
+                ·{' '}
+                {isTelemetryStale
+                  ? 'Stale'
+                  : wsConnected
+                    ? 'Connected'
+                    : wsReconnectCount > 0
+                      ? 'Reconnecting'
+                      : 'Offline'}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="px-4 py-2.5 bg-[#0C1220] border-t border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-300">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      {/* Legend + Topology Summary Footer (outside map canvas so intersections remain unobstructed) */}
+      <div className="px-3.5 py-2.5 bg-[var(--uf-card)] border-t border-[var(--uf-border)] flex flex-wrap items-center justify-between gap-2.5 text-[11px] text-[var(--uf-text-secondary)] shrink-0">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-1 bg-[#16A34A] inline-block" />
+            <span className="w-3 h-1 bg-[#22C55E] inline-block rounded-full" />
             <span>Free flow</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-1 bg-[#F59E0B] inline-block" />
-            <span>Moderate / Partial</span>
+            <span className="w-3 h-1 bg-[#EAB308] inline-block rounded-full" />
+            <span>Moderate</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-1 bg-[#EF4444] inline-block" />
+            <span className="w-3 h-1 bg-[#F97316] inline-block rounded-full" />
             <span>Heavy</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-1 bg-[#7F1D1D] inline-block" />
-            <span>Gridlock / Closed</span>
+            <span className="w-3 h-1 bg-[#DC2626] inline-block rounded-full" />
+            <span>Severe / Jammed</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#16A34A] border border-white inline-block" />
-            <span>NS Green</span>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#22D3EE] border border-white inline-block" />
+            <span>Selected</span>
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#2563EB] border border-white inline-block" />
-            <span>EW Green</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#7F1D1D] border border-white inline-block" />
-            <span>All-Red</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 border-t-2 border-dashed border-[#06B6D4] inline-block" />
-            <span>Coord Link</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full border-2 border-dashed border-[#F59E0B] bg-[#F59E0B]/25 inline-block" />
-            <span>Propagation Hotspot</span>
+          <span className="text-[var(--uf-text-muted)]">
+            · Monitored roads only (OSM unmonitored roads uncolored)
           </span>
         </div>
-        <span className="text-slate-400">
-          {currentProvider.shortLabel} · Keyless OSM Geometry · Simulated Traffic Overlay
+        <span className="font-mono text-[var(--uf-text-muted)] tabular-nums">
+          {network.intersections.length}J · {network.segments.length}S · {activeCityDef.corridors.length}C · {activeCityDef.zones.length}Z · {currentProvider.shortLabel}
         </span>
       </div>
     </div>

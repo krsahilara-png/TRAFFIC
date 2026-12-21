@@ -1,7 +1,31 @@
 import { useState } from 'react';
 import type { User } from 'firebase/auth';
-import { AlertTriangle, CheckCircle2, FlaskConical, History, RotateCcw, Save, Sliders } from 'lucide-react';
-import { DataProvenanceLine } from '../components/DataProvenanceLine.tsx';
+import {
+  CheckCircle2,
+  FlaskConical,
+  History,
+  RotateCcw,
+  Save,
+  Sliders,
+} from 'lucide-react';
+import {
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  DataTableContainer,
+  EmptyState,
+  INPUT_CLS,
+  NoticeBanner,
+  PageHeader,
+  ProvenanceChip,
+  SectionCard,
+  SELECT_CLS,
+  StatusBadge,
+  TABLE_HEAD_CLS,
+  TABLE_TD_CLS,
+  TABLE_TH_CLS,
+  TABLE_TR_CLS,
+} from '../components/ui/ControlRoomPrimitives.tsx';
+import { useToast } from '../components/ui/ToastProvider.tsx';
 import {
   activateOrRollbackParameterConfigApi,
   applyControllerParametersApi,
@@ -72,6 +96,7 @@ export function SimulationLabPage({
   savedNetworkExperiments = [],
   onRefreshDb,
 }: SimulationLabPageProps) {
+  const { pushToast } = useToast();
   const [seed, setSeed] = useState(202604);
   const [demand, setDemand] = useState(snapshot?.demandMultiplier ?? 1.2);
   const [steps, setSteps] = useState(120);
@@ -83,7 +108,6 @@ export function SimulationLabPage({
   const [coopBusy, setCoopBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
-  // Module 6: Bounded Parameter Optimization & Version Rollback state
   const [targetIntersectionId, setTargetIntersectionId] = useState('board-office');
   const [tunedParams, setTunedParams] = useState<ControllerParameters>(
     snapshot?.explainableAi?.activeParameters ?? { ...DEFAULT_CONTROLLER_PARAMETERS },
@@ -110,15 +134,13 @@ export function SimulationLabPage({
         versionLabel: configVersionLabel,
       });
       onSnapshotUpdate(res.snapshot);
-      setOptFeedback({
-        type: 'success',
-        text: `Applied bounded parameter config "${res.versionLabel}" to live simulation sandbox.`,
-      });
+      const text = `Applied bounded parameter config "${res.versionLabel}" to live simulation sandbox.`;
+      setOptFeedback({ type: 'success', text });
+      pushToast({ tone: 'success', title: 'Parameters applied', detail: res.versionLabel });
     } catch (err) {
-      setOptFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to apply parameters.',
-      });
+      const text = err instanceof Error ? err.message : 'Failed to apply parameters.';
+      setOptFeedback({ type: 'error', text });
+      pushToast({ tone: 'error', title: 'Apply failed', detail: text });
     }
   };
 
@@ -133,11 +155,11 @@ export function SimulationLabPage({
         type: 'success',
         text: 'Rolled back live controller parameters to baseline v0-baseline.',
       });
+      pushToast({ tone: 'info', title: 'Rolled back to v0-baseline' });
     } catch (err) {
-      setOptFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to reset parameters.',
-      });
+      const text = err instanceof Error ? err.message : 'Failed to reset parameters.';
+      setOptFeedback({ type: 'error', text });
+      pushToast({ tone: 'error', title: 'Rollback failed', detail: text });
     }
   };
 
@@ -168,13 +190,13 @@ export function SimulationLabPage({
       setConfigVersionLabel(res.recommendedVersion);
       setOptFeedback({
         type: 'success',
-        text: `Evaluated ${res.candidatesEvaluated.length} bounded configs (hash ${res.reproducibilityHash}, 0 safety violations: ${res.allSafetyInvariantsPassed ? 'PASS' : 'FAIL'}).`,
+        text: `Evaluated ${res.candidatesEvaluated.length} bounded configs (hash ${res.reproducibilityHash}, safety: ${res.allSafetyInvariantsPassed ? '0 violations' : 'FAIL'}).`,
       });
+      pushToast({ tone: 'success', title: 'Bounded optimization complete' });
     } catch (err) {
-      setOptFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Optimization experiment failed.',
-      });
+      const text = err instanceof Error ? err.message : 'Optimization experiment failed.';
+      setOptFeedback({ type: 'error', text });
+      pushToast({ tone: 'error', title: 'Optimization failed', detail: text });
     } finally {
       setRunningOpt(false);
     }
@@ -199,11 +221,11 @@ export function SimulationLabPage({
         type: 'success',
         text: `Saved & activated parameter config "${configVersionLabel}" in Cloud SQL PostgreSQL.`,
       });
+      pushToast({ tone: 'success', title: 'Parameter version saved' });
     } catch (err) {
-      setOptFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to save parameter config.',
-      });
+      const text = err instanceof Error ? err.message : 'Failed to save parameter config.';
+      setOptFeedback({ type: 'error', text });
+      pushToast({ tone: 'error', title: 'Save failed', detail: text });
     } finally {
       setSavingOpt(false);
     }
@@ -232,11 +254,11 @@ export function SimulationLabPage({
         type: 'success',
         text: 'Optimization experiment persisted to Cloud SQL PostgreSQL.',
       });
+      pushToast({ tone: 'success', title: 'Experiment saved to Cloud SQL' });
     } catch (err) {
-      setOptFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to save experiment.',
-      });
+      const text = err instanceof Error ? err.message : 'Failed to save experiment.';
+      setOptFeedback({ type: 'error', text });
+      pushToast({ tone: 'error', title: 'Save failed', detail: text });
     } finally {
       setSavingOpt(false);
     }
@@ -252,13 +274,13 @@ export function SimulationLabPage({
       await onRefreshDb();
       setOptFeedback({
         type: 'success',
-        text: `Activated / rolled back to config "${cfg.versionLabel}" from PostgreSQL.`,
+        text: `Activated / rolled back to config "${cfg.versionLabel}" from Cloud SQL.`,
       });
+      pushToast({ tone: 'success', title: `Activated ${cfg.versionLabel}` });
     } catch (err) {
-      setOptFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Rollback failed.',
-      });
+      const text = err instanceof Error ? err.message : 'Rollback failed.';
+      setOptFeedback({ type: 'error', text });
+      pushToast({ tone: 'error', title: 'Rollback failed', detail: text });
     }
   };
 
@@ -285,11 +307,11 @@ export function SimulationLabPage({
         type: 'success',
         text: `Live simulation reset deterministically with seed ${seed}.`,
       });
+      pushToast({ tone: 'info', title: `Simulation reset (Seed ${seed})` });
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to reset live simulation.',
-      });
+      const text = err instanceof Error ? err.message : 'Failed to reset live simulation.';
+      setFeedback({ type: 'error', text });
+      pushToast({ tone: 'error', title: 'Reset failed', detail: text });
     } finally {
       setResetBusy(false);
     }
@@ -312,11 +334,11 @@ export function SimulationLabPage({
         type: 'success',
         text: `Completed ${res.steps}-step comparison: Fixed ${res.fixed.avgWaitSec}s vs ${adaptiveMode} ${res.adaptive.avgWaitSec}s (${res.waitReductionPct}% delta).`,
       });
+      pushToast({ tone: 'success', title: 'Deterministic benchmark complete' });
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Benchmark failed.',
-      });
+      const text = err instanceof Error ? err.message : 'Benchmark failed.';
+      setFeedback({ type: 'error', text });
+      pushToast({ tone: 'error', title: 'Benchmark failed', detail: text });
     } finally {
       setRunning(false);
     }
@@ -341,12 +363,12 @@ export function SimulationLabPage({
         waitReductionPct: latestBenchmark.waitReductionPct,
       });
       await onRefreshDb();
-      setFeedback({ type: 'success', text: 'Benchmark run saved to PostgreSQL.' });
+      setFeedback({ type: 'success', text: 'Benchmark run saved to Cloud SQL PostgreSQL.' });
+      pushToast({ tone: 'success', title: 'Benchmark run saved' });
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to save benchmark.',
-      });
+      const text = err instanceof Error ? err.message : 'Failed to save benchmark.';
+      setFeedback({ type: 'error', text });
+      pushToast({ tone: 'error', title: 'Save failed', detail: text });
     } finally {
       setSaving(false);
     }
@@ -376,226 +398,209 @@ export function SimulationLabPage({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-slate-800 pb-5">
-        <h2 className="text-xl font-semibold text-slate-50">
-          Simulation Lab &amp; Strategy Benchmarking
-        </h2>
-        <DataProvenanceLine
-          source="SIMULATED"
-          details={[
-            'Seed-locked PRNG (Mulberry32)',
-            'DRL Policy: Experimental heuristic stub (offline PyTorch training documented)',
-          ]}
-          className="mt-1"
-        />
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        meta={
+          <>
+            <span>Deterministic Lab (Mulberry32)</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono">Active Config {snapshot?.explainableAi?.activeConfigVersion ?? 'v0-baseline'}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">Safety Bounds 15s–55s</span>
+          </>
+        }
+        title="Simulation & Parameter Tuning Lab"
+        description="Seed-locked PRNG (Mulberry32) scenario execution, bounded parameter optimization with safety bounds (15s–55s green), and versioned Cloud SQL rollback."
+        badges={
+          <>
+            <ProvenanceChip kind="SIMULATED" />
+            <ProvenanceChip kind="SHADOW" />
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <form
-          onSubmit={handleRunExperiment}
-          className="xl:col-span-5 rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4"
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+        <SectionCard
+          className="xl:col-span-5"
+          title="Experiment Configuration"
+          subtitle="Deterministic arrival schedule & live demand scaling"
         >
-          <h3 className="text-sm font-semibold text-slate-100">Experiment Configuration</h3>
-
-          <div className="space-y-3.5 text-xs">
-            <label className="space-y-1 block">
-              <span className="text-slate-400">Experiment Label</span>
-              <input
-                type="text"
-                required
-                value={runName}
-                onChange={(e) => setRunName(e.target.value)}
-                className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
-              />
-            </label>
-
-            <div className="grid grid-cols-2 gap-3">
+          <form onSubmit={handleRunExperiment} className="space-y-4">
+            <div className="space-y-3.5 text-xs">
               <label className="space-y-1 block">
-                <span className="text-slate-400">Random Seed</span>
+                <span className="text-[var(--uf-text-secondary)]">Experiment Label</span>
                 <input
-                  type="number"
-                  value={seed}
-                  onChange={(e) => setSeed(Number(e.target.value))}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100 font-mono tabular-nums"
+                  type="text"
+                  required
+                  value={runName}
+                  onChange={(e) => setRunName(e.target.value)}
+                  className={INPUT_CLS}
                 />
               </label>
 
-              <label className="space-y-1 block">
-                <span className="text-slate-400">Simulation Steps</span>
-                <input
-                  type="number"
-                  min={30}
-                  max={240}
-                  value={steps}
-                  onChange={(e) => setSteps(Number(e.target.value))}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100 font-mono tabular-nums"
-                />
-              </label>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="space-y-1 block">
+                  <span className="text-[var(--uf-text-secondary)]">Random Seed</span>
+                  <input
+                    type="number"
+                    value={seed}
+                    onChange={(e) => setSeed(Number(e.target.value))}
+                    className={`${INPUT_CLS} font-mono tabular-nums`}
+                  />
+                </label>
 
-            <label className="space-y-1.5 block">
-              <div className="flex justify-between text-slate-400">
-                <span>Traffic Demand Multiplier</span>
-                <span className="font-mono tabular-nums text-slate-200">{demand.toFixed(2)}x</span>
+                <label className="space-y-1 block">
+                  <span className="text-[var(--uf-text-secondary)]">Simulation Steps</span>
+                  <input
+                    type="number"
+                    min={30}
+                    max={240}
+                    value={steps}
+                    onChange={(e) => setSteps(Number(e.target.value))}
+                    className={`${INPUT_CLS} font-mono tabular-nums`}
+                  />
+                </label>
               </div>
-              <input
-                type="range"
-                min={0.5}
-                max={2.0}
-                step={0.1}
-                value={demand}
-                onChange={(e) => handleApplyLiveDemand(Number(e.target.value))}
-                className="w-full accent-blue-600"
-              />
-            </label>
 
-            <label className="space-y-1 block">
-              <span className="text-slate-400">Challenger Strategy vs. Fixed-Time</span>
-              <select
-                value={adaptiveMode}
-                onChange={(e) =>
-                  setAdaptiveMode(e.target.value as 'adaptive' | 'coordinated' | 'drl_experimental')
-                }
-                className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
-              >
-                <option value="coordinated">Adaptive + Coordinated Green Wave + Spillback Guard</option>
-                <option value="adaptive">Adaptive Queue-Weighted Only</option>
-                <option value="drl_experimental">Experimental DRL Linear Value Policy (Test Stub)</option>
-              </select>
-            </label>
-          </div>
+              <label className="space-y-1.5 block">
+                <div className="flex justify-between text-[var(--uf-text-secondary)]">
+                  <span>Traffic Demand Multiplier</span>
+                  <span className="font-mono tabular-nums text-[var(--uf-accent)]">{demand.toFixed(2)}x</span>
+                </div>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2.0}
+                  step={0.1}
+                  value={demand}
+                  onChange={(e) => handleApplyLiveDemand(Number(e.target.value))}
+                  className="w-full accent-[#22D3EE]"
+                />
+              </label>
 
-          {feedback && (
-            <div
-              className={`rounded-md border px-3 py-2 text-xs flex items-center gap-2 ${
-                feedback.type === 'error'
-                  ? 'border-red-800/70 bg-red-950/40 text-red-200'
-                  : 'border-emerald-800/60 bg-emerald-950/30 text-emerald-200'
-              }`}
-            >
-              {feedback.type === 'error' ? (
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-400" />
-              ) : (
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-              )}
-              <span>{feedback.text}</span>
+              <label className="space-y-1 block">
+                <span className="text-[var(--uf-text-secondary)]">Challenger Strategy vs. Fixed-Time</span>
+                <select
+                  value={adaptiveMode}
+                  onChange={(e) =>
+                    setAdaptiveMode(e.target.value as 'adaptive' | 'coordinated' | 'drl_experimental')
+                  }
+                  className={SELECT_CLS}
+                >
+                  <option value="coordinated">Adaptive + Coordinated Green Wave + Spillback Guard</option>
+                  <option value="adaptive">Adaptive Queue-Weighted Only</option>
+                  <option value="drl_experimental">Experimental DRL Linear Value Policy (Test Stub)</option>
+                </select>
+              </label>
             </div>
-          )}
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="submit"
-              disabled={running}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium disabled:opacity-50"
-            >
-              <FlaskConical className="w-4 h-4" />
-              <span>{running ? 'Simulating...' : 'Run Deterministic Benchmark'}</span>
-            </button>
-            <button
-              type="button"
-              disabled={resetBusy}
-              onClick={() => void handleResetSeed()}
-              className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-md border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-xs text-slate-200 disabled:opacity-50"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>{resetBusy ? 'Resetting...' : 'Reset Live'}</span>
-            </button>
-          </div>
-        </form>
+            {feedback && (
+              <NoticeBanner tone={feedback.type}>{feedback.text}</NoticeBanner>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button type="submit" disabled={running} className={BUTTON_PRIMARY + ' flex-1'}>
+                <FlaskConical className="w-4 h-4" />
+                <span>{running ? 'Simulating...' : 'Run Deterministic Benchmark'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={resetBusy}
+                onClick={() => void handleResetSeed()}
+                className={BUTTON_SECONDARY}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>{resetBusy ? 'Resetting...' : 'Reset Live'}</span>
+              </button>
+            </div>
+          </form>
+        </SectionCard>
 
         {/* Latest Run Summary + Persisted History */}
         <div className="xl:col-span-7 space-y-5">
           {latestBenchmark && (
-            <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-100">{latestBenchmark.name}</h3>
-                  <div className="text-xs text-slate-400 font-mono tabular-nums">
-                    Seed {latestBenchmark.seed} · {latestBenchmark.steps} steps ·{' '}
-                    {latestBenchmark.demandMultiplier}x demand · {latestBenchmark.scheduledArrivals}{' '}
-                    shared arrivals
-                  </div>
-                </div>
-
-                {user ? (
+            <SectionCard
+              title={latestBenchmark.name}
+              subtitle={`Seed ${latestBenchmark.seed} · ${latestBenchmark.steps} steps · ${latestBenchmark.demandMultiplier}x demand · ${latestBenchmark.scheduledArrivals} arrivals`}
+              right={
+                user ? (
                   <button
                     type="button"
                     disabled={saving}
                     onClick={handleSaveBenchmark}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium disabled:opacity-50"
+                    className={BUTTON_PRIMARY}
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>{saving ? 'Saving...' : 'Save to PostgreSQL'}</span>
+                    <span>{saving ? 'Saving...' : 'Save to Cloud SQL'}</span>
                   </button>
                 ) : (
-                  <span className="text-xs text-slate-400">Sign in to save run to PostgreSQL</span>
-                )}
-              </div>
-
-              <div className="overflow-x-auto">
+                  <span className="text-xs text-[#64748B]">Sign in to save run</span>
+                )
+              }
+            >
+              <DataTableContainer>
                 <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-slate-400">
-                      <th className="py-2 pr-4 font-medium">Metric (Identical Arrival Schedule)</th>
-                      <th className="py-2 px-4 font-medium text-right">Fixed-Time</th>
-                      <th className="py-2 pl-4 font-medium text-right">Adaptive Strategy</th>
+                  <thead className={TABLE_HEAD_CLS}>
+                    <tr>
+                      <th className={TABLE_TH_CLS}>Metric</th>
+                      <th className={`${TABLE_TH_CLS} text-right`}>Fixed-Time</th>
+                      <th className={`${TABLE_TH_CLS} text-right`}>Adaptive Strategy</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums">
-                    <tr>
-                      <td className="py-2.5 pr-4 font-sans text-slate-300">Average Travel Time</td>
-                      <td className="py-2.5 px-4 text-right text-slate-200">
+                  <tbody className="font-mono tabular-nums">
+                    <tr className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-sans text-[var(--uf-text-secondary)]`}>Average Travel Time</td>
+                      <td className={`${TABLE_TD_CLS} text-right`}>
                         {latestBenchmark.fixed.avgTravelTimeSec}s
                       </td>
-                      <td className="py-2.5 pl-4 text-right text-slate-200">
+                      <td className={`${TABLE_TD_CLS} text-right`}>
                         {latestBenchmark.adaptive.avgTravelTimeSec}s
                       </td>
                     </tr>
-                    <tr>
-                      <td className="py-2.5 pr-4 font-sans text-slate-300">Average Wait Time</td>
-                      <td className="py-2.5 px-4 text-right text-amber-400">
+                    <tr className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-sans text-[var(--uf-text-secondary)]`}>Average Wait Time</td>
+                      <td className={`${TABLE_TD_CLS} text-right text-[#F59E0B]`}>
                         {latestBenchmark.fixed.avgWaitSec}s
                       </td>
-                      <td className="py-2.5 pl-4 text-right text-emerald-400">
+                      <td className={`${TABLE_TD_CLS} text-right text-[#22C55E]`}>
                         {latestBenchmark.adaptive.avgWaitSec}s
                       </td>
                     </tr>
-                    <tr>
-                      <td className="py-2.5 pr-4 font-sans text-slate-300">Peak Network Queue</td>
-                      <td className="py-2.5 px-4 text-right text-slate-200">
+                    <tr className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-sans text-[var(--uf-text-secondary)]`}>Peak Network Queue</td>
+                      <td className={`${TABLE_TD_CLS} text-right`}>
                         {latestBenchmark.fixed.maxQueue} veh
                       </td>
-                      <td className="py-2.5 pl-4 text-right text-slate-200">
+                      <td className={`${TABLE_TD_CLS} text-right`}>
                         {latestBenchmark.adaptive.maxQueue} veh
                       </td>
                     </tr>
-                    <tr>
-                      <td className="py-2.5 pr-4 font-sans text-slate-300">Completed Trips (Throughput)</td>
-                      <td className="py-2.5 px-4 text-right text-slate-200">
+                    <tr className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-sans text-[var(--uf-text-secondary)]`}>Completed Trips</td>
+                      <td className={`${TABLE_TD_CLS} text-right`}>
                         {latestBenchmark.fixed.completedTrips}
                       </td>
-                      <td className="py-2.5 pl-4 text-right text-sky-400">
+                      <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-accent)]`}>
                         {latestBenchmark.adaptive.completedTrips}
                       </td>
                     </tr>
-                    <tr>
-                      <td className="py-2.5 pr-4 font-sans text-slate-300">Spillback Gating Events</td>
-                      <td className="py-2.5 px-4 text-right text-slate-300">
+                    <tr className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-sans text-[var(--uf-text-secondary)]`}>Spillback Gating Events</td>
+                      <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>
                         {latestBenchmark.fixed.spillbackEvents}
                       </td>
-                      <td className="py-2.5 pl-4 text-right text-slate-300">
+                      <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>
                         {latestBenchmark.adaptive.spillbackEvents}
                       </td>
                     </tr>
-                    <tr>
-                      <td className="py-2.5 pr-4 font-sans text-slate-300">Emergency Travel Time</td>
-                      <td className="py-2.5 px-4 text-right text-slate-300">
+                    <tr className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-sans text-[var(--uf-text-secondary)]`}>Emergency Travel Time</td>
+                      <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>
                         {latestBenchmark.fixed.emergencyTravelTimeSec !== null
                           ? `${latestBenchmark.fixed.emergencyTravelTimeSec}s`
                           : 'In transit'}
                       </td>
-                      <td className="py-2.5 pl-4 text-right text-slate-300">
+                      <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>
                         {latestBenchmark.adaptive.emergencyTravelTimeSec !== null
                           ? `${latestBenchmark.adaptive.emergencyTravelTimeSec}s`
                           : 'In transit'}
@@ -603,86 +608,77 @@ export function SimulationLabPage({
                     </tr>
                   </tbody>
                 </table>
-              </div>
-            </div>
+              </DataTableContainer>
+            </SectionCard>
           )}
 
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-100">
-                Saved Benchmark Runs (PostgreSQL)
-              </h3>
-              <span className="text-xs font-mono tabular-nums text-slate-400">
+          <SectionCard
+            title="Saved Benchmark Runs (Cloud SQL PostgreSQL)"
+            right={
+              <span className="text-xs font-mono tabular-nums text-[var(--uf-text-secondary)]">
                 {savedBenchmarks.length} saved
               </span>
-            </div>
-
+            }
+          >
             {savedBenchmarks.length === 0 ? (
-              <div className="py-6 text-xs text-slate-500">
-                {user
-                  ? 'No saved benchmark runs yet. Run an experiment and click "Save to PostgreSQL".'
-                  : 'Sign in as an operator to archive benchmark runs in PostgreSQL.'}
-              </div>
+              <EmptyState
+                title={user ? 'No saved benchmark runs yet' : 'Operator sign-in required'}
+                description={
+                  user
+                    ? 'Run an experiment and click "Save to Cloud SQL".'
+                    : 'Sign in as an operator to archive benchmark runs in Cloud SQL.'
+                }
+              />
             ) : (
-              <div className="overflow-x-auto">
+              <DataTableContainer>
                 <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-slate-400">
-                      <th className="py-2 pr-3 font-medium">Run</th>
-                      <th className="py-2 px-3 font-medium text-right">Seed</th>
-                      <th className="py-2 px-3 font-medium text-right">Fixed / Adaptive Wait</th>
-                      <th className="py-2 pl-3 font-medium text-right">Wait Delta</th>
+                  <thead className={TABLE_HEAD_CLS}>
+                    <tr>
+                      <th className={TABLE_TH_CLS}>Run</th>
+                      <th className={`${TABLE_TH_CLS} text-right`}>Seed</th>
+                      <th className={`${TABLE_TH_CLS} text-right`}>Fixed / Adaptive Wait</th>
+                      <th className={`${TABLE_TH_CLS} text-right`}>Wait Delta</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70">
+                  <tbody>
                     {savedBenchmarks.map((run) => (
-                      <tr key={run.id}>
-                        <td className="py-2.5 pr-3 text-slate-200">{run.name}</td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-400">
+                      <tr key={run.id} className={TABLE_TR_CLS}>
+                        <td className={TABLE_TD_CLS}>{run.name}</td>
+                        <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums text-[var(--uf-text-secondary)]`}>
                           {run.seed}
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-300">
+                        <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums text-[var(--uf-text-secondary)]`}>
                           {run.fixedAvgWaitSec}s / {run.adaptiveAvgWaitSec}s
                         </td>
-                        <td className="py-2.5 pl-3 text-right font-mono tabular-nums text-emerald-400">
+                        <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums text-[#22C55E]`}>
                           {run.waitReductionPct}%
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </DataTableContainer>
             )}
-          </div>
+          </SectionCard>
         </div>
       </div>
 
       {/* Module 6: Controlled Adaptive Parameter Optimization & Rollback */}
-      <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-cyan-400" />
-              <h3 className="text-sm font-semibold text-slate-100">
-                Controlled Adaptive Parameter Optimization &amp; Config Versioning
-              </h3>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Bounded simulation/replay parameter tuning only · Safety interlocks (15s–55s green,
-              3s Yellow, 2s All-Red, &ge;80% spillback gate) are immutable and unbypassable · Live
-              version:{' '}
-              <span className="font-mono text-cyan-300">
-                {snapshot?.explainableAi?.activeConfigVersion ?? 'v0-baseline'}
-              </span>
-            </p>
-          </div>
-
+      <SectionCard
+        title={
+          <span className="flex items-center gap-2">
+            <Sliders className="w-4 h-4 text-[#22D3EE]" />
+            <span>Controlled Adaptive Parameter Optimization &amp; Config Versioning</span>
+          </span>
+        }
+        subtitle={`Bounded simulation/replay tuning · Safety interlocks (15s–55s green, 3s Yellow, 2s All-Red, ≥80% spillback gate) immutable · Live version: ${snapshot?.explainableAi?.activeConfigVersion ?? 'v0-baseline'}`}
+        right={
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={runningOpt}
               onClick={handleRunOptimization}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium disabled:opacity-50"
+              className={BUTTON_PRIMARY}
             >
               <FlaskConical className="w-3.5 h-3.5" />
               <span>{runningOpt ? 'Evaluating Candidates...' : 'Run Bounded Optimization'}</span>
@@ -690,45 +686,32 @@ export function SimulationLabPage({
             <button
               type="button"
               onClick={handleResetParametersToBaseline}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-xs text-slate-200"
+              className={BUTTON_SECONDARY}
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Rollback to v0 Baseline</span>
             </button>
           </div>
-        </div>
-
+        }
+      >
         {optFeedback && (
-          <div
-            className={`rounded-md border px-3 py-2 text-xs flex items-center gap-2 ${
-              optFeedback.type === 'error'
-                ? 'border-red-800/70 bg-red-950/40 text-red-200'
-                : 'border-emerald-800/60 bg-emerald-950/30 text-emerald-200'
-            }`}
-          >
-            {optFeedback.type === 'error' ? (
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-400" />
-            ) : (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-            )}
-            <span>{optFeedback.text}</span>
-          </div>
+          <NoticeBanner tone={optFeedback.type}>{optFeedback.text}</NoticeBanner>
         )}
 
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           {/* Bounded Parameter Sliders */}
-          <div className="xl:col-span-5 rounded-md bg-[#0B1120] border border-slate-800 p-4 space-y-3.5 text-xs">
-            <div className="font-semibold text-slate-200">
+          <div className="xl:col-span-5 rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-4 space-y-3.5 text-xs">
+            <div className="font-semibold text-[var(--uf-text-primary)]">
               Safety-Bounded Controller Parameters
             </div>
 
             {network && (
               <label className="block space-y-1">
-                <span className="text-slate-400">Primary Camera-Monitored Junction</span>
+                <span className="text-[var(--uf-text-secondary)]">Primary Camera-Monitored Junction</span>
                 <select
                   value={targetIntersectionId}
                   onChange={(e) => setTargetIntersectionId(e.target.value)}
-                  className="w-full rounded bg-[#111827] border border-slate-700 px-2.5 py-1.5 text-slate-100"
+                  className={SELECT_CLS}
                 >
                   {network.intersections.map((n) => (
                     <option key={n.id} value={n.id}>
@@ -745,8 +728,8 @@ export function SimulationLabPage({
                 return (
                   <label key={key} className="block space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-slate-300">{spec.label}</span>
-                      <span className="font-mono tabular-nums text-cyan-300">
+                      <span className="text-[#E6EDF7]">{spec.label}</span>
+                      <span className="font-mono tabular-nums text-[#22D3EE]">
                         {tunedParams[key]}
                         {spec.unit} [{spec.min}–{spec.max}]
                       </span>
@@ -758,30 +741,30 @@ export function SimulationLabPage({
                       step={spec.step}
                       value={tunedParams[key]}
                       onChange={(e) => handleParamChange(key, Number(e.target.value))}
-                      className="w-full accent-cyan-500"
+                      className="w-full accent-[#22D3EE]"
                     />
                   </label>
                 );
               },
             )}
 
-            <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               <label className="block space-y-1">
-                <span className="text-slate-400">Version Tag</span>
+                <span className="text-[#94A3B8]">Version Tag</span>
                 <input
                   type="text"
                   value={configVersionLabel}
                   onChange={(e) => setConfigVersionLabel(e.target.value)}
-                  className="w-full rounded bg-[#111827] border border-slate-700 px-2.5 py-1.5 text-slate-100 font-mono"
+                  className={`${INPUT_CLS} font-mono`}
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-slate-400">Config Label</span>
+                <span className="text-[#94A3B8]">Config Label</span>
                 <input
                   type="text"
                   value={configName}
                   onChange={(e) => setConfigName(e.target.value)}
-                  className="w-full rounded bg-[#111827] border border-slate-700 px-2.5 py-1.5 text-slate-100"
+                  className={INPUT_CLS}
                 />
               </label>
             </div>
@@ -790,7 +773,7 @@ export function SimulationLabPage({
               <button
                 type="button"
                 onClick={handleApplyParametersToLive}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium"
+                className={BUTTON_PRIMARY + ' flex-1'}
               >
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 <span>Apply to Live Sandbox</span>
@@ -800,9 +783,9 @@ export function SimulationLabPage({
                   type="button"
                   disabled={savingOpt}
                   onClick={handleSaveParameterConfigToDb}
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium disabled:opacity-50"
+                  className={BUTTON_SECONDARY}
                 >
-                  <Save className="w-3.5 h-3.5" />
+                  <Save className="w-3.5 h-3.5 text-[#22C55E]" />
                   <span>Save Version</span>
                 </button>
               )}
@@ -812,14 +795,14 @@ export function SimulationLabPage({
           {/* Candidate Results + Experiment History & Rollback */}
           <div className="xl:col-span-7 space-y-4 text-xs">
             {optResult && (
-              <div className="rounded-md bg-[#0B1120] border border-slate-800 p-4 space-y-3">
+              <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="font-semibold text-slate-100">{optResult.name}</div>
-                    <div className="font-mono text-[11px] text-slate-400">
+                    <div className="font-semibold text-[#E6EDF7]">{optResult.name}</div>
+                    <div className="font-mono text-[11px] text-[#94A3B8]">
                       Hash {optResult.reproducibilityHash} · Seed {optResult.seed} ·{' '}
                       {optResult.telemetrySource} · Safety:{' '}
-                      <span className="text-emerald-400">
+                      <span className="text-[#22C55E]">
                         {optResult.allSafetyInvariantsPassed ? '0 violations' : 'VIOLATION'}
                       </span>
                     </div>
@@ -829,86 +812,86 @@ export function SimulationLabPage({
                       type="button"
                       disabled={savingOpt}
                       onClick={handleSaveOptimizationExperiment}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium disabled:opacity-50"
+                      className={BUTTON_PRIMARY}
                     >
                       <Save className="w-3.5 h-3.5" />
-                      <span>Save Experiment to PostgreSQL</span>
+                      <span>Save Experiment</span>
                     </button>
                   )}
                 </div>
 
-                <p className="text-slate-300 leading-relaxed">{optResult.assessment}</p>
+                <p className="text-[#94A3B8] leading-relaxed">{optResult.assessment}</p>
 
-                <div className="overflow-x-auto">
+                <DataTableContainer>
                   <table className="w-full text-left border-collapse text-[11px]">
-                    <thead>
-                      <tr className="border-b border-slate-800 text-slate-400">
-                        <th className="py-1.5 pr-2">Candidate</th>
-                        <th className="py-1.5 px-2 text-right">Score</th>
-                        <th className="py-1.5 px-2 text-right">Wait (Δ)</th>
-                        <th className="py-1.5 px-2 text-right">Throughput</th>
-                        <th className="py-1.5 px-2 text-right">Spillback</th>
-                        <th className="py-1.5 pl-2 text-right">Safety</th>
+                    <thead className={TABLE_HEAD_CLS}>
+                      <tr>
+                        <th className={TABLE_TH_CLS}>Candidate</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>Score</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>Wait (Δ)</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>Throughput</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>Spillback</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>Safety</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums">
+                    <tbody className="font-mono tabular-nums">
                       {optResult.candidatesEvaluated.map((c) => (
                         <tr
                           key={c.candidateId}
-                          className={
-                            c.candidateId === optResult.bestCandidateId ? 'bg-cyan-950/30' : ''
-                          }
+                          className={`${TABLE_TR_CLS} ${
+                            c.candidateId === optResult.bestCandidateId ? 'bg-[var(--uf-raised)]/70' : ''
+                          }`}
                         >
-                          <td className="py-2 pr-2 font-sans text-slate-200">
+                          <td className={`${TABLE_TD_CLS} font-sans`}>
                             {c.label}
                             {c.candidateId === optResult.bestCandidateId && (
-                              <span className="ml-1.5 text-[10px] font-mono text-cyan-400">
-                                [TOP]
-                              </span>
+                              <StatusBadge tone="info" className="ml-2">
+                                TOP
+                              </StatusBadge>
                             )}
                           </td>
-                          <td className="py-2 px-2 text-right text-cyan-300">
-                            {c.compositeScore}
-                          </td>
-                          <td className="py-2 px-2 text-right text-slate-200">
+                          <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-accent)]`}>{c.compositeScore}</td>
+                          <td className={`${TABLE_TD_CLS} text-right`}>
                             {c.metrics.avgWaitSec}s ({c.waitDeltaVsBaselinePct >= 0 ? '+' : ''}
                             {c.waitDeltaVsBaselinePct}%)
                           </td>
-                          <td className="py-2 px-2 text-right text-sky-400">
+                          <td className={`${TABLE_TD_CLS} text-right text-[#3B82F6]`}>
                             {c.metrics.throughputVehPerHour} v/h
                           </td>
-                          <td className="py-2 px-2 text-right text-slate-300">
+                          <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>
                             {c.metrics.spillbackEvents}
                           </td>
-                          <td className="py-2 pl-2 text-right text-emerald-400">
-                            {c.safetyViolations}
+                          <td className={`${TABLE_TD_CLS} text-right`}>
+                            <StatusBadge tone={c.safetyViolations === 0 ? 'good' : 'critical'}>
+                              {c.safetyViolations}
+                            </StatusBadge>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </DataTableContainer>
 
-                <div className="text-[10px] text-slate-500">
+                <div className="text-[10px] text-[var(--uf-text-muted)]">
                   {optResult.nonRealWorldDisclaimer}
                 </div>
               </div>
             )}
 
             {/* Versioned Parameter Configurations & Rollback */}
-            <div className="rounded-md bg-[#0B1120] border border-slate-800 p-4 space-y-2.5">
+            <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-4 space-y-2.5">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 font-semibold text-slate-200">
-                  <History className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Versioned Parameter Configs &amp; Rollback (PostgreSQL)</span>
+                <div className="flex items-center gap-1.5 font-semibold text-[var(--uf-text-primary)]">
+                  <History className="w-3.5 h-3.5 text-[var(--uf-accent)]" />
+                  <span>Versioned Parameter Configs &amp; Rollback (Cloud SQL)</span>
                 </div>
-                <span className="font-mono text-[11px] text-slate-400">
+                <span className="font-mono tabular-nums text-[11px] text-[var(--uf-text-secondary)]">
                   {savedParameterConfigs.length} versions
                 </span>
               </div>
 
               {savedParameterConfigs.length === 0 ? (
-                <div className="text-slate-500 py-2">
+                <div className="text-[var(--uf-text-muted)] py-2">
                   {user
                     ? 'No saved parameter versions yet. Tune parameters or run optimization, then click "Save Version".'
                     : 'Sign in as an operator to persist versioned parameter configs and rollback history.'}
@@ -918,21 +901,19 @@ export function SimulationLabPage({
                   {savedParameterConfigs.slice(0, 6).map((cfg) => (
                     <div
                       key={cfg.id}
-                      className="rounded bg-[#111827] border border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                      className="rounded-lg bg-[var(--uf-card)] border border-[var(--uf-border)] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-cyan-300 font-semibold">
+                          <span className="font-mono text-[var(--uf-accent)] font-semibold">
                             {cfg.versionLabel}
                           </span>
-                          <span className="text-slate-200 truncate">{cfg.name}</span>
+                          <span className="text-[var(--uf-text-primary)] truncate">{cfg.name}</span>
                           {cfg.isActive && (
-                            <span className="text-[10px] font-mono text-emerald-400">
-                              [ACTIVE]
-                            </span>
+                            <StatusBadge tone="good">ACTIVE</StatusBadge>
                           )}
                         </div>
-                        <div className="font-mono text-[10px] text-slate-400">
+                        <div className="font-mono tabular-nums text-[10px] text-[var(--uf-text-secondary)]">
                           cam={cfg.parameters.cameraConfidenceWeight}x · hor=
                           {cfg.parameters.predictionHorizonSec}s · arr=
                           {cfg.parameters.arrivalPressureWeight}x · q=
@@ -944,7 +925,7 @@ export function SimulationLabPage({
                         <button
                           type="button"
                           onClick={() => handleActivateOrRollbackConfig(cfg)}
-                          className="px-2.5 py-1 rounded border border-slate-700 hover:bg-slate-800 text-[11px] text-slate-200"
+                          className={BUTTON_SECONDARY}
                         >
                           Activate / Rollback
                         </button>
@@ -955,27 +936,24 @@ export function SimulationLabPage({
               )}
             </div>
 
-            {/* Saved Optimization Experiments */}
             {savedExperiments.length > 0 && (
-              <div className="rounded-md bg-[#0B1120] border border-slate-800 p-4 space-y-2">
-                <div className="font-semibold text-slate-200">
-                  Saved Optimization Experiments (PostgreSQL: {savedExperiments.length})
+              <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-2">
+                <div className="font-semibold text-[#E6EDF7]">
+                  Saved Optimization Experiments (Cloud SQL: {savedExperiments.length})
                 </div>
                 <div className="space-y-1.5">
                   {savedExperiments.slice(0, 4).map((exp) => (
                     <div
                       key={exp.id}
-                      className="rounded bg-[#111827] border border-slate-800 px-3 py-2 space-y-0.5"
+                      className="rounded-lg bg-[#111A2E] border border-[#22304D] px-3 py-2 space-y-0.5"
                     >
                       <div className="flex items-center justify-between font-mono text-[11px]">
-                        <span className="font-sans font-medium text-slate-200">{exp.name}</span>
-                        <span className="text-cyan-400">
+                        <span className="font-sans font-medium text-[#E6EDF7]">{exp.name}</span>
+                        <span className="text-[#22D3EE]">
                           {exp.configVersion} · Seed {exp.seed} · Viol: {exp.safetyViolations}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 line-clamp-2">
-                        {exp.assessment}
-                      </div>
+                      <div className="text-[11px] text-[#94A3B8] line-clamp-2">{exp.assessment}</div>
                     </div>
                   ))}
                 </div>
@@ -983,17 +961,17 @@ export function SimulationLabPage({
             )}
 
             {/* Module 7: Cooperative Network Mode & Multi-Seed Experiments */}
-            <div className="rounded-md bg-[#0B1120] border border-slate-800 p-4 space-y-2.5">
+            <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-slate-200">
-                  City-Wide Cooperative Mode &amp; Network Experiments (PostgreSQL:{' '}
+                <span className="font-semibold text-[#E6EDF7]">
+                  City-Wide Cooperative Mode &amp; Network Experiments (Cloud SQL:{' '}
                   {savedNetworkExperiments.length})
                 </span>
                 <button
                   type="button"
                   disabled={coopBusy}
                   onClick={() => void handleToggleCoopFromLab()}
-                  className="px-2.5 py-1 rounded border border-slate-700 bg-[#111827] hover:bg-slate-800 text-[11px] text-cyan-300 disabled:opacity-50"
+                  className={BUTTON_SECONDARY}
                 >
                   {coopBusy
                     ? 'Updating...'
@@ -1003,7 +981,7 @@ export function SimulationLabPage({
                 </button>
               </div>
               {savedNetworkExperiments.length === 0 ? (
-                <div className="text-[11px] text-slate-500">
+                <div className="text-[11px] text-[#64748B]">
                   Run the Multi-Seed Network Benchmark in Analytics and archive it to track
                   multi-seed cooperative trade-offs here.
                 </div>
@@ -1012,18 +990,16 @@ export function SimulationLabPage({
                   {savedNetworkExperiments.slice(0, 4).map((exp) => (
                     <div
                       key={exp.id}
-                      className="rounded bg-[#111827] border border-slate-800 px-3 py-2 space-y-0.5"
+                      className="rounded-lg bg-[#111A2E] border border-[#22304D] px-3 py-2 space-y-0.5"
                     >
                       <div className="flex items-center justify-between font-mono text-[11px]">
-                        <span className="font-sans font-medium text-slate-200">{exp.name}</span>
-                        <span className="text-emerald-400">
+                        <span className="font-sans font-medium text-[#E6EDF7]">{exp.name}</span>
+                        <span className="text-[#22C55E]">
                           {exp.seeds.length} seeds × {exp.demandLevels.length} demands · Viol:{' '}
                           {exp.totalSafetyViolations}
                         </span>
                       </div>
-                      <div className="text-[11px] text-slate-400 line-clamp-2">
-                        {exp.assessment}
-                      </div>
+                      <div className="text-[11px] text-[#94A3B8] line-clamp-2">{exp.assessment}</div>
                     </div>
                   ))}
                 </div>
@@ -1031,7 +1007,7 @@ export function SimulationLabPage({
             </div>
           </div>
         </div>
-      </div>
+      </SectionCard>
     </div>
   );
 }

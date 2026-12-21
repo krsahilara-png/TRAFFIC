@@ -1,4 +1,5 @@
-import { BHOPAL_CORRIDORS, CORRIDOR_BY_ID } from '../coordination/corridors.ts';
+import { CITY_REGISTRY, createLookupMapsForCity } from '../cities/cityRegistry.ts';
+import type { CityLookupMaps } from '../cities/types.ts';
 import { buildSignalDecisionExplanation } from '../explainability/decisionExplainer.ts';
 import {
   BASELINE_CONFIG_VERSION,
@@ -13,7 +14,6 @@ import type {
   PredictionHorizonSec,
 } from '../explainability/types.ts';
 import { UrbanFlowSimulationEngine } from '../simulation/trafficEngine.ts';
-import { BHOPAL_NETWORK, INTERSECTION_BY_ID, SEGMENT_BY_ID } from '../traffic/bhopalNetwork.ts';
 import type { SimulationSnapshot } from '../types/traffic.ts';
 import type {
   CalibrationCandidateEvaluation,
@@ -90,9 +90,13 @@ export function validateTwinCalibrationParameters(
   };
 }
 
-function getSimulatedIntersectionSummary(snapshot: SimulationSnapshot, intersectionId: string) {
+function getSimulatedIntersectionSummary(
+  snapshot: SimulationSnapshot,
+  intersectionId: string,
+  lookup: CityLookupMaps,
+) {
   const sig = snapshot.signals[intersectionId];
-  const adjacentSegments = BHOPAL_NETWORK.segments.filter(
+  const adjacentSegments = lookup.city.segments.filter(
     (s) => s.fromId === intersectionId || s.toId === intersectionId,
   );
   const segMetrics = adjacentSegments
@@ -125,6 +129,7 @@ export function compareDatasetWithDigitalTwin(params: {
   observations: ExternalTrafficObservation[];
   snapshot: SimulationSnapshot;
   calibrationParams?: TwinCalibrationParameters;
+  cityId?: string;
 }): DigitalTwinComparisonReport {
   const {
     datasetName,
@@ -133,7 +138,10 @@ export function compareDatasetWithDigitalTwin(params: {
     observations,
     snapshot,
     calibrationParams = DEFAULT_TWIN_CALIBRATION_PARAMETERS,
+    cityId,
   } = params;
+  const city = cityId ? CITY_REGISTRY.requireCity(cityId) : CITY_REGISTRY.getDefaultCity();
+  const lookup = CITY_REGISTRY.getLookup(city.cityId) ?? createLookupMapsForCity(city);
 
   const sortedObs = [...observations].sort((a, b) => a.observedAtMs - b.observedAtMs);
   const queuePairs: MatchedPredictionObservation[] = [];
@@ -143,7 +151,7 @@ export function compareDatasetWithDigitalTwin(params: {
   let uncalibratedSpeedExcluded = 0;
 
   sortedObs.forEach((obs, idx) => {
-    const sim = getSimulatedIntersectionSummary(snapshot, obs.intersectionId);
+    const sim = getSimulatedIntersectionSummary(snapshot, obs.intersectionId, lookup);
     const scaledSimQueue = round2(sim.queueTotal * calibrationParams.queueSensitivity);
     const scaledSimCount = round2(sim.vehicleCount * calibrationParams.demandScaleFactor);
     const scaledSimDensity = round2(sim.meanDensity * calibrationParams.demandScaleFactor);
@@ -201,8 +209,8 @@ export function compareDatasetWithDigitalTwin(params: {
 
   const byIntersection: IntersectionTwinComparison[] = Array.from(byIntMap.entries()).map(
     ([intersectionId, group]) => {
-      const node = INTERSECTION_BY_ID.get(intersectionId);
-      const sim = getSimulatedIntersectionSummary(snapshot, intersectionId);
+      const node = lookup.intersectionById.get(intersectionId);
+      const sim = getSimulatedIntersectionSummary(snapshot, intersectionId, lookup);
       const simQueue = round2(sim.queueTotal * calibrationParams.queueSensitivity);
       const simCount = round2(sim.vehicleCount * calibrationParams.demandScaleFactor);
       const simDensity = round2(sim.meanDensity * calibrationParams.demandScaleFactor);
@@ -255,7 +263,7 @@ export function compareDatasetWithDigitalTwin(params: {
   }
   const bySegment: SegmentTwinComparison[] = Array.from(bySegMap.entries()).map(
     ([segmentId, group]) => {
-      const seg = SEGMENT_BY_ID.get(segmentId);
+      const seg = lookup.segmentById.get(segmentId);
       const sm = snapshot.segmentMetrics[segmentId];
       const simDensity = round2((sm?.densityVehPerKm ?? 0) * calibrationParams.demandScaleFactor);
       const simSpeed = round2(
@@ -282,7 +290,7 @@ export function compareDatasetWithDigitalTwin(params: {
   );
 
   // Corridor-level comparison
-  const byCorridor: CorridorTwinComparison[] = BHOPAL_CORRIDORS.map((corridor) => {
+  const byCorridor: CorridorTwinComparison[] = lookup.city.corridors.map((corridor) => {
     const corrObs = sortedObs.filter(
       (o) => o.corridorId === corridor.id || corridor.intersectionIds.includes(o.intersectionId),
     );
@@ -301,7 +309,7 @@ export function compareDatasetWithDigitalTwin(params: {
       0,
     );
     const simTravelSec = corridor.segmentIds.reduce((sum, id) => {
-      const seg = SEGMENT_BY_ID.get(id);
+      const seg = lookup.segmentById.get(id);
       const spd = Math.max(
         6,
         (snapshot.segmentMetrics[id]?.avgSpeedKmh ?? seg?.speedLimitKmh ?? 35) /
@@ -629,12 +637,15 @@ export function evaluateShadowModeDecisions(params: {
   datasetName: string;
   observations: ExternalTrafficObservation[];
   snapshot: SimulationSnapshot;
+  cityId?: string;
 }): ShadowModeEvaluationResult {
-  const { datasetName, observations, snapshot } = params;
+  const { datasetName, observations, snapshot, cityId } = params;
+  const city = cityId ? CITY_REGISTRY.requireCity(cityId) : CITY_REGISTRY.getDefaultCity();
+  const lookup = CITY_REGISTRY.getLookup(city.cityId) ?? createLookupMapsForCity(city);
   const recommendations: ShadowModeRecommendation[] = [];
 
   for (const obs of observations.slice(0, 50)) {
-    const node = INTERSECTION_BY_ID.get(obs.intersectionId);
+    const node = lookup.intersectionById.get(obs.intersectionId);
     const sig = snapshot.signals[obs.intersectionId];
     const axis: 'NS' | 'EW' = obs.approach === 'N' || obs.approach === 'S' ? 'NS' : 'EW';
     const simQueue = sig ? sig.queueByAxis.NS + sig.queueByAxis.EW : 0;
@@ -702,7 +713,7 @@ export function evaluateShadowModeDecisions(params: {
       ? 'Prevents downstream queue spillback into adjacent junction; preserves 15s pedestrian minimum.'
       : `Clears ~${Math.min(Math.round(obs.queueEstimate), Math.round(recommendedGreenSec * 0.45))} queued vehicles on ${axis} approach within 1 signal cycle.`;
 
-    const corridor = obs.corridorId ? CORRIDOR_BY_ID.get(obs.corridorId) : null;
+    const corridor = obs.corridorId ? lookup.corridorById.get(obs.corridorId) : null;
     const agreesWithObservedNeeds =
       (obs.queueEstimate >= 12 && recommendedGreenSec >= 32) ||
       (downstreamRiskHigh && recommendedGreenSec === 15) ||

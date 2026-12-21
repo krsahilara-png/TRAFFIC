@@ -23,11 +23,63 @@ export interface SubsystemHealthItem {
   metrics: Record<string, string | number | boolean | null>;
 }
 
+export type ProductionReadinessStatusTag =
+  | 'VERIFIED'
+  | 'SIMULATED'
+  | 'IMPORTED_DATASET'
+  | 'MANUAL VERIFICATION REQUIRED'
+  | 'NOT RUN'
+  | 'UNAVAILABLE'
+  | 'BLOCKED FOR SAFETY';
+
+export interface ProductionReadinessCheckItem {
+  key: string;
+  label: string;
+  statusTag: ProductionReadinessStatusTag;
+  detail: string;
+  verificationMethod: string;
+  lastVerifiedAtIso: string | null;
+  evidenceReference: string;
+  knownLimitation: string;
+  requiredNextAction: string;
+}
+
+export interface AuthSessionVerificationDto {
+  verified: boolean;
+  uid: string;
+  email: string | null;
+  role: 'admin' | 'operator';
+  authTimeIso: string | null;
+  expiresAtIso: string | null;
+  firebaseProjectId: string | null;
+  verifiedAtIso: string;
+}
+
+export interface OperationalReadinessSnapshot {
+  activeCityId: string;
+  operationalCityCount: number;
+  registeredCityIds: string[];
+  wsProtocolVersion: string;
+  latestTelemetryTimestampIso: string;
+  dataFreshnessSec: number;
+  realtimeDelta: {
+    snapshotsSent: number;
+    deltasSent: number;
+    deltaFallbackSnapshots: number;
+    resyncsRequested: number;
+    lastFullBytes: number;
+    lastDeltaBytes: number;
+    avgBandwidthSavingsPct: number;
+  };
+  checks: ProductionReadinessCheckItem[];
+}
+
 export interface CentralSystemHealthReport {
   overallStatus: 'healthy' | 'degraded' | 'unavailable';
   measuredAtIso: string;
   uptimeSeconds: number;
   subsystems: SubsystemHealthItem[];
+  operationalReadiness?: OperationalReadinessSnapshot;
   provenanceNotice: string;
 }
 
@@ -36,6 +88,7 @@ export interface PerformanceTelemetrySample {
   apiRequestCount: number;
   apiP50LatencyMs: number;
   apiP95LatencyMs: number;
+  apiP99LatencyMs: number;
   apiErrorRatePct: number;
   wsActiveClients: number;
   wsReconnectCount: number;
@@ -60,6 +113,7 @@ export interface PerformanceMetricsSummary {
     apiErrorRatePct: number;
     apiP50LatencyMs: number;
     apiP95LatencyMs: number;
+    apiP99LatencyMs: number;
     avgSimTickDurationMs: number;
     maxSimTickDurationMs: number;
     avgDbLatencyMs: number | null;
@@ -169,5 +223,23 @@ export interface BackupReadinessReport {
   cadenceDescription: string;
   targetCaveat: string;
   nonProductionRestoreRunbook: string[];
+  pgDumpBinaryAvailable?: boolean;
+  nonProdRestoreDrillStatus?: 'NOT RUN' | 'VERIFIED';
+  nonProdRestoreDrillReason?: string;
+  backupConfigurationStatus?: 'POLICY_DEFINED_ONLY' | 'UNCONFIGURED';
+  lastVerifiedBackupStatus?: 'UNAVAILABLE' | 'NOT RUN';
+  lastVerifiedBackupAtIso?: string | null;
+  pitrConfigurationStatus?: 'UNAVAILABLE';
+  pitrRetentionDays?: number | null;
+  providerPermissionsStatus?: string;
+  nonProductionRestoreChecklist?: Array<{
+    id: string;
+    label: string;
+    requiresTwoPersonApproval: boolean;
+    status: 'NOT RUN' | 'MANUAL VERIFICATION REQUIRED';
+  }>;
+  downtimeConsiderations?: string[];
+  dataLossLimitations?: string[];
+  humanApprovalPrerequisites?: string[];
   probeWarning: string | null;
 }

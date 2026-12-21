@@ -1,4 +1,5 @@
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { getSafePostgresErrorSummary } from './config.ts';
 import { db } from './index.ts';
 import {
   alertThresholdConfigs,
@@ -55,7 +56,7 @@ export async function probeDatabaseConnectivity(): Promise<boolean> {
     await db.execute(sql`SELECT 1`);
     return true;
   } catch (error) {
-    console.error('Database connectivity probe failed:', error);
+    console.error('Database connectivity probe failed:', getSafePostgresErrorSummary(error));
     return false;
   }
 }

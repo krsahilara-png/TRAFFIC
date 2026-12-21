@@ -1,21 +1,142 @@
-import { useState } from 'react';
-import { AlertTriangle, FastForward, RotateCcw, SkipForward, X } from 'lucide-react';
-import { BhopalMap, type VehicleCategoryFilter } from '../map/BhopalMap.tsx';
-import { DataProvenanceLine } from '../components/DataProvenanceLine.tsx';
-import { BHOPAL_CORRIDORS, CORRIDOR_BY_ID } from '../coordination/corridors.ts';
-import { updateSimulationControl } from '../services/api.ts';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Compass,
+  ExternalLink,
+  FilterX,
+  Layers,
+  MapPin,
+  Navigation,
+  RotateCcw,
+  Route as RouteIcon,
+  Search,
+  SkipForward,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
+import {
+  BhopalMap,
+  type MapFocusRequest,
+  type VehicleCategoryFilter,
+} from '../map/BhopalMap.tsx';
+import {
+  CONGESTION_HEX_COLORS,
+  CONGESTION_LABELS,
+  buildBhopalPlaceCatalog,
+  buildCitywidePlaceEntry,
+  compareBhopalAreas,
+  searchBhopalPlaces,
+  summarizeNetworkCongestionCounts,
+  summarizePlaceTraffic,
+  summarizeRoadSegmentTraffic,
+  type BhopalPlaceEntry,
+  type TelemetrySourceKind,
+} from '../map/bhopalPlaceIntelligence.ts';
+import { CITY_REGISTRY } from '../cities/cityRegistry.ts';
+import {
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  INPUT_CLS,
+  ProvenanceChip,
+  type ProvenanceChipKind,
+} from '../components/ui/ControlRoomPrimitives.tsx';
+import { useToast } from '../components/ui/ToastProvider.tsx';
+import { computeRouteApi, updateSimulationControl } from '../services/api.ts';
 import type {
   BhopalNetworkGraph,
+  CongestionLevel,
+  NavSectionId,
   RoutePrediction,
   SimulationSnapshot,
 } from '../types/traffic.ts';
+
+type InspectorTab = 'place' | 'road' | 'intersection' | 'compare';
+
+const RECENT_PLACES_STORAGE_KEY = 'urbanflow_recent_bhopal_places_v1';
 
 interface MapPageProps {
   network: BhopalNetworkGraph;
   snapshot: SimulationSnapshot | null;
   onSnapshotUpdate: (snap: SimulationSnapshot) => void;
   routeOverlay: RoutePrediction | null;
+  onSetRouteOverlay?: (route: RoutePrediction | null) => void;
   onClearRouteOverlay: () => void;
+  onNavigate?: (section: NavSectionId) => void;
+  wsConnected?: boolean;
+  wsReconnectCount?: number;
+  lastTelemetryAtIso?: string | null;
+  telemetryAgeSec?: number;
+  isTelemetryStale?: boolean;
+}
+
+const SEVERITY_FILTER_OPTIONS: Array<{
+  value: 'all' | CongestionLevel;
+  label: string;
+  dotColor?: string;
+}> = [
+  { value: 'all', label: 'All Roads' },
+  { value: 'free', label: 'Free', dotColor: CONGESTION_HEX_COLORS.free },
+  { value: 'moderate', label: 'Moderate', dotColor: CONGESTION_HEX_COLORS.moderate },
+  { value: 'heavy', label: 'Heavy', dotColor: CONGESTION_HEX_COLORS.heavy },
+  { value: 'gridlock', label: 'Severe', dotColor: CONGESTION_HEX_COLORS.gridlock },
+];
+
+function sourceToProvenanceKind(src: TelemetrySourceKind): ProvenanceChipKind {
+  if (src === 'CAMERA') return 'CAMERA';
+  if (src === 'MANUAL') return 'MANUAL';
+  return 'SIMULATED';
+}
+
+function sourceDisplayLabel(src: TelemetrySourceKind): string {
+  switch (src) {
+    case 'CAMERA':
+      return 'CAMERA (REAL_CV_INFERENCE)';
+    case 'MIXED_CAMERA_SIM':
+      return 'CAMERA + SIMULATED';
+    case 'MANUAL':
+      return 'MANUAL';
+    case 'MIXED_MANUAL_SIM':
+      return 'MANUAL + SIMULATED';
+    case 'SIMULATED':
+      return 'SIMULATED';
+    case 'UNAVAILABLE':
+      return 'Unavailable';
+  }
+}
+
+function formatIsoTime(iso: string | null): string {
+  if (!iso) return 'Unavailable';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Unavailable';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function readRecentPlaceIds(validIds: Set<string>): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_PLACES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((id): id is string => typeof id === 'string' && validIds.has(id))
+      .slice(0, 5);
+  } catch {
+    return [];
+  }
+}
+
+function writeRecentPlaceIds(ids: string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(RECENT_PLACES_STORAGE_KEY, JSON.stringify(ids.slice(0, 5)));
+  } catch {
+    // ignore storage quota errors
+  }
 }
 
 export function MapPage({
@@ -23,23 +144,151 @@ export function MapPage({
   snapshot,
   onSnapshotUpdate,
   routeOverlay,
+  onSetRouteOverlay,
   onClearRouteOverlay,
+  onNavigate,
+  wsConnected = true,
+  wsReconnectCount = 0,
+  lastTelemetryAtIso = null,
+  telemetryAgeSec = 0,
+  isTelemetryStale = false,
 }: MapPageProps) {
+  const { pushToast } = useToast();
+
+  // Strictly operational Bhopal definition from CITY_REGISTRY (never synthetic test fixtures)
+  const bhopalCity = useMemo(
+    () => CITY_REGISTRY.getCity('bhopal') ?? CITY_REGISTRY.getDefaultCity(),
+    [],
+  );
+  const cityCorridors = bhopalCity.corridors;
+  const corridorById = useMemo(
+    () => new Map(cityCorridors.map((c) => [c.id, c])),
+    [cityCorridors],
+  );
+
+  const placeCatalog = useMemo(
+    () => buildBhopalPlaceCatalog(bhopalCity),
+    [bhopalCity],
+  );
+  const placeById = useMemo(
+    () => new Map(placeCatalog.map((p) => [p.id, p])),
+    [placeCatalog],
+  );
+  const citywidePlace = useMemo(
+    () => buildCitywidePlaceEntry(bhopalCity),
+    [bhopalCity],
+  );
+  const localityOptions = useMemo(
+    () => placeCatalog.filter((p) => p.kind === 'locality' || p.kind === 'zone'),
+    [placeCatalog],
+  );
+  const quickLocalities = useMemo(
+    () => placeCatalog.filter((p) => p.kind === 'locality').slice(0, 8),
+    [placeCatalog],
+  );
+
   const [selectedId, setSelectedId] = useState<string>(
     network.intersections[6]?.id ?? 'board-office',
   );
   const [selectedSegmentId, setSelectedSegmentId] = useState<string | null>(null);
   const [selectedCorridorId, setSelectedCorridorId] = useState<string | null>(null);
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string | null>(null);
+  const [recentPlaceIds, setRecentPlaceIds] = useState<string[]>(() =>
+    readRecentPlaceIds(new Set(placeCatalog.map((p) => p.id))),
+  );
 
+  // Place Explorer search state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
+
+  // Area comparison selectors
+  const [compareAreaAId, setCompareAreaAId] = useState<string>(
+    () => localityOptions[0]?.id ?? 'loc-mp-nagar',
+  );
+  const [compareAreaBId, setCompareAreaBId] = useState<string>(
+    () => localityOptions[4]?.id ?? 'loc-kolar-road',
+  );
+
+  // Layer & filter state
   const [showTraffic, setShowTraffic] = useState(true);
   const [showSignals, setShowSignals] = useState(true);
   const [showVehicles, setShowVehicles] = useState(true);
   const [showCoordination, setShowCoordination] = useState(true);
   const [showCongestion, setShowCongestion] = useState(true);
+  const [showHeatmap, setShowHeatmap] = useState(false);
+  const [heatmapMode, setHeatmapMode] = useState<
+    'current' | 'pred_15' | 'pred_30' | 'pred_60' | 'peak'
+  >('current');
+  const [showEmergencyCorridors, setShowEmergencyCorridors] = useState(true);
+  const [roadSeverityFilter, setRoadSeverityFilter] = useState<'all' | CongestionLevel>('all');
   const [vehicleCategoryFilter, setVehicleCategoryFilter] =
     useState<VehicleCategoryFilter>('all');
   const [busy, setBusy] = useState(false);
-  const [controlError, setControlError] = useState<string | null>(null);
+
+  // Map focus/zoom requests (only triggered by explicit selection, never on WS ticks)
+  const focusSeqRef = useRef(1);
+  const [focusRequest, setFocusRequest] = useState<MapFocusRequest | null>(null);
+  const [resetViewKey, setResetViewKey] = useState(0);
+
+  // Toolbars & panel state (Place mode is default exploration view!)
+  const [layersBarOpen, setLayersBarOpen] = useState(false);
+  const [plannerOpen, setPlannerOpen] = useState(false);
+  const [routeOriginId, setRouteOriginId] = useState('lalghati');
+  const [routeDestinationId, setRouteDestinationId] = useState('aiims-bhopal');
+  const [routeAlgorithm, setRouteAlgorithm] = useState<'astar' | 'dijkstra'>('astar');
+  const [routingBusy, setRoutingBusy] = useState(false);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>('place');
+  const [mobilePanelExpanded, setMobilePanelExpanded] = useState(true);
+
+  useEffect(() => {
+    const handleOutsideClick = (ev: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(ev.target as Node)) {
+        setSearchDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  const searchResults = useMemo(
+    () => searchBhopalPlaces(searchQuery, placeCatalog, 12),
+    [searchQuery, placeCatalog],
+  );
+
+  const recentPlaces = useMemo(
+    () =>
+      recentPlaceIds
+        .map((id) => placeById.get(id))
+        .filter((p): p is BhopalPlaceEntry => Boolean(p)),
+    [recentPlaceIds, placeById],
+  );
+
+  const selectedPlace = useMemo(
+    () => (selectedPlaceId ? placeById.get(selectedPlaceId) ?? null : null),
+    [placeById, selectedPlaceId],
+  );
+
+  const activePlaceForSummary = selectedPlace ?? citywidePlace;
+  const activePlaceSummary = useMemo(
+    () =>
+      summarizePlaceTraffic({
+        place: activePlaceForSummary,
+        city: bhopalCity,
+        snapshot,
+        lastTelemetryAtIso,
+        telemetryAgeSec,
+        isTelemetryStale,
+      }),
+    [
+      activePlaceForSummary,
+      bhopalCity,
+      snapshot,
+      lastTelemetryAtIso,
+      telemetryAgeSec,
+      isTelemetryStale,
+    ],
+  );
 
   const selectedNode =
     network.intersections.find((n) => n.id === selectedId) ?? network.intersections[0];
@@ -51,29 +300,170 @@ export function MapPage({
     ) ?? [];
 
   const selectedSegment = selectedSegmentId
-    ? network.segments.find((s) => s.id === selectedSegmentId) ?? null
+    ? bhopalCity.segments.find((s) => s.id === selectedSegmentId) ?? null
     : null;
-  const selectedSegmentMetrics = selectedSegment
-    ? snapshot?.segmentMetrics[selectedSegment.id]
-    : undefined;
+  const selectedSegmentDetail = useMemo(() => {
+    if (!selectedSegment) return null;
+    return summarizeRoadSegmentTraffic({
+      segment: selectedSegment,
+      city: bhopalCity,
+      snapshot,
+      lastTelemetryAtIso,
+      telemetryAgeSec,
+      isTelemetryStale,
+    });
+  }, [selectedSegment, bhopalCity, snapshot, lastTelemetryAtIso, telemetryAgeSec, isTelemetryStale]);
 
-  const selectedCorridor = selectedCorridorId
-    ? CORRIDOR_BY_ID.get(selectedCorridorId) ?? null
-    : null;
-  const selectedCorridorPlan = selectedCorridorId
-    ? snapshot?.cityWideCoordination?.corridorPlans.find(
-        (p) => p.corridorId === selectedCorridorId,
-      ) ?? null
-    : null;
+  const networkCounts = useMemo(
+    () => summarizeNetworkCongestionCounts(bhopalCity, snapshot),
+    [bhopalCity, snapshot],
+  );
+
+  const comparisonResult = useMemo(() => {
+    const placeA = localityOptions.find((p) => p.id === compareAreaAId) ?? localityOptions[0];
+    const placeB = localityOptions.find((p) => p.id === compareAreaBId) ?? localityOptions[1];
+    if (!placeA || !placeB) return null;
+    const sumA = summarizePlaceTraffic({
+      place: placeA,
+      city: bhopalCity,
+      snapshot,
+      lastTelemetryAtIso,
+      telemetryAgeSec,
+      isTelemetryStale,
+    });
+    const sumB = summarizePlaceTraffic({
+      place: placeB,
+      city: bhopalCity,
+      snapshot,
+      lastTelemetryAtIso,
+      telemetryAgeSec,
+      isTelemetryStale,
+    });
+    return compareBhopalAreas(sumA, sumB);
+  }, [
+    localityOptions,
+    compareAreaAId,
+    compareAreaBId,
+    bhopalCity,
+    snapshot,
+    lastTelemetryAtIso,
+    telemetryAgeSec,
+    isTelemetryStale,
+  ]);
+
+  const triggerFocus = (req: Omit<MapFocusRequest, 'key'>) => {
+    focusSeqRef.current += 1;
+    setFocusRequest({ key: focusSeqRef.current, ...req });
+  };
+
+  const recordRecentPlace = (placeId: string) => {
+    setRecentPlaceIds((prev) => {
+      const next = [placeId, ...prev.filter((id) => id !== placeId)].slice(0, 5);
+      writeRecentPlaceIds(next);
+      return next;
+    });
+  };
+
+  const handleSelectPlace = (place: BhopalPlaceEntry) => {
+    setSearchDropdownOpen(false);
+    setSearchQuery(place.name);
+    setMobilePanelExpanded(true);
+    recordRecentPlace(place.id);
+
+    if (place.kind === 'segment' && place.primarySegmentId) {
+      setSelectedPlaceId(null);
+      setSelectedCorridorId(null);
+      setSelectedSegmentId(place.primarySegmentId);
+      if (place.primaryIntersectionId) setSelectedId(place.primaryIntersectionId);
+      setInspectorTab('road');
+      triggerFocus({ bounds: place.bounds });
+      return;
+    }
+
+    if (place.kind === 'intersection' && place.primaryIntersectionId) {
+      setSelectedPlaceId(null);
+      setSelectedSegmentId(null);
+      setSelectedCorridorId(null);
+      setSelectedId(place.primaryIntersectionId);
+      setInspectorTab('intersection');
+      triggerFocus({ center: place.center, zoom: 15 });
+      return;
+    }
+
+    setSelectedPlaceId(place.id);
+    setSelectedSegmentId(null);
+    setSelectedCorridorId(place.corridorId ?? null);
+    if (place.primaryIntersectionId) {
+      setSelectedId(place.primaryIntersectionId);
+    }
+    setInspectorTab('place');
+    triggerFocus({ bounds: place.bounds });
+  };
+
+  const handleClearArea = () => {
+    setSelectedPlaceId(null);
+    setSelectedCorridorId(null);
+    setSelectedSegmentId(null);
+    setSearchQuery('');
+    setInspectorTab('place');
+  };
+
+  const handleReturnToBhopalNetwork = () => {
+    handleClearArea();
+    setResetViewKey((k) => k + 1);
+  };
+
+  const handleResetFilters = () => {
+    setRoadSeverityFilter('all');
+    setVehicleCategoryFilter('all');
+    setShowTraffic(true);
+    setShowSignals(true);
+    setShowVehicles(true);
+    setShowCoordination(true);
+    setShowCongestion(true);
+    setShowEmergencyCorridors(true);
+    setSelectedCorridorId(null);
+  };
+
+  const handleInspectSegment = (segId: string) => {
+    const seg = bhopalCity.segments.find((s) => s.id === segId);
+    if (!seg) return;
+    setSelectedSegmentId(seg.id);
+    setSelectedId(seg.fromId);
+    setMobilePanelExpanded(true);
+    setInspectorTab('road');
+    const lats = seg.waypoints.map((w) => w[0]);
+    const lngs = seg.waypoints.map((w) => w[1]);
+    triggerFocus({
+      bounds: [
+        [Math.min(...lats), Math.min(...lngs)],
+        [Math.max(...lats), Math.max(...lngs)],
+      ],
+    });
+  };
+
+  const handleInspectIntersection = (intId: string) => {
+    const node = bhopalCity.intersections.find((n) => n.id === intId);
+    setSelectedId(intId);
+    setSelectedSegmentId(null);
+    setMobilePanelExpanded(true);
+    setInspectorTab('intersection');
+    if (node) {
+      triggerFocus({ center: [node.lat, node.lng], zoom: 14.5 });
+    }
+  };
 
   const handleStep = async () => {
     setBusy(true);
-    setControlError(null);
     try {
       const snap = await updateSimulationControl({ action: 'step' });
       onSnapshotUpdate(snap);
     } catch (err) {
-      setControlError(err instanceof Error ? err.message : 'Failed to step simulation.');
+      pushToast({
+        tone: 'error',
+        title: 'Simulation step failed',
+        detail: err instanceof Error ? err.message : 'Error stepping simulation',
+      });
     } finally {
       setBusy(false);
     }
@@ -81,12 +471,16 @@ export function MapPage({
 
   const handleReset = async () => {
     setBusy(true);
-    setControlError(null);
     try {
       const snap = await updateSimulationControl({ action: 'reset', seed: 202604 });
       onSnapshotUpdate(snap);
+      pushToast({ tone: 'success', title: 'Simulation reset', detail: 'Seed 202604' });
     } catch (err) {
-      setControlError(err instanceof Error ? err.message : 'Failed to reset simulation.');
+      pushToast({
+        tone: 'error',
+        title: 'Reset failed',
+        detail: err instanceof Error ? err.message : 'Failed to reset',
+      });
     } finally {
       setBusy(false);
     }
@@ -94,12 +488,15 @@ export function MapPage({
 
   const handleSpeedChange = async (speed: number) => {
     setBusy(true);
-    setControlError(null);
     try {
       const snap = await updateSimulationControl({ speedMultiplier: speed });
       onSnapshotUpdate(snap);
     } catch (err) {
-      setControlError(err instanceof Error ? err.message : 'Failed to change simulation speed.');
+      pushToast({
+        tone: 'error',
+        title: 'Speed change failed',
+        detail: err instanceof Error ? err.message : 'Failed',
+      });
     } finally {
       setBusy(false);
     }
@@ -109,546 +506,1495 @@ export function MapPage({
     const next = corridorId || null;
     setSelectedCorridorId(next);
     if (next) {
-      const corr = CORRIDOR_BY_ID.get(next);
+      const corrPlace = placeCatalog.find((p) => p.corridorId === next);
+      if (corrPlace) {
+        setSelectedPlaceId(corrPlace.id);
+        setSelectedSegmentId(null);
+        setInspectorTab('place');
+        setMobilePanelExpanded(true);
+        triggerFocus({ bounds: corrPlace.bounds });
+        return;
+      }
+      const corr = corridorById.get(next);
       if (corr && corr.intersectionIds.length > 0 && !corr.intersectionIds.includes(selectedId)) {
         setSelectedId(corr.intersectionIds[0]);
       }
+    } else if (selectedPlace?.kind === 'corridor') {
+      setSelectedPlaceId(null);
     }
   };
 
-  return (
-    <div className="space-y-5">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-50">
-            Bhopal Geospatial Traffic Network
-          </h2>
-          <DataProvenanceLine
-            source="REAL_OSM_GEOMETRY"
-            details={[
-              `${network.intersections.length} intersections · ${network.segments.length} road segments · ${BHOPAL_CORRIDORS.length} corridors · 5 zones`,
-              `Overlay: SIMULATION${
-                (snapshot?.predictiveControl?.activeCameraIntersections.length ?? 0) > 0
-                  ? ` + REAL_CV_INFERENCE (${snapshot?.predictiveControl?.activeCameraIntersections.length})`
-                  : ''
-              } (Live municipal CCTV/ATC unconfigured)`,
-              `Tick ${snapshot?.tick ?? 0} · ${snapshot?.summary.totalVehicles ?? 0} sim vehicles`,
-            ]}
-            className="mt-1"
-          />
-        </div>
+  const handlePlanRoute = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (routeOriginId === routeDestinationId) {
+      pushToast({ tone: 'error', title: 'Select different origin and destination' });
+      return;
+    }
+    setRoutingBusy(true);
+    try {
+      const res = await computeRouteApi({
+        originId: routeOriginId,
+        destinationId: routeDestinationId,
+        algorithm: routeAlgorithm,
+      });
+      onSetRouteOverlay?.(res);
+      if (!res.reachable) {
+        pushToast({ tone: 'error', title: 'No reachable path', detail: 'Road closures block route' });
+      } else {
+        pushToast({
+          tone: 'success',
+          title: `Route computed (${res.algorithm.toUpperCase()})`,
+          detail: `ETA ${Math.floor(res.predictedEtaSeconds / 60)}m ${res.predictedEtaSeconds % 60}s · ${(res.totalDistanceMeters / 1000).toFixed(2)} km`,
+        });
+      }
+    } catch (err) {
+      pushToast({
+        tone: 'error',
+        title: 'Routing failed',
+        detail: err instanceof Error ? err.message : 'Failed to compute route',
+      });
+    } finally {
+      setRoutingBusy(false);
+    }
+  };
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-md border border-slate-800 bg-[#111827] p-0.5 text-xs">
-            {[1, 2, 4].map((spd) => (
-              <button
-                key={spd}
-                type="button"
-                disabled={busy}
-                onClick={() => void handleSpeedChange(spd)}
-                className={`px-2.5 py-1.5 rounded font-mono tabular-nums transition-colors disabled:opacity-50 ${
-                  (snapshot?.speedMultiplier ?? 1) === spd
-                    ? 'bg-blue-600 text-white'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
-              >
-                {spd}x
-              </button>
-            ))}
+  const highlightedSegmentIds = selectedPlace ? selectedPlace.segmentIds : null;
+  const highlightedIntersectionIds = selectedPlace ? selectedPlace.intersectionIds : null;
+  const selectedAreaLabel = selectedPlace
+    ? `${selectedPlace.name} · ${selectedPlace.segmentIds.length} monitored roads`
+    : selectedSegment
+      ? `Road: ${selectedSegment.name}`
+      : null;
+
+  const hasNonDefaultFilters =
+    roadSeverityFilter !== 'all' ||
+    vehicleCategoryFilter !== 'all' ||
+    !showTraffic ||
+    !showSignals ||
+    !showVehicles ||
+    !showCoordination ||
+    !showCongestion ||
+    !showEmergencyCorridors ||
+    Boolean(selectedCorridorId);
+
+  const ratedTotal =
+    activePlaceSummary.roadCounts.free +
+    activePlaceSummary.roadCounts.moderate +
+    activePlaceSummary.roadCounts.heavy +
+    activePlaceSummary.roadCounts.gridlock;
+
+  return (
+    <div className="flex flex-col gap-3 lg:h-[calc(100vh-6.25rem)] lg:min-h-[680px]">
+      {/* Compact Command Header + Prominent Place Explorer */}
+      <section className="shrink-0 rounded-xl bg-[var(--uf-card)] border border-[var(--uf-border)] p-3.5 sm:p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <h2 className="text-[18px] font-semibold tracking-tight text-[var(--uf-text-primary)] leading-tight">
+              Bhopal Traffic Intelligence Map
+            </h2>
+            <span className="text-[11px] font-mono text-[var(--uf-text-secondary)]">
+              OSM Basemap · Simulated Traffic
+            </span>
           </div>
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleStep()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-700 bg-[#111827] hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap disabled:opacity-50"
-          >
-            <SkipForward className="w-3.5 h-3.5" />
-            <span>Step +1s</span>
-          </button>
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleReset()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-slate-700 bg-[#111827] hover:bg-slate-800 text-xs font-medium text-slate-200 transition-colors whitespace-nowrap disabled:opacity-50"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset</span>
-          </button>
-        </div>
-      </div>
-
-      {controlError && (
-        <div className="rounded-md bg-red-950/50 border border-red-800/70 px-4 py-2.5 text-xs text-red-200 flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
-            <span>{controlError}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => setControlError(null)}
-            className="text-red-300 hover:text-red-100 text-[11px]"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
-      {/* Main Map + Right Inspector Split */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-        <div className="xl:col-span-8 min-w-0 space-y-3">
-          {/* Independent GIS Layer Toggles, Vehicle Category Filter & Corridor Focus */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-slate-800/90 bg-[#111827]/70 px-3 py-2 text-xs">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-              <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showTraffic}
-                  onChange={(e) => setShowTraffic(e.target.checked)}
-                  className="rounded border-slate-700 bg-slate-900 accent-blue-600"
-                />
-                <span>Traffic</span>
-              </label>
-
-              <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showSignals}
-                  onChange={(e) => setShowSignals(e.target.checked)}
-                  className="rounded border-slate-700 bg-slate-900 accent-blue-600"
-                />
-                <span>Signals</span>
-              </label>
-
-              <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showVehicles}
-                  onChange={(e) => setShowVehicles(e.target.checked)}
-                  className="rounded border-slate-700 bg-slate-900 accent-blue-600"
-                />
-                <span>Vehicles</span>
-              </label>
-
-              {showVehicles && (
-                <select
-                  aria-label="Vehicle category filter"
-                  value={vehicleCategoryFilter}
-                  onChange={(e) =>
-                    setVehicleCategoryFilter(e.target.value as VehicleCategoryFilter)
-                  }
-                  className="rounded border border-slate-700 bg-[#0B1120] px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-blue-500"
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg)] p-0.5 text-xs">
+              {[1, 2, 4].map((spd) => (
+                <button
+                  key={spd}
+                  type="button"
+                  disabled={busy}
+                  aria-pressed={(snapshot?.speedMultiplier ?? 1) === spd}
+                  onClick={() => void handleSpeedChange(spd)}
+                  className={`px-2.5 py-1 rounded-md font-mono transition-colors ${
+                    (snapshot?.speedMultiplier ?? 1) === spd
+                      ? 'bg-[#22D3EE] text-[#0B1220] font-semibold'
+                      : 'text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)]'
+                  }`}
                 >
-                  <option value="all">All Classes</option>
-                  <option value="private">Cars &amp; Autos</option>
-                  <option value="two_wheeler">Two-Wheelers</option>
-                  <option value="transit">Buses</option>
-                  <option value="emergency">Emergency Only</option>
-                </select>
+                  {spd}x
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleStep()}
+              className={BUTTON_SECONDARY}
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Step +1s</span>
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleReset()}
+              className={BUTTON_SECONDARY}
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Reset</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPlannerOpen((p) => !p)}
+              className={plannerOpen ? BUTTON_PRIMARY : BUTTON_SECONDARY}
+            >
+              <RouteIcon className="w-3.5 h-3.5" />
+              <span>Route Planner</span>
+            </button>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('routes')}
+                className={BUTTON_SECONDARY}
+              >
+                <span>Closures ({snapshot?.activeClosures.length ?? 0})</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Primary Place Explorer Search Bar + Actions */}
+        <div className="flex flex-col md:flex-row md:items-center gap-2">
+          <div ref={searchBoxRef} className="relative flex-1 min-w-0">
+            <label htmlFor="bhopal-place-search" className="sr-only">
+              Search Bhopal locality, road or junction
+            </label>
+            <div className="relative flex items-center">
+              <Search className="w-4 h-4 text-[#22D3EE] absolute left-3 pointer-events-none" />
+              <input
+                id="bhopal-place-search"
+                type="text"
+                value={searchQuery}
+                onFocus={() => setSearchDropdownOpen(true)}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setSearchDropdownOpen(true);
+                }}
+                placeholder="Search Bhopal locality, road or junction..."
+                className="w-full rounded-lg bg-[#0B1220] border border-[#22304D] pl-9 pr-8 py-2 text-[13px] text-[#E6EDF7] placeholder:text-[#64748B] focus:outline-none focus:border-[#22D3EE]"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search query"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setSearchDropdownOpen(true);
+                  }}
+                  className="absolute right-2.5 text-[#64748B] hover:text-[#E6EDF7]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               )}
-
-              <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showCoordination}
-                  onChange={(e) => setShowCoordination(e.target.checked)}
-                  className="rounded border-slate-700 bg-slate-900 accent-blue-600"
-                />
-                <span>Coordination</span>
-              </label>
-
-              <label className="inline-flex items-center gap-1.5 text-slate-300 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={showCongestion}
-                  onChange={(e) => setShowCongestion(e.target.checked)}
-                  className="rounded border-slate-700 bg-slate-900 accent-blue-600"
-                />
-                <span>Propagation</span>
-              </label>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            {searchDropdownOpen && (
+              <div className="absolute left-0 right-0 top-full mt-1 z-[960] max-h-80 overflow-y-auto rounded-lg bg-[#0B1220] border border-[#22304D] shadow-2xl divide-y divide-[#22304D]/70">
+                {!searchQuery.trim() && recentPlaces.length > 0 && (
+                  <div className="p-2 bg-[#111A2E]/80 space-y-1">
+                    <div className="px-2 text-[10px] font-mono uppercase tracking-wider text-[#64748B]">
+                      Recent Selections
+                    </div>
+                    {recentPlaces.map((entry) => (
+                      <button
+                        key={`recent-${entry.id}`}
+                        type="button"
+                        onClick={() => handleSelectPlace(entry)}
+                        className="w-full px-2.5 py-1.5 rounded text-left hover:bg-[#16213A] transition-colors flex items-center justify-between gap-2"
+                      >
+                        <span className="inline-flex items-center gap-2 min-w-0 text-xs text-[#E6EDF7]">
+                          <Clock className="w-3 h-3 text-[#22D3EE] shrink-0" />
+                          <span className="truncate">{entry.name}</span>
+                        </span>
+                        <span className="font-mono text-[10px] uppercase text-[#94A3B8] shrink-0">
+                          {entry.kind}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {searchResults.length === 0 ? (
+                  <div className="px-3.5 py-3 text-xs text-[#F59E0B]">
+                    Location not available in current Bhopal network coverage.
+                  </div>
+                ) : (
+                  searchResults.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => handleSelectPlace(entry)}
+                      className="w-full px-3.5 py-2 text-left hover:bg-[#16213A] transition-colors flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-medium text-[#E6EDF7] truncate">
+                          {entry.name}
+                        </div>
+                        <div className="text-[11px] text-[#94A3B8] truncate">{entry.subtitle}</div>
+                      </div>
+                      <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-[#22D3EE]">
+                        {entry.kind} · {entry.segmentIds.length}R
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setLayersBarOpen((p) => !p)}
+              className={layersBarOpen ? BUTTON_PRIMARY : BUTTON_SECONDARY}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Layers &amp; Filters</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMobilePanelExpanded(true);
+                setInspectorTab('compare');
+              }}
+              className={inspectorTab === 'compare' ? BUTTON_PRIMARY : BUTTON_SECONDARY}
+            >
+              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <span>Compare</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleReturnToBhopalNetwork}
+              className={BUTTON_SECONDARY}
+            >
+              <Compass className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <span>Back to Bhopal Network</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Quick Bhopal Locality Buttons + Severity Filter Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#22304D]/70 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[#64748B] mr-0.5">Localities:</span>
+            {quickLocalities.map((loc) => {
+              const active = selectedPlaceId === loc.id;
+              return (
+                <button
+                  key={loc.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleSelectPlace(loc)}
+                  className={`px-2 py-1 rounded border transition-colors ${
+                    active
+                      ? 'border-[#22D3EE] bg-[#16213A] text-[#22D3EE] font-medium'
+                      : 'border-[#22304D] bg-[#0B1220] text-[#94A3B8] hover:text-[#E6EDF7] hover:border-[#3B517D]'
+                  }`}
+                >
+                  {loc.name.split('(')[0].split('&')[0].trim()}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
+            {SEVERITY_FILTER_OPTIONS.map((opt) => {
+              const active = roadSeverityFilter === opt.value;
+              const count =
+                opt.value === 'all' ? networkCounts.total : networkCounts[opt.value];
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setRoadSeverityFilter(opt.value)}
+                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border transition-colors ${
+                    active
+                      ? 'border-[#22D3EE] bg-[#16213A] text-[#E6EDF7] font-medium'
+                      : 'border-[#22304D] bg-[#0B1220] text-[#94A3B8] hover:text-[#E6EDF7]'
+                  }`}
+                >
+                  {opt.dotColor && (
+                    <span
+                      className="w-2 h-2 rounded-full inline-block"
+                      style={{ backgroundColor: opt.dotColor }}
+                    />
+                  )}
+                  <span>{opt.label}</span>
+                  <span className="font-mono text-[#64748B]">({count})</span>
+                </button>
+              );
+            })}
+            {hasNonDefaultFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#22304D] bg-[#0B1220] text-[#22D3EE] hover:bg-[#16213A]"
+              >
+                <FilterX className="w-3 h-3" />
+                <span>Reset</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Collapsible Map Layers, Corridor & Vehicle Filters (kept cleanly outside the map canvas) */}
+        {layersBarOpen && (
+          <div className="pt-2.5 border-t border-[#22304D]/70 grid grid-cols-1 xl:grid-cols-12 gap-2.5 items-center text-xs">
+            <div className="xl:col-span-6 flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1 text-[11px] text-[#94A3B8] mr-1">
+                <Layers className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <span>Layers:</span>
+              </span>
+              {(
+                [
+                  ['Traffic', showTraffic, setShowTraffic],
+                  ['Intersections', showSignals, setShowSignals],
+                  ['Queues', showCongestion, setShowCongestion],
+                  ['Heatmap', showHeatmap, setShowHeatmap],
+                  ['Corridors', showCoordination, setShowCoordination],
+                  ['Emergency', showEmergencyCorridors, setShowEmergencyCorridors],
+                  ['Vehicles', showVehicles, setShowVehicles],
+                ] as Array<[string, boolean, (v: boolean) => void]>
+              ).map(([label, val, setter]) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={val}
+                  onClick={() => setter(!val)}
+                  className={`px-2.5 py-1 rounded border text-[11px] transition-colors ${
+                    val
+                      ? 'border-[#22D3EE]/50 bg-[#16213A] text-[#22D3EE]'
+                      : 'border-[#22304D] bg-[#0B1220] text-[#64748B]'
+                  }`}
+                >
+                  {label}: {val ? 'ON' : 'OFF'}
+                </button>
+              ))}
+              {showHeatmap && (
+                <select
+                  aria-label="Heatmap horizon"
+                  value={heatmapMode}
+                  onChange={(e) =>
+                    setHeatmapMode(
+                      e.target.value as 'current' | 'pred_15' | 'pred_30' | 'pred_60' | 'peak',
+                    )
+                  }
+                  className="rounded border border-[#F59E0B]/45 bg-[#0B1220] px-2 py-1 text-[11px] text-[#FBBF24] focus:outline-none focus:border-[#22D3EE]"
+                >
+                  <option value="current">Heatmap: Current (Sim)</option>
+                  <option value="pred_15">Heatmap: +15m Predicted</option>
+                  <option value="pred_30">Heatmap: +30m Predicted</option>
+                  <option value="pred_60">Heatmap: +60m Predicted</option>
+                  <option value="peak">Heatmap: Peak Pattern (18:00 IST)</option>
+                </select>
+              )}
+            </div>
+            <div className="xl:col-span-3">
               <select
-                aria-label="Corridor highlight"
+                aria-label="Corridor focus"
                 value={selectedCorridorId ?? ''}
                 onChange={(e) => handleCorridorChange(e.target.value)}
-                className="rounded border border-slate-700 bg-[#0B1120] px-2.5 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-blue-500"
+                className={INPUT_CLS}
               >
-                <option value="">All 5 Corridors</option>
-                {BHOPAL_CORRIDORS.map((c) => (
+                <option value="">All 5 Arterial Corridors</option>
+                {cityCorridors.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
                 ))}
               </select>
-
-              {routeOverlay && (
-                <div className="flex items-center gap-2 text-blue-300 text-[11px]">
-                  <span>
-                    Route ({(routeOverlay.totalDistanceMeters / 1000).toFixed(2)} km ·{' '}
-                    {routeOverlay.predictedEtaSeconds}s)
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onClearRouteOverlay}
-                    className="text-slate-400 hover:text-slate-100 underline"
-                  >
-                    Clear
-                  </button>
-                </div>
-              )}
+            </div>
+            <div className="xl:col-span-3">
+              <select
+                aria-label="Vehicle class filter"
+                value={vehicleCategoryFilter}
+                onChange={(e) => setVehicleCategoryFilter(e.target.value as VehicleCategoryFilter)}
+                className={INPUT_CLS}
+              >
+                <option value="all">All Vehicle Classes</option>
+                <option value="private">Private (Cars &amp; Autos)</option>
+                <option value="two_wheeler">Two-Wheelers</option>
+                <option value="transit">Transit Buses</option>
+                <option value="emergency">Emergency Units</option>
+              </select>
             </div>
           </div>
+        )}
 
+        {/* Collapsible Closure-Aware Route Planner */}
+        {plannerOpen && (
+          <form
+            onSubmit={handlePlanRoute}
+            className="pt-2.5 border-t border-[#22304D]/70 grid grid-cols-1 md:grid-cols-5 gap-2.5 items-end text-xs"
+          >
+            <label className="space-y-1 block">
+              <span className="text-[11px] text-[#94A3B8]">Origin</span>
+              <select
+                value={routeOriginId}
+                onChange={(e) => setRouteOriginId(e.target.value)}
+                className={INPUT_CLS}
+              >
+                {network.intersections.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 block">
+              <span className="text-[11px] text-[#94A3B8]">Destination</span>
+              <select
+                value={routeDestinationId}
+                onChange={(e) => setRouteDestinationId(e.target.value)}
+                className={INPUT_CLS}
+              >
+                {network.intersections.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-1 block">
+              <span className="text-[11px] text-[#94A3B8]">Algorithm</span>
+              <select
+                value={routeAlgorithm}
+                onChange={(e) => setRouteAlgorithm(e.target.value as 'astar' | 'dijkstra')}
+                className={INPUT_CLS}
+              >
+                <option value="astar">A* Heuristic</option>
+                <option value="dijkstra">Dijkstra Shortest-Time</option>
+              </select>
+            </label>
+            <button type="submit" disabled={routingBusy} className={BUTTON_PRIMARY}>
+              <Navigation className="w-3.5 h-3.5" />
+              <span>{routingBusy ? 'Routing...' : 'Compute & Overlay'}</span>
+            </button>
+            {routeOverlay ? (
+              <button type="button" onClick={onClearRouteOverlay} className={BUTTON_SECONDARY}>
+                <X className="w-3.5 h-3.5" />
+                <span>Clear Overlay ({routeOverlay.predictedEtaSeconds}s)</span>
+              </button>
+            ) : (
+              <div className="text-[11px] text-[#64748B] py-2">
+                Avoids active closures automatically.
+              </div>
+            )}
+          </form>
+        )}
+      </section>
+
+      {/* Stale Telemetry Warning Banner */}
+      {isTelemetryStale && (
+        <div
+          role="alert"
+          className="shrink-0 rounded-lg bg-[#7F1D1D]/35 border border-[#EF4444]/60 px-3.5 py-2 text-xs text-[#FECACA] flex flex-wrap items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-[#EF4444] shrink-0" />
+            <span>
+              Telemetry stream is stale ({telemetryAgeSec}s since last update). Map and
+              intelligence panel display the last received snapshot, not live conditions.
+            </span>
+          </div>
+          <span className="font-mono text-[11px] uppercase">
+            {wsConnected ? 'Delayed Stream' : wsReconnectCount > 0 ? 'Reconnecting...' : 'Offline'}
+          </span>
+        </div>
+      )}
+
+      {/* Balanced Side-by-Side Workspace: 65–70% Map + 30–35% Scrollable Intelligence Panel */}
+      <div className="flex-1 min-h-[440px] md:h-[calc(100vh-14rem)] md:min-h-[480px] lg:h-auto lg:min-h-[440px] grid grid-cols-1 md:grid-cols-12 gap-3.5 items-stretch">
+        {/* Main GIS Map Column */}
+        <div className="md:col-span-7 lg:col-span-8 flex flex-col min-h-[420px] md:min-h-0">
           <BhopalMap
             network={network}
             snapshot={snapshot}
-            selectedIntersectionId={selectedNode.id}
-            onSelectIntersection={setSelectedId}
+            selectedIntersectionId={selectedId}
+            onSelectIntersection={(id) => {
+              setSelectedId(id);
+              setSelectedSegmentId(null);
+              setInspectorTab('intersection');
+              setMobilePanelExpanded(true);
+            }}
             selectedSegmentId={selectedSegmentId}
-            onSelectSegment={setSelectedSegmentId}
+            onSelectSegment={(segId) => {
+              if (segId) {
+                setSelectedSegmentId(segId);
+                setInspectorTab('road');
+                setMobilePanelExpanded(true);
+              } else {
+                setSelectedSegmentId(null);
+              }
+            }}
             selectedCorridorId={selectedCorridorId}
+            highlightedSegmentIds={highlightedSegmentIds}
+            highlightedIntersectionIds={highlightedIntersectionIds}
+            roadSeverityFilter={roadSeverityFilter}
+            focusRequest={focusRequest}
+            resetViewKey={resetViewKey}
             routeOverlay={routeOverlay}
             showTraffic={showTraffic}
-            showVehicles={showVehicles}
             showSignals={showSignals}
+            showVehicles={showVehicles}
             showCoordination={showCoordination}
             showCongestion={showCongestion}
+            showHeatmap={showHeatmap}
+            heatmapMode={heatmapMode}
+            showEmergencyCorridors={showEmergencyCorridors}
             vehicleCategoryFilter={vehicleCategoryFilter}
-            heightClass="h-[580px]"
+            wsConnected={wsConnected}
+            wsReconnectCount={wsReconnectCount}
+            isTelemetryStale={isTelemetryStale}
+            telemetryAgeSec={telemetryAgeSec}
+            selectedAreaLabel={selectedAreaLabel}
+            onClearSelectedArea={handleClearArea}
+            heightClass="h-[380px] sm:h-[440px] md:h-full"
+            wrapperClassName="flex-1 h-full"
           />
         </div>
 
-        {/* Contextual GIS Intelligence Inspector */}
-        <div className="xl:col-span-4 min-w-0 rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-5">
-          {selectedCorridor && (
-            <div className="rounded-md bg-[#0B1120] border border-cyan-800/60 p-3.5 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-[11px] text-cyan-400 font-medium">
-                    Highlighted Corridor ({selectedCorridor.primaryAxis})
-                  </div>
-                  <div className="text-sm font-semibold text-slate-100">
-                    {selectedCorridor.name}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedCorridorId(null)}
-                  className="p-1 text-slate-400 hover:text-slate-100 rounded"
-                  aria-label="Clear corridor highlight"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="text-[11px] text-slate-400">
-                {(selectedCorridor.totalLengthMeters / 1000).toFixed(2)} km ·{' '}
-                {selectedCorridor.intersectionIds.length} intersections ·{' '}
-                {selectedCorridor.segmentIds.length} road segments
-              </div>
-              {selectedCorridorPlan && (
-                <div className="grid grid-cols-2 gap-2 pt-1 text-[11px] font-mono">
-                  <div className="rounded bg-[#111827] border border-slate-800 p-2">
-                    <div className="font-sans text-slate-500">Green Wave Prog. (Sim)</div>
-                    <div className="text-emerald-400 font-semibold">
-                      {selectedCorridorPlan.effectiveness.progressionIndexPct}%
-                    </div>
-                  </div>
-                  <div className="rounded bg-[#111827] border border-slate-800 p-2">
-                    <div className="font-sans text-slate-500">Corridor Speed (Sim)</div>
-                    <div className="text-slate-200 font-semibold">
-                      {selectedCorridorPlan.effectiveness.corridorAvgSpeedKmh} km/h
-                    </div>
-                  </div>
-                </div>
+        {/* Right Intelligence Panel (Place | Road | Junction | Compare) */}
+        <aside
+          aria-label="Place-wise traffic intelligence panel"
+          className="md:col-span-5 lg:col-span-4 flex flex-col min-h-0 rounded-xl bg-[var(--uf-card)] border border-[var(--uf-border)] overflow-hidden"
+        >
+          {/* Mobile Expandable Header (<768px) */}
+          <div className="md:hidden flex items-center justify-between px-3.5 py-2.5 bg-[var(--uf-raised)] border-b border-[var(--uf-border)]">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[var(--uf-text-primary)] min-w-0">
+              <MapPin className="w-3.5 h-3.5 text-[#22D3EE] shrink-0" />
+              <span className="truncate">
+                {selectedPlace ? selectedPlace.name : 'Traffic Intelligence Panel'}
+              </span>
+            </div>
+            <button
+              type="button"
+              aria-expanded={mobilePanelExpanded}
+              onClick={() => setMobilePanelExpanded((p) => !p)}
+              className="inline-flex items-center gap-1 text-[11px] text-[#22D3EE] shrink-0"
+            >
+              <span>{mobilePanelExpanded ? 'Collapse' : 'Expand'}</span>
+              {mobilePanelExpanded ? (
+                <ChevronUp className="w-3.5 h-3.5" />
+              ) : (
+                <ChevronDown className="w-3.5 h-3.5" />
               )}
-            </div>
-          )}
-
-          {selectedSegment && (
-            <div className="rounded-md bg-[#0B1120] border border-blue-800/60 p-3.5 space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-[11px] text-blue-400 font-medium">
-                    Selected Road Segment · <span className="font-mono">{selectedSegment.id}</span>
-                  </div>
-                  <div className="text-sm font-semibold text-slate-100">
-                    {selectedSegment.name}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedSegmentId(null)}
-                  className="p-1 text-slate-400 hover:text-slate-100 rounded"
-                  aria-label="Close road segment inspector"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="text-[11px] text-slate-400">
-                {(selectedSegment.lengthMeters / 1000).toFixed(2)} km · {selectedSegment.lanes}{' '}
-                lanes · Limit {selectedSegment.speedLimitKmh} km/h · {selectedSegment.roadClass}
-              </div>
-              <div className="grid grid-cols-3 gap-2 text-[11px] font-mono">
-                <div className="rounded bg-[#111827] border border-slate-800 p-2">
-                  <div className="font-sans text-slate-500">Sim Avg Speed</div>
-                  <div className="text-slate-100 font-semibold">
-                    {selectedSegmentMetrics?.avgSpeedKmh ?? selectedSegment.speedLimitKmh} km/h
-                  </div>
-                </div>
-                <div className="rounded bg-[#111827] border border-slate-800 p-2">
-                  <div className="font-sans text-slate-500">Sim Density</div>
-                  <div className="text-slate-100 font-semibold">
-                    {selectedSegmentMetrics?.densityVehPerKm ?? 0} v/km
-                  </div>
-                </div>
-                <div className="rounded bg-[#111827] border border-slate-800 p-2">
-                  <div className="font-sans text-slate-500">Sim Vehicles</div>
-                  <div className="text-slate-100 font-semibold">
-                    {selectedSegmentMetrics?.vehicleCount ?? 0}
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-400">
-                <span>
-                  Sim Congestion:{' '}
-                  <span className="text-slate-200 font-medium uppercase">
-                    {selectedSegmentMetrics?.closed
-                      ? selectedSegmentMetrics.closureSeverity === 'partial'
-                        ? 'Partial Closure (50% Cap)'
-                        : 'Full Closure'
-                      : selectedSegmentMetrics?.congestionLevel ?? 'free'}
-                  </span>
-                </span>
-                <span className="font-mono">
-                  Sim Flow {selectedSegmentMetrics?.flowVehPerHour ?? 0} v/h
-                </span>
-              </div>
-              <div className="text-[10px] text-slate-500">
-                Geometry: Real OSM · Speed, congestion &amp; flow: Simulated Engine
-              </div>
-            </div>
-          )}
-
-          <div>
-            <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
-              <span>Selected Junction</span>
-              <span className="font-mono text-[11px] text-slate-500">{selectedNode.id}</span>
-            </div>
-            <h3 className="mt-1 text-lg font-semibold text-slate-50">{selectedNode.name}</h3>
-            <div className="mt-0.5 text-xs text-slate-400">
-              {selectedNode.area} · {selectedNode.corridor}
-            </div>
-            <div className="mt-1 font-mono tabular-nums text-xs text-slate-500">
-              {selectedNode.lat.toFixed(4)}° N, {selectedNode.lng.toFixed(4)}° E
-            </div>
+            </button>
           </div>
 
-          <div className="border-t border-slate-800 pt-4 space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400">Signal Timing (Simulated)</span>
-              <span
-                className={`font-semibold font-mono ${
-                  selectedSignal?.phase === 'ALL_RED'
-                    ? 'text-rose-400'
-                    : selectedSignal?.emergencyPreempted
-                      ? 'text-red-400'
-                      : selectedSignal?.phase === 'YELLOW'
-                        ? 'text-amber-400'
-                        : 'text-emerald-400'
+          {/* Pinned 4-Mode Segmented Tab Bar */}
+          <div
+            role="tablist"
+            aria-label="Map intelligence inspector modes"
+            className={`${
+              mobilePanelExpanded ? 'grid' : 'hidden md:grid'
+            } shrink-0 grid-cols-4 gap-1 p-2 bg-[var(--uf-bg)] border-b border-[var(--uf-border)]`}
+          >
+            {(
+              [
+                ['place', 'PLACE'],
+                ['road', 'ROAD'],
+                ['intersection', 'JUNCTION'],
+                ['compare', 'COMPARE'],
+              ] as Array<[InspectorTab, string]>
+            ).map(([tabKey, tabLabel]) => (
+              <button
+                key={tabKey}
+                type="button"
+                role="tab"
+                aria-selected={inspectorTab === tabKey}
+                onClick={() => {
+                  setInspectorTab(tabKey);
+                  setMobilePanelExpanded(true);
+                }}
+                className={`py-1.5 px-2 rounded-md text-[11px] font-mono tracking-wider transition-colors whitespace-nowrap ${
+                  inspectorTab === tabKey
+                    ? 'bg-[#22D3EE] text-[#0B1220] font-semibold'
+                    : 'bg-[var(--uf-card)] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)]'
                 }`}
               >
-                {selectedSignal
-                  ? `${selectedSignal.activeAxis} ${selectedSignal.phase} · ${selectedSignal.remainingSeconds}s`
-                  : 'Loading'}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400">Controller Mode</span>
-              <span className="text-slate-200 capitalize">
-                {selectedSignal?.controlMode.replace('_', ' ') ?? 'adaptive'}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400">Control Data Source</span>
-              <span
-                className={`font-mono text-[11px] ${
-                  (selectedTrafficState?.activeControlSource ?? selectedSignal?.activeControlSource) ===
-                  'REAL_CV_INFERENCE'
-                    ? 'text-cyan-300'
-                    : (selectedTrafficState?.activeControlSource ?? selectedSignal?.activeControlSource) ===
-                        'MANUAL'
-                      ? 'text-violet-300'
-                      : 'text-sky-300'
-                }`}
-              >
-                {selectedTrafficState?.activeControlSource ??
-                  selectedSignal?.activeControlSource ??
-                  'SIMULATION'}{' '}
-                <span className="text-slate-500">(No live ATC)</span>
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-400">Sim Occupancy / Density</span>
-              <span
-                className={`font-mono tabular-nums font-medium ${
-                  (selectedSignal?.occupancyPct ?? 0) >= 80
-                    ? 'text-red-400'
-                    : (selectedSignal?.occupancyPct ?? 0) >= 50
-                      ? 'text-amber-400'
-                      : 'text-slate-200'
-                }`}
-              >
-                {selectedSignal?.occupancyPct ?? 0}%
-              </span>
-            </div>
-
-            <div className="text-xs text-slate-400 bg-[#0B1120] border border-slate-800/80 rounded-md p-3">
-              <div className="text-slate-300 font-medium mb-1">Latest Controller Decision</div>
-              <div>{selectedSignal?.lastDecisionReason ?? 'Waiting for simulation tick'}</div>
-            </div>
+                {tabLabel}
+              </button>
+            ))}
           </div>
 
-          <div className="border-t border-slate-800 pt-4">
-            <div className="text-xs font-medium text-slate-300 mb-2.5">
-              Simulated Queue Length &amp; Crossings
-            </div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="bg-[#0B1120] border border-slate-800/80 rounded-md p-3">
-                <div className="text-slate-400">N-S Queue</div>
-                <div className="mt-1 text-lg font-mono tabular-nums font-semibold text-slate-100">
-                  {selectedSignal?.queueByAxis.NS ?? 0}
-                </div>
-                <div className="mt-1 text-[11px] font-mono tabular-nums text-slate-500">
-                  N: {selectedSignal?.directionalCounts.N ?? 0} · S:{' '}
-                  {selectedSignal?.directionalCounts.S ?? 0}
-                </div>
-              </div>
-              <div className="bg-[#0B1120] border border-slate-800/80 rounded-md p-3">
-                <div className="text-slate-400">E-W Queue</div>
-                <div className="mt-1 text-lg font-mono tabular-nums font-semibold text-slate-100">
-                  {selectedSignal?.queueByAxis.EW ?? 0}
-                </div>
-                <div className="mt-1 text-[11px] font-mono tabular-nums text-slate-500">
-                  E: {selectedSignal?.directionalCounts.E ?? 0} · W:{' '}
-                  {selectedSignal?.directionalCounts.W ?? 0}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {outboundForecasts.length > 0 && (
-            <div className="border-t border-slate-800 pt-4 space-y-2 text-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-slate-300">
-                  Downstream Prediction &amp; Model ETA
-                </span>
-                <span className="text-[11px] font-mono text-slate-500">
-                  {outboundForecasts[0].speedSourceUsed === 'CALIBRATED_CV'
-                    ? 'Calibrated CV'
-                    : 'BPR Simulated'}
-                </span>
-              </div>
-              <div className="space-y-1.5">
-                {outboundForecasts.slice(0, 3).map((fc) => {
-                  const targetNode = network.intersections.find(
-                    (n) => n.id === fc.toIntersectionId,
-                  );
-                  return (
-                    <div
-                      key={fc.segmentId}
-                      className="flex items-center justify-between rounded bg-[#0B1120] border border-slate-800 px-2.5 py-1.5 text-[11px]"
+          {/* Scrollable Intelligence Content */}
+          <div
+            className={`${
+              mobilePanelExpanded ? 'block' : 'hidden md:block'
+            } flex-1 min-h-0 overflow-y-auto p-4 space-y-4 text-xs`}
+          >
+            {/* ==================== MODE 1: PLACE (DEFAULT EXPLORATION VIEW) ==================== */}
+            {inspectorTab === 'place' && (
+              <div className="space-y-4">
+                {/* Locality Header & Overall Status */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-[#22D3EE]">
+                      {selectedPlace ? `${selectedPlace.kind} · Monitored Area` : 'Citywide Monitored Coverage'}
+                    </div>
+                    <h3 className="text-[16px] font-semibold text-[#E6EDF7] mt-0.5 leading-snug">
+                      {activePlaceSummary.place.name}
+                    </h3>
+                    <div className="text-[11px] text-[#94A3B8] mt-0.5">
+                      {activePlaceSummary.place.subtitle}
+                    </div>
+                  </div>
+                  {selectedPlace && (
+                    <button
+                      type="button"
+                      onClick={handleReturnToBhopalNetwork}
+                      className="shrink-0 px-2.5 py-1 rounded border border-[#22304D] bg-[#16213A] hover:border-[#22D3EE] text-[11px] text-[#E6EDF7]"
                     >
-                      <span className="text-slate-300 truncate pr-2">
-                        → {targetNode?.name ?? fc.toIntersectionId}
-                      </span>
-                      <span className="font-mono tabular-nums text-cyan-300 shrink-0">
-                        ETA {Math.round(fc.estimatedTravelTimeSec)}s ±{' '}
-                        {Math.round(fc.travelTimeUncertaintySec)}s ({fc.expectedVehiclesNext30s} sim v/30s)
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                      All Bhopal
+                    </button>
+                  )}
+                </div>
 
-          {snapshot?.cityWideCoordination?.nodeStates[selectedNode.id] && (() => {
-            const cNode = snapshot.cityWideCoordination.nodeStates[selectedNode.id];
-            const cEdges = snapshot.cityWideCoordination.congestionPropagation.propagationEdges.filter(
-              (e) =>
-                e.fromIntersectionId === selectedNode.id ||
-                e.toIntersectionId === selectedNode.id,
-            );
-            return (
-              <div className="border-t border-slate-800 pt-4 text-xs space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-slate-300">Cooperative Coordination (Sim)</span>
-                  <span
-                    className={`font-mono text-[11px] capitalize ${
-                      cNode.coordinationStatus === 'coordinated_active'
-                        ? 'text-emerald-400'
-                        : cNode.coordinationStatus === 'degraded_partial'
-                          ? 'text-amber-400'
-                          : 'text-rose-400'
-                    }`}
-                  >
-                    {cNode.coordinationStatus.replace(/_/g, ' ')}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
-                  <div className="rounded bg-[#0B1120] border border-slate-800 p-2">
-                    <div className="font-sans text-slate-500">Offset / Cycle</div>
-                    <div className="text-cyan-300 font-semibold">
-                      +{cNode.recommendedOffsetSec}s / {cNode.recommendedCycleSec}s
+                {/* Overall Traffic Status Card */}
+                <div className="rounded-lg bg-[#16213A] border border-[#22304D] p-3 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] text-[#94A3B8]">Overall Traffic Status</div>
+                    <div
+                      className="text-[16px] font-semibold mt-0.5"
+                      style={{
+                        color: activePlaceSummary.overallCongestion
+                          ? CONGESTION_HEX_COLORS[activePlaceSummary.overallCongestion]
+                          : '#94A3B8',
+                      }}
+                    >
+                      {activePlaceSummary.overallCongestion
+                        ? CONGESTION_LABELS[activePlaceSummary.overallCongestion]
+                        : 'Unavailable'}
                     </div>
                   </div>
-                  <div className="rounded bg-[#0B1120] border border-slate-800 p-2">
-                    <div className="font-sans text-slate-500">Fresh Links</div>
-                    <div className="text-slate-200 font-semibold">
-                      {cNode.freshNeighborCount}/{cNode.connectedNeighborIds.length} · Cap{' '}
-                      {cNode.downstreamCapacityPct}%
+                  <div className="text-right font-mono">
+                    <div className="text-[11px] text-[#94A3B8]">Coverage</div>
+                    <div className="text-sm font-semibold text-[#E6EDF7] tabular-nums">
+                      {activePlaceSummary.monitoredRoadCount}/{activePlaceSummary.totalNetworkRoads} roads
                     </div>
                   </div>
                 </div>
-                {cEdges.length > 0 && (
-                  <div className="text-[11px] text-amber-300 font-mono">
-                    Propagation alert: {cEdges[0].segmentName} ({cEdges[0].riskLevel}, score{' '}
-                    {cEdges[0].propagationRiskScore})
+
+                {/* Summary Metric Grid (clear readable typography, never zero when unavailable) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-2 gap-2.5">
+                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5">
+                    <div className="text-[11px] text-[#94A3B8]">Monitored Segments</div>
+                    <div className="text-base font-mono font-semibold text-[#E6EDF7] mt-0.5 tabular-nums">
+                      {activePlaceSummary.monitoredRoadCount}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5">
+                    <div className="text-[11px] text-[#94A3B8]">Vehicles (Dedup)</div>
+                    <div className="text-base font-mono font-semibold text-[#E6EDF7] mt-0.5 tabular-nums">
+                      {activePlaceSummary.totalVehicles !== null
+                        ? activePlaceSummary.totalVehicles
+                        : 'Unavailable'}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5">
+                    <div className="text-[11px] text-[#94A3B8]">Average Queue</div>
+                    <div className="text-base font-mono font-semibold text-[#E6EDF7] mt-0.5 tabular-nums">
+                      {activePlaceSummary.averageQueueVehicles !== null
+                        ? `${activePlaceSummary.averageQueueVehicles} veh`
+                        : 'Unavailable'}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5">
+                    <div className="text-[11px] text-[#94A3B8]">Affected Junctions</div>
+                    <div className="text-base font-mono font-semibold text-[#E6EDF7] mt-0.5 tabular-nums">
+                      {activePlaceSummary.affectedIntersectionsCount !== null
+                        ? `${activePlaceSummary.affectedIntersectionsCount} / ${activePlaceSummary.monitoredIntersectionCount}`
+                        : 'Unavailable'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* 1. Congestion Distribution */}
+                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] text-[#94A3B8]">
+                    <span className="font-medium text-[#E6EDF7]">1. Congestion Distribution</span>
+                    <span className="font-mono">{ratedTotal} rated</span>
+                  </div>
+                  <div className="h-2.5 w-full rounded-full overflow-hidden bg-[#16213A] flex">
+                    {ratedTotal > 0 ? (
+                      <>
+                        {activePlaceSummary.roadCounts.free > 0 && (
+                          <div
+                            style={{
+                              width: `${(activePlaceSummary.roadCounts.free / ratedTotal) * 100}%`,
+                              backgroundColor: CONGESTION_HEX_COLORS.free,
+                            }}
+                          />
+                        )}
+                        {activePlaceSummary.roadCounts.moderate > 0 && (
+                          <div
+                            style={{
+                              width: `${(activePlaceSummary.roadCounts.moderate / ratedTotal) * 100}%`,
+                              backgroundColor: CONGESTION_HEX_COLORS.moderate,
+                            }}
+                          />
+                        )}
+                        {activePlaceSummary.roadCounts.heavy > 0 && (
+                          <div
+                            style={{
+                              width: `${(activePlaceSummary.roadCounts.heavy / ratedTotal) * 100}%`,
+                              backgroundColor: CONGESTION_HEX_COLORS.heavy,
+                            }}
+                          />
+                        )}
+                        {activePlaceSummary.roadCounts.gridlock > 0 && (
+                          <div
+                            style={{
+                              width: `${(activePlaceSummary.roadCounts.gridlock / ratedTotal) * 100}%`,
+                              backgroundColor: CONGESTION_HEX_COLORS.gridlock,
+                            }}
+                          />
+                        )}
+                      </>
+                    ) : null}
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 text-center font-mono text-[11px]">
+                    <div className="rounded bg-[#111A2E] py-1.5">
+                      <div className="text-[#22C55E] font-semibold">
+                        {snapshot ? activePlaceSummary.roadCounts.free : '—'}
+                      </div>
+                      <div className="text-[10px] text-[#94A3B8]">Free</div>
+                    </div>
+                    <div className="rounded bg-[#111A2E] py-1.5">
+                      <div className="text-[#EAB308] font-semibold">
+                        {snapshot ? activePlaceSummary.roadCounts.moderate : '—'}
+                      </div>
+                      <div className="text-[10px] text-[#94A3B8]">Moderate</div>
+                    </div>
+                    <div className="rounded bg-[#111A2E] py-1.5">
+                      <div className="text-[#F97316] font-semibold">
+                        {snapshot ? activePlaceSummary.roadCounts.heavy : '—'}
+                      </div>
+                      <div className="text-[10px] text-[#94A3B8]">Heavy</div>
+                    </div>
+                    <div className="rounded bg-[#111A2E] py-1.5">
+                      <div className="text-[#DC2626] font-semibold">
+                        {snapshot ? activePlaceSummary.roadCounts.gridlock : '—'}
+                      </div>
+                      <div className="text-[10px] text-[#94A3B8]">Severe</div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2. Most Congested Monitored Roads */}
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-[#E6EDF7]">
+                    2. Most Congested Monitored Roads
+                  </div>
+                  <div className="space-y-1.5">
+                    {activePlaceSummary.mostCongestedRoads.map((item) => (
+                      <button
+                        key={`top-${item.segment.id}`}
+                        type="button"
+                        onClick={() => handleInspectSegment(item.segment.id)}
+                        className="w-full text-left rounded-lg bg-[#16213A]/70 border border-[#22304D] hover:border-[#22D3EE] px-3 py-2 flex items-center justify-between gap-2 transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-[#E6EDF7] truncate">
+                            {item.segment.name}
+                          </div>
+                          <div className="text-[11px] text-[#94A3B8] truncate">
+                            {item.fromIntersection?.name ?? item.segment.fromId} →{' '}
+                            {item.toIntersection?.name ?? item.segment.toId}
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right font-mono text-[11px]">
+                          <div
+                            className="font-semibold"
+                            style={{
+                              color: item.congestionLevel
+                                ? CONGESTION_HEX_COLORS[item.congestionLevel]
+                                : '#94A3B8',
+                            }}
+                          >
+                            {item.congestionLevel
+                              ? CONGESTION_LABELS[item.congestionLevel]
+                              : 'Unavailable'}
+                          </div>
+                          <div className="text-[#94A3B8]">
+                            {item.occupancyPct !== null ? `${item.occupancyPct}% occ` : '—'}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 3. Road-Wise Traffic List */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#E6EDF7]">
+                      3. Road-Wise Traffic List ({activePlaceSummary.roadItems.length})
+                    </span>
+                    <span className="text-[11px] text-[#64748B]">Click road for details</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {activePlaceSummary.roadItems.map((item) => (
+                      <button
+                        key={item.segment.id}
+                        type="button"
+                        onClick={() => handleInspectSegment(item.segment.id)}
+                        className="w-full text-left rounded-lg bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE] px-3 py-2 flex items-center justify-between gap-2 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="w-2.5 h-2.5 rounded-full shrink-0"
+                            style={{
+                              backgroundColor: item.congestionLevel
+                                ? CONGESTION_HEX_COLORS[item.congestionLevel]
+                                : '#64748B',
+                            }}
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-[#E6EDF7] truncate">
+                              {item.segment.name}
+                            </div>
+                            <div className="text-[11px] text-[#94A3B8] truncate">
+                              {item.vehicleCount !== null ? `${item.vehicleCount} veh` : 'Unavailable'} ·{' '}
+                              {item.calibratedAvgSpeedKmh !== null
+                                ? `${item.calibratedAvgSpeedKmh} km/h`
+                                : 'Speed uncalibrated'}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className="shrink-0 font-mono text-[11px] font-semibold"
+                          style={{
+                            color: item.congestionLevel
+                              ? CONGESTION_HEX_COLORS[item.congestionLevel]
+                              : '#94A3B8',
+                          }}
+                        >
+                          {item.congestionLevel
+                            ? CONGESTION_LABELS[item.congestionLevel]
+                            : 'Unavailable'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 4. Nearby Monitored Intersections */}
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-[#E6EDF7]">
+                    4. Nearby Monitored Intersections ({activePlaceSummary.nearbyIntersections.length})
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5">
+                    {activePlaceSummary.nearbyIntersections.map((node) => {
+                      const sig = snapshot?.signals[node.id];
+                      const q = sig ? sig.queueByAxis.NS + sig.queueByAxis.EW : null;
+                      return (
+                        <button
+                          key={`near-${node.id}`}
+                          type="button"
+                          onClick={() => handleInspectIntersection(node.id)}
+                          className="w-full text-left rounded-lg bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE] px-3 py-2 flex items-center justify-between gap-2 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-[#E6EDF7] truncate">
+                              {node.name}
+                            </div>
+                            <div className="text-[11px] text-[#94A3B8] truncate">{node.area}</div>
+                          </div>
+                          <div className="shrink-0 text-right font-mono text-[11px]">
+                            <div className="text-[#22C55E]">
+                              {sig ? `${sig.activeAxis} ${sig.phase}` : 'Unavailable'}
+                            </div>
+                            <div className="text-[#94A3B8]">
+                              {q !== null ? `Q:${q} veh` : '—'}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 5. Telemetry Source & Freshness */}
+                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2 text-[11px]">
+                  <div className="font-medium text-[#E6EDF7]">5. Telemetry Source &amp; Freshness</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#94A3B8]">Source</span>
+                    <ProvenanceChip
+                      kind={sourceToProvenanceKind(activePlaceSummary.primarySource)}
+                      labelOverride={sourceDisplayLabel(activePlaceSummary.primarySource)}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#94A3B8]">Last Update / Freshness</span>
+                    <span className="font-mono text-[#E6EDF7]">
+                      {formatIsoTime(activePlaceSummary.lastTelemetryAtIso)} ·{' '}
+                      {activePlaceSummary.isStale
+                        ? `Stale (${activePlaceSummary.telemetryAgeSec ?? 0}s)`
+                        : activePlaceSummary.telemetryAgeSec !== null
+                          ? `${activePlaceSummary.telemetryAgeSec}s ago`
+                          : 'Unavailable'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[#94A3B8]">Speed Calibration</span>
+                    <span className="font-mono text-[#94A3B8]">
+                      {activePlaceSummary.calibratedAvgSpeedKmh !== null
+                        ? `${activePlaceSummary.calibratedAvgSpeedKmh} km/h (Calibrated CV)`
+                        : 'Uncalibrated (No roadside CV homography)'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* 6. Monitored Network Coverage Disclaimer */}
+                <div className="rounded-lg bg-[#16213A]/60 border border-[#F59E0B]/40 p-3 text-[11px] text-[#FDE68A] leading-relaxed">
+                  {activePlaceSummary.disclaimer}
+                </div>
+              </div>
+            )}
+
+            {/* ==================== MODE 2: ROAD DETAIL ==================== */}
+            {inspectorTab === 'road' && (
+              selectedSegmentDetail ? (
+                <div className="space-y-4">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-[#22D3EE]">
+                        Segment ID · {selectedSegmentDetail.segment.id}
+                      </span>
+                      {selectedSegmentDetail.isStale && (
+                        <span className="font-mono text-[10px] font-semibold text-[#FCA5A5]">
+                          STALE
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="text-[16px] font-semibold text-[#E6EDF7] mt-0.5">
+                      {selectedSegmentDetail.segment.name}
+                    </h3>
+                    <div className="text-[11px] text-[#94A3B8] mt-0.5">
+                      {(selectedSegmentDetail.segment.lengthMeters / 1000).toFixed(2)} km ·{' '}
+                      {selectedSegmentDetail.segment.lanes} lanes ·{' '}
+                      {selectedSegmentDetail.segment.roadClass}
+                    </div>
+                  </div>
+
+                  {/* Start & End Intersections */}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => handleInspectIntersection(selectedSegmentDetail.segment.fromId)}
+                      className="rounded-lg bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE] p-2.5 text-left transition-colors"
+                    >
+                      <div className="text-[10px] text-[#64748B] uppercase">Start Intersection</div>
+                      <div className="text-xs font-medium text-[#E6EDF7] truncate mt-0.5">
+                        {selectedSegmentDetail.fromIntersection?.name ??
+                          selectedSegmentDetail.segment.fromId}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleInspectIntersection(selectedSegmentDetail.segment.toId)}
+                      className="rounded-lg bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE] p-2.5 text-left transition-colors"
+                    >
+                      <div className="text-[10px] text-[#64748B] uppercase">End Intersection</div>
+                      <div className="text-xs font-medium text-[#E6EDF7] truncate mt-0.5">
+                        {selectedSegmentDetail.toIntersection?.name ??
+                          selectedSegmentDetail.segment.toId}
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* Congestion, Vehicles, Queue & Speed */}
+                  <div className="grid grid-cols-2 gap-2.5 font-mono">
+                    <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
+                      <div className="font-sans text-[11px] text-[#94A3B8]">Congestion</div>
+                      <div
+                        className="mt-1 text-sm font-semibold"
+                        style={{
+                          color: selectedSegmentDetail.congestionLevel
+                            ? CONGESTION_HEX_COLORS[selectedSegmentDetail.congestionLevel]
+                            : '#94A3B8',
+                        }}
+                      >
+                        {selectedSegmentDetail.congestionLevel
+                          ? CONGESTION_LABELS[selectedSegmentDetail.congestionLevel]
+                          : 'Unavailable'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
+                      <div className="font-sans text-[11px] text-[#94A3B8]">Vehicle Count</div>
+                      <div className="mt-1 text-sm font-semibold text-[#E6EDF7] tabular-nums">
+                        {selectedSegmentDetail.vehicleCount !== null
+                          ? `${selectedSegmentDetail.vehicleCount} veh`
+                          : 'Unavailable'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
+                      <div className="font-sans text-[11px] text-[#94A3B8]">Queue Estimate</div>
+                      <div className="mt-1 text-sm font-semibold text-[#E6EDF7] tabular-nums">
+                        {selectedSegmentDetail.endpointQueueEstimate !== null
+                          ? `${selectedSegmentDetail.endpointQueueEstimate} veh`
+                          : 'Unavailable'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
+                      <div className="font-sans text-[11px] text-[#94A3B8]">Speed</div>
+                      <div className="mt-1 text-xs font-semibold text-[#E6EDF7] leading-snug">
+                        {selectedSegmentDetail.calibratedAvgSpeedKmh !== null
+                          ? `${selectedSegmentDetail.calibratedAvgSpeedKmh} km/h (Calibrated)`
+                          : 'Uncalibrated'}
+                      </div>
+                      {selectedSegmentDetail.calibratedAvgSpeedKmh === null &&
+                        selectedSegmentDetail.simulatedAvgSpeedKmh !== null && (
+                          <div className="mt-0.5 font-sans text-[10px] text-[#64748B]">
+                            Sim model est: {selectedSegmentDetail.simulatedAvgSpeedKmh} km/h
+                          </div>
+                        )}
+                    </div>
+                  </div>
+
+                  {selectedSegmentDetail.closed && (
+                    <div className="rounded-lg bg-[#7F1D1D]/40 border border-[#EF4444]/60 px-3 py-2 text-xs text-[#FECACA]">
+                      Closure active ({selectedSegmentDetail.closureSeverity ?? 'full'}):{' '}
+                      {selectedSegmentDetail.closureReason || 'Operator road closure'}
+                    </div>
+                  )}
+
+                  {/* Connected Corridors */}
+                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2">
+                    <div className="text-[11px] font-medium text-[#E6EDF7]">
+                      Connected Arterial Corridors
+                    </div>
+                    {selectedSegmentDetail.connectedCorridors.length > 0 ? (
+                      <div className="flex flex-col gap-1.5">
+                        {selectedSegmentDetail.connectedCorridors.map((corr) => (
+                          <button
+                            key={corr.id}
+                            type="button"
+                            onClick={() => handleCorridorChange(corr.id)}
+                            className="w-full text-left px-2.5 py-1.5 rounded bg-[#111A2E] border border-[#22304D] hover:border-[#22D3EE] text-[11px] text-[#22D3EE] transition-colors"
+                          >
+                            {corr.name}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-[11px] text-[#94A3B8]">
+                        Connector link (not assigned to a primary trunk corridor)
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Provenance & Last Update */}
+                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#94A3B8]">Data Source</span>
+                      <ProvenanceChip
+                        kind={sourceToProvenanceKind(selectedSegmentDetail.dataSource)}
+                        labelOverride={sourceDisplayLabel(selectedSegmentDetail.dataSource)}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#94A3B8]">Last Update</span>
+                      <span className="font-mono text-[#E6EDF7]">
+                        {formatIsoTime(selectedSegmentDetail.lastTelemetryAtIso)} ·{' '}
+                        {selectedSegmentDetail.isStale
+                          ? 'Stale'
+                          : selectedSegmentDetail.telemetryAgeSec !== null
+                            ? `${selectedSegmentDetail.telemetryAgeSec}s ago`
+                            : 'Unavailable'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#94A3B8]">CV Confidence</span>
+                      <span className="font-mono text-[#94A3B8]">
+                        {selectedSegmentDetail.confidencePct !== null
+                          ? `${selectedSegmentDetail.confidencePct}%`
+                          : 'Unavailable (Simulated)'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleInspectSegment(selectedSegmentDetail.segment.id)}
+                      className={BUTTON_PRIMARY + ' flex-1'}
+                    >
+                      <span>Zoom to Road</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInspectorTab('place')}
+                      className={BUTTON_SECONDARY}
+                    >
+                      <span>Area Overview</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-3">
+                  <div className="text-sm font-medium text-[#E6EDF7]">Select a Road Segment</div>
+                  <p className="text-[11px] text-[#94A3B8] leading-relaxed">
+                    Click any monitored road segment on the map or choose one from the current area
+                    list below to inspect segment speed, congestion, queues, and connected corridors.
+                  </p>
+                  <div className="space-y-1.5">
+                    {activePlaceSummary.roadItems.slice(0, 6).map((item) => (
+                      <button
+                        key={`pick-seg-${item.segment.id}`}
+                        type="button"
+                        onClick={() => handleInspectSegment(item.segment.id)}
+                        className="w-full text-left rounded bg-[#111A2E] border border-[#22304D] hover:border-[#22D3EE] px-3 py-2 text-xs text-[#E6EDF7] flex items-center justify-between gap-2"
+                      >
+                        <span className="truncate">{item.segment.name}</span>
+                        <span
+                          className="font-mono text-[11px] shrink-0"
+                          style={{
+                            color: item.congestionLevel
+                              ? CONGESTION_HEX_COLORS[item.congestionLevel]
+                              : '#94A3B8',
+                          }}
+                        >
+                          {item.congestionLevel
+                            ? CONGESTION_LABELS[item.congestionLevel]
+                            : 'Unavailable'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )
+            )}
+
+            {/* ==================== MODE 3: JUNCTION INSPECTOR ==================== */}
+            {inspectorTab === 'intersection' && (
+              <div className="space-y-4">
+                <div>
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-[#22D3EE]">
+                    Intersection · {selectedNode.id}
+                  </div>
+                  <h3 className="text-[16px] font-semibold text-[#E6EDF7] mt-0.5">
+                    {selectedNode.name}
+                  </h3>
+                  <div className="text-[11px] text-[#94A3B8] mt-0.5">
+                    {selectedNode.area} · {selectedNode.corridor}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 font-mono">
+                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
+                    <div className="font-sans text-[11px] text-[#94A3B8]">Signal Phase</div>
+                    <div className="mt-1 text-sm font-semibold text-[#22C55E]">
+                      {selectedSignal
+                        ? `${selectedSignal.activeAxis} ${selectedSignal.phase} (${selectedSignal.remainingSeconds}s)`
+                        : 'Unavailable'}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
+                    <div className="font-sans text-[11px] text-[#94A3B8]">Queue / Occupancy</div>
+                    <div className="mt-1 text-sm font-semibold text-[#E6EDF7] tabular-nums">
+                      {selectedSignal
+                        ? `${selectedSignal.queueByAxis.NS + selectedSignal.queueByAxis.EW} veh · ${Math.round(selectedSignal.occupancyPct)}%`
+                        : 'Unavailable'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 flex items-center justify-between">
+                  <span className="text-[#94A3B8]">Telemetry Source</span>
+                  <div className="flex items-center gap-1.5">
+                    {isTelemetryStale && (
+                      <span className="font-mono text-[10px] text-[#FCA5A5]">STALE</span>
+                    )}
+                    <ProvenanceChip
+                      kind={
+                        selectedTrafficState?.activeControlSource === 'REAL_CV_INFERENCE'
+                          ? 'CAMERA'
+                          : selectedTrafficState?.activeControlSource === 'MANUAL'
+                            ? 'MANUAL'
+                            : 'SIMULATED'
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-medium text-[#E6EDF7]">
+                    Neighbouring Intersections ({selectedNode.neighborIds.length})
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedNode.neighborIds.map((nid) => {
+                      const n = network.intersections.find((x) => x.id === nid);
+                      return (
+                        <button
+                          key={nid}
+                          type="button"
+                          onClick={() => handleInspectIntersection(nid)}
+                          className="px-2.5 py-1.5 rounded bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE] text-[#E6EDF7] text-[11px]"
+                        >
+                          {n?.name ?? nid}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {outboundForecasts.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-xs font-medium text-[#E6EDF7]">Downstream Forecasts</div>
+                    <div className="space-y-1.5">
+                      {outboundForecasts.slice(0, 4).map((fc) => (
+                        <div
+                          key={`${fc.segmentId}-${fc.toIntersectionId}`}
+                          className="rounded-lg bg-[#0B1220] border border-[#22304D] px-3 py-2 flex items-center justify-between font-mono text-[11px]"
+                        >
+                          <span className="font-sans text-[#E6EDF7] truncate pr-2">
+                            → {fc.toIntersectionId}
+                          </span>
+                          <span className="text-[#22D3EE] shrink-0">
+                            ~{fc.expectedVehiclesNext30s} veh / {fc.estimatedTravelTimeSec}s
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
-              </div>
-            );
-          })()}
 
-          <div className="border-t border-slate-800 pt-4">
-            <div className="text-xs font-medium text-slate-300 mb-2">
-              Connected Neighbor Intersections ({selectedNode.neighborIds.length})
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {selectedNode.neighborIds.map((nId) => {
-                const neighbor = network.intersections.find((n) => n.id === nId);
-                if (!neighbor) return null;
-                return (
+                <div className="flex flex-wrap gap-2 pt-1">
                   <button
-                    key={nId}
                     type="button"
-                    onClick={() => setSelectedId(nId)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-700 bg-[#0B1120] hover:border-blue-500 text-xs text-slate-300 hover:text-white transition-colors"
+                    onClick={() =>
+                      triggerFocus({ center: [selectedNode.lat, selectedNode.lng], zoom: 15 })
+                    }
+                    className={BUTTON_SECONDARY}
                   >
-                    <FastForward className="w-3 h-3 text-slate-500" />
-                    <span>{neighbor.name}</span>
+                    <span>Zoom</span>
                   </button>
-                );
-              })}
-            </div>
+                  {onNavigate && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('intersections')}
+                        className={BUTTON_PRIMARY + ' flex-1'}
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Intersections</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('signals')}
+                        className={BUTTON_SECONDARY}
+                      >
+                        <span>Signal Control</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* ==================== MODE 4: SIDE-BY-SIDE AREA COMPARISON ==================== */}
+            {inspectorTab === 'compare' && (
+              <div className="space-y-4">
+                <div>
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-[#22D3EE]">
+                    Side-by-Side Comparison
+                  </div>
+                  <h3 className="text-[16px] font-semibold text-[#E6EDF7] mt-0.5">
+                    Compare Bhopal Localities
+                  </h3>
+                  <p className="text-[11px] text-[#94A3B8] mt-0.5">
+                    Compare monitored road coverage, congestion distribution, queues, and freshness.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2 gap-2.5">
+                  <label className="space-y-1 block">
+                    <span className="text-[11px] text-[#94A3B8]">Locality A</span>
+                    <select
+                      aria-label="Compare Area A"
+                      value={compareAreaAId}
+                      onChange={(e) => setCompareAreaAId(e.target.value)}
+                      className={INPUT_CLS}
+                    >
+                      {localityOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="space-y-1 block">
+                    <span className="text-[11px] text-[#94A3B8]">Locality B</span>
+                    <select
+                      aria-label="Compare Area B"
+                      value={compareAreaBId}
+                      onChange={(e) => setCompareAreaBId(e.target.value)}
+                      className={INPUT_CLS}
+                    >
+                      {localityOptions.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                {comparisonResult && (
+                  <>
+                    {comparisonResult.warnings.length > 0 && (
+                      <div className="rounded-lg bg-[#16213A] border border-[#F59E0B]/50 p-3 space-y-1.5 text-[11px] text-[#FDE68A]">
+                        {comparisonResult.warnings.map((w, idx) => (
+                          <div key={idx} className="flex items-start gap-2">
+                            <AlertTriangle className="w-3.5 h-3.5 text-[#F59E0B] shrink-0 mt-0.5" />
+                            <span>{w}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="rounded-lg bg-[#0B1220] border border-[#22304D] overflow-x-auto text-[11px]">
+                      <table className="w-full min-w-[300px] text-left border-collapse">
+                        <thead>
+                          <tr className="border-b border-[#22304D] bg-[#16213A]/60 text-[#94A3B8]">
+                            <th className="p-2.5 font-medium">Metric</th>
+                            <th className="p-2.5 font-medium">Locality A</th>
+                            <th className="p-2.5 font-medium">Locality B</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#22304D]/70 font-mono">
+                          <tr>
+                            <td className="p-2.5 font-sans text-[#94A3B8]">Overall Status</td>
+                            <td
+                              className="p-2.5 font-semibold"
+                              style={{
+                                color: comparisonResult.areaA.overallCongestion
+                                  ? CONGESTION_HEX_COLORS[comparisonResult.areaA.overallCongestion]
+                                  : '#94A3B8',
+                              }}
+                            >
+                              {comparisonResult.areaA.overallCongestion
+                                ? CONGESTION_LABELS[comparisonResult.areaA.overallCongestion]
+                                : 'Unavailable'}
+                            </td>
+                            <td
+                              className="p-2.5 font-semibold"
+                              style={{
+                                color: comparisonResult.areaB.overallCongestion
+                                  ? CONGESTION_HEX_COLORS[comparisonResult.areaB.overallCongestion]
+                                  : '#94A3B8',
+                              }}
+                            >
+                              {comparisonResult.areaB.overallCongestion
+                                ? CONGESTION_LABELS[comparisonResult.areaB.overallCongestion]
+                                : 'Unavailable'}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="p-2.5 font-sans text-[#94A3B8]">Distribution (F/M/H/S)</td>
+                            <td className="p-2.5 text-[#E6EDF7]">
+                              {snapshot
+                                ? `${comparisonResult.areaA.roadCounts.free}/${comparisonResult.areaA.roadCounts.moderate}/${comparisonResult.areaA.roadCounts.heavy}/${comparisonResult.areaA.roadCounts.gridlock}`
+                                : 'Unavailable'}
+                            </td>
+                            <td className="p-2.5 text-[#E6EDF7]">
+                              {snapshot
+                                ? `${comparisonResult.areaB.roadCounts.free}/${comparisonResult.areaB.roadCounts.moderate}/${comparisonResult.areaB.roadCounts.heavy}/${comparisonResult.areaB.roadCounts.gridlock}`
+                                : 'Unavailable'}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="p-2.5 font-sans text-[#94A3B8]">Monitored Coverage</td>
+                            <td className="p-2.5 text-[#E6EDF7]">
+                              {comparisonResult.areaA.monitoredRoadCount}/20 R ·{' '}
+                              {comparisonResult.areaA.monitoredIntersectionCount}/14 J
+                            </td>
+                            <td className="p-2.5 text-[#E6EDF7]">
+                              {comparisonResult.areaB.monitoredRoadCount}/20 R ·{' '}
+                              {comparisonResult.areaB.monitoredIntersectionCount}/14 J
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="p-2.5 font-sans text-[#94A3B8]">Vehicles (Dedup)</td>
+                            <td className="p-2.5 text-[#E6EDF7]">
+                              {comparisonResult.areaA.totalVehicles ?? 'Unavailable'}
+                            </td>
+                            <td className="p-2.5 text-[#E6EDF7]">
+                              {comparisonResult.areaB.totalVehicles ?? 'Unavailable'}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="p-2.5 font-sans text-[#94A3B8]">Average Queue</td>
+                            <td className="p-2.5 text-[#E6EDF7]">
+                              {comparisonResult.areaA.averageQueueVehicles !== null
+                                ? `${comparisonResult.areaA.averageQueueVehicles} veh`
+                                : 'Unavailable'}
+                            </td>
+                            <td className="p-2.5 text-[#E6EDF7]">
+                              {comparisonResult.areaB.averageQueueVehicles !== null
+                                ? `${comparisonResult.areaB.averageQueueVehicles} veh`
+                                : 'Unavailable'}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="p-2.5 font-sans text-[#94A3B8]">Severe Roads</td>
+                            <td className="p-2.5 text-[#DC2626]">
+                              {snapshot ? comparisonResult.areaA.roadCounts.gridlock : 'Unavailable'}
+                            </td>
+                            <td className="p-2.5 text-[#DC2626]">
+                              {snapshot ? comparisonResult.areaB.roadCounts.gridlock : 'Unavailable'}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="p-2.5 font-sans text-[#94A3B8]">Freshness / Source</td>
+                            <td className="p-2.5 text-[#94A3B8]">
+                              {comparisonResult.areaA.primarySource} ·{' '}
+                              {comparisonResult.areaA.isStale
+                                ? 'Stale'
+                                : comparisonResult.areaA.telemetryAgeSec !== null
+                                  ? `${comparisonResult.areaA.telemetryAgeSec}s`
+                                  : 'Unavailable'}
+                            </td>
+                            <td className="p-2.5 text-[#94A3B8]">
+                              {comparisonResult.areaB.primarySource} ·{' '}
+                              {comparisonResult.areaB.isStale
+                                ? 'Stale'
+                                : comparisonResult.areaB.telemetryAgeSec !== null
+                                  ? `${comparisonResult.areaB.telemetryAgeSec}s`
+                                  : 'Unavailable'}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectPlace(comparisonResult.areaA.place)}
+                        className={BUTTON_SECONDARY + ' flex-1'}
+                      >
+                        <span>Inspect Locality A</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectPlace(comparisonResult.areaB.place)}
+                        className={BUTTON_SECONDARY + ' flex-1'}
+                      >
+                        <span>Inspect Locality B</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

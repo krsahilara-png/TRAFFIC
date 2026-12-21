@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Area,
@@ -14,8 +14,35 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Activity, AlertTriangle, CheckCircle2, FlaskConical, Save, ShieldCheck, Video } from 'lucide-react';
-import { DataProvenanceLine } from '../components/DataProvenanceLine.tsx';
+import {
+  Activity,
+  Download,
+  FlaskConical,
+  Save,
+  ShieldCheck,
+  Sliders,
+  Video,
+} from 'lucide-react';
+import {
+  BUTTON_PRIMARY,
+  BUTTON_SECONDARY,
+  CHART_THEME,
+  DataTableContainer,
+  EmptyState,
+  NoticeBanner,
+  PageHeader,
+  ProvenanceChip,
+  SectionCard,
+  SegmentedTabs,
+  SELECT_CLS,
+  StatusBadge,
+  TABLE_HEAD_CLS,
+  TABLE_TD_CLS,
+  TABLE_TH_CLS,
+  TABLE_TR_CLS,
+} from '../components/ui/ControlRoomPrimitives.tsx';
+import { ExecutiveImpactPanel } from '../components/intelligence/ExecutiveImpactPanel.tsx';
+import { useToast } from '../components/ui/ToastProvider.tsx';
 import {
   persistNetworkExperiment,
   persistPredictionEvaluation,
@@ -32,6 +59,7 @@ import type {
 import type {
   BenchmarkResult,
   BhopalNetworkGraph,
+  NavSectionId,
   SimulationSnapshot,
 } from '../types/traffic.ts';
 import type {
@@ -61,6 +89,7 @@ interface AnalyticsPageProps {
   savedEvaluations?: PredictionEvaluationRecord[];
   savedNetworkExperiments?: NetworkOptimizationExperimentRecord[];
   onRefreshDb?: () => Promise<void>;
+  onNavigate?: (section: NavSectionId) => void;
 }
 
 export function AnalyticsPage({
@@ -74,14 +103,22 @@ export function AnalyticsPage({
   savedEvaluations = [],
   savedNetworkExperiments = [],
   onRefreshDb,
+  onNavigate,
 }: AnalyticsPageProps) {
+  const { pushToast } = useToast();
+  const [viewMode, setViewMode] = useState<'executive' | 'benchmarks'>('executive');
+
+  // Filter controls
+  const [demandFilter, setDemandFilter] = useState<number>(1.35);
+  const [stepsFilter, setStepsFilter] = useState<number>(120);
+  const [horizonFilter, setHorizonFilter] = useState<15 | 30 | 60>(30);
+
   const [runningBench, setRunningBench] = useState(false);
   const [quickBenchError, setQuickBenchError] = useState<string | null>(null);
   const [runningCvBench, setRunningCvBench] = useState(false);
   const [cvBenchmark, setCvBenchmark] = useState<CameraControlBenchmarkResult | null>(null);
   const [cvBenchError, setCvBenchError] = useState<string | null>(null);
 
-  // Module 6: 4-Way Benchmark & Prediction Accuracy persistence
   const [runningFourWay, setRunningFourWay] = useState(false);
   const [fourWayResult, setFourWayResult] = useState<FourWayBenchmarkResult | null>(null);
   const [fourWayError, setFourWayError] = useState<string | null>(null);
@@ -91,7 +128,6 @@ export function AnalyticsPage({
     text: string;
   } | null>(null);
 
-  // Module 7: Multi-Seed, Multi-Demand Network-Wide Optimization Benchmark
   const [runningNetBench, setRunningNetBench] = useState(false);
   const [netBenchResult, setNetBenchResult] = useState<NetworkBenchmarkExperimentResult | null>(null);
   const [netBenchError, setNetBenchError] = useState<string | null>(null);
@@ -99,6 +135,51 @@ export function AnalyticsPage({
   const [netBenchNotice, setNetBenchNotice] = useState<string | null>(null);
 
   const accuracyReport = snapshot?.explainableAi?.predictionAccuracy;
+
+  const downloadBlob = (filename: string, content: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast({ tone: 'info', title: `Exported ${filename}` });
+  };
+
+  const handleExportJson = () => {
+    const payload = {
+      exportedAtIso: new Date().toISOString(),
+      city: network.city,
+      provenance: 'SIMULATED',
+      filters: { demandMultiplier: demandFilter, steps: stepsFilter, horizonSec: horizonFilter },
+      historySeries,
+      latestBenchmark,
+      cvBenchmark,
+      fourWayResult,
+      netBenchResult,
+      accuracyReport,
+    };
+    downloadBlob('urbanflow-analytics-export.json', JSON.stringify(payload, null, 2), 'application/json');
+  };
+
+  const handleExportCsv = () => {
+    const rows: string[] = [];
+    if (latestBenchmark && latestBenchmark.timeSeries.length > 0) {
+      rows.push('step,fixedAvgWaitSec,adaptiveAvgWaitSec,demandMultiplier,seed');
+      for (const p of latestBenchmark.timeSeries) {
+        rows.push(
+          `${p.step},${p.fixedAvgWait},${p.adaptiveAvgWait},${latestBenchmark.demandMultiplier},${latestBenchmark.seed}`,
+        );
+      }
+    } else {
+      rows.push('tick,avgSpeedKmh,avgWaitSec,totalQueued,totalVehicles');
+      for (const h of historySeries) {
+        rows.push(`${h.tick},${h.avgSpeedKmh},${h.avgWaitSec},${h.totalQueued},${h.totalVehicles}`);
+      }
+    }
+    downloadBlob('urbanflow-telemetry-benchmark.csv', rows.join('\n'), 'text/csv;charset=utf-8');
+  };
 
   const handleRunNetworkBenchmark = async () => {
     setRunningNetBench(true);
@@ -108,14 +189,17 @@ export function AnalyticsPage({
       const res = await runNetworkBenchmarkApi({
         name: 'Bhopal Multi-Seed Multi-Demand Cooperative Benchmark',
         seeds: [202604, 202605, 202606],
-        demandLevels: [1.0, 1.4],
-        steps: 60,
+        demandLevels: [1.0, demandFilter >= 1.2 ? demandFilter : 1.4],
+        steps: Math.min(90, Math.max(45, Math.round(stepsFilter / 2))),
         emergencyOriginId: 'aiims-bhopal',
         emergencyDestinationId: 'roshanpura',
       });
       setNetBenchResult(res);
+      pushToast({ tone: 'success', title: 'Multi-seed network benchmark complete' });
     } catch (err) {
-      setNetBenchError(err instanceof Error ? err.message : 'Network benchmark failed.');
+      const msg = err instanceof Error ? err.message : 'Network benchmark failed.';
+      setNetBenchError(msg);
+      pushToast({ tone: 'error', title: 'Network benchmark failed', detail: msg });
     } finally {
       setRunningNetBench(false);
     }
@@ -149,9 +233,13 @@ export function AnalyticsPage({
         assessment: netBenchResult.multiMetricAssessment,
       });
       if (onRefreshDb) await onRefreshDb();
-      setNetBenchNotice('Multi-seed network benchmark archived to Cloud SQL PostgreSQL.');
+      const msg = 'Multi-seed network benchmark archived to Cloud SQL PostgreSQL.';
+      setNetBenchNotice(msg);
+      pushToast({ tone: 'success', title: 'Benchmark saved to Cloud SQL' });
     } catch (err) {
-      setNetBenchError(err instanceof Error ? err.message : 'Failed to save network benchmark.');
+      const msg = err instanceof Error ? err.message : 'Failed to save network benchmark.';
+      setNetBenchError(msg);
+      pushToast({ tone: 'error', title: 'Save failed', detail: msg });
     } finally {
       setSavingNetBench(false);
     }
@@ -161,7 +249,7 @@ export function AnalyticsPage({
     setRunningFourWay(true);
     setFourWayError(null);
     try {
-      const steps = 90;
+      const steps = Math.min(180, Math.max(60, stepsFilter));
       const normalizedRecorded = useRecorded
         ? recordedCvTrace.map((ev, idx) => ({
             ...ev,
@@ -173,7 +261,7 @@ export function AnalyticsPage({
           ? '4-Way Bhopal Benchmark (Recorded CV Replay)'
           : '4-Way Bhopal Benchmark (Deterministic CV Scenario)',
         seed: 202604,
-        demandMultiplier: 1.35,
+        demandMultiplier: demandFilter,
         steps,
         targetIntersectionId: 'board-office',
         recordedTelemetry: normalizedRecorded,
@@ -181,8 +269,11 @@ export function AnalyticsPage({
         optimizedConfigVersion: snapshot?.explainableAi?.activeConfigVersion ?? 'v1-optimized',
       });
       setFourWayResult(res);
+      pushToast({ tone: 'success', title: '4-way benchmark completed' });
     } catch (err) {
-      setFourWayError(err instanceof Error ? err.message : '4-way benchmark failed.');
+      const msg = err instanceof Error ? err.message : '4-way benchmark failed.';
+      setFourWayError(msg);
+      pushToast({ tone: 'error', title: '4-way benchmark failed', detail: msg });
     } finally {
       setRunningFourWay(false);
     }
@@ -193,32 +284,34 @@ export function AnalyticsPage({
     setSavingEval(true);
     setEvalFeedback(null);
     try {
+      const horizonEntry = accuracyReport.byHorizon.find((h) => h.horizonSec === horizonFilter);
+      const metrics = horizonEntry?.metrics ?? accuracyReport.overall;
       await persistPredictionEvaluation({
         intersectionId: 'ALL',
         approach: 'ALL',
-        horizonSec: 30,
+        horizonSec: horizonFilter,
         dataSource:
           accuracyReport.cameraInformed.matchedSamples > 0
             ? 'CAMERA_AND_SIMULATION'
             : 'SIMULATION',
-        matchedSamples: accuracyReport.overall.matchedSamples,
-        mae: accuracyReport.overall.mae,
-        rmse: accuracyReport.overall.rmse,
-        mapePct: accuracyReport.overall.mapePct,
-        bias: accuracyReport.overall.bias,
-        excludedZeroActuals: accuracyReport.overall.excludedZeroActuals,
+        matchedSamples: metrics.matchedSamples,
+        mae: metrics.mae,
+        rmse: metrics.rmse,
+        mapePct: metrics.mapePct,
+        bias: metrics.bias,
+        excludedZeroActuals: metrics.excludedZeroActuals,
         evaluatedAtIso: accuracyReport.evaluatedAtIso,
       });
       if (onRefreshDb) await onRefreshDb();
       setEvalFeedback({
         type: 'success',
-        text: 'Prediction accuracy snapshot persisted to Cloud SQL PostgreSQL.',
+        text: `Prediction accuracy (${horizonFilter}s horizon) persisted to Cloud SQL PostgreSQL.`,
       });
+      pushToast({ tone: 'success', title: 'Prediction evaluation archived' });
     } catch (err) {
-      setEvalFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Failed to save evaluation.',
-      });
+      const msg = err instanceof Error ? err.message : 'Failed to save evaluation.';
+      setEvalFeedback({ type: 'error', text: msg });
+      pushToast({ tone: 'error', title: 'Save failed', detail: msg });
     } finally {
       setSavingEval(false);
     }
@@ -229,15 +322,21 @@ export function AnalyticsPage({
     setQuickBenchError(null);
     try {
       const res = await runBenchmarkApi({
-        name: 'Quick 120-Step Bhopal Benchmark',
+        name: `Quick ${stepsFilter}-Step Bhopal Benchmark`,
         seed: 202604,
-        demandMultiplier: 1.35,
-        steps: 120,
+        demandMultiplier: demandFilter,
+        steps: stepsFilter,
         adaptiveMode: 'coordinated',
       });
       onBenchmarkComplete(res);
+      pushToast({
+        tone: 'success',
+        title: `Benchmark complete (${res.waitReductionPct}% wait delta)`,
+      });
     } catch (err) {
-      setQuickBenchError(err instanceof Error ? err.message : 'Quick benchmark execution failed.');
+      const msg = err instanceof Error ? err.message : 'Quick benchmark execution failed.';
+      setQuickBenchError(msg);
+      pushToast({ tone: 'error', title: 'Benchmark failed', detail: msg });
     } finally {
       setRunningBench(false);
     }
@@ -247,7 +346,7 @@ export function AnalyticsPage({
     setRunningCvBench(true);
     setCvBenchError(null);
     try {
-      const benchmarkSteps = 120;
+      const benchmarkSteps = stepsFilter;
       const normalizedRecorded = useRecorded
         ? recordedCvTrace.map((ev, idx) => ({
             ...ev,
@@ -259,101 +358,185 @@ export function AnalyticsPage({
           ? 'Recorded CV Replay vs Simulation-Only Adaptive'
           : 'Deterministic Camera-Informed vs Simulation-Only Adaptive',
         seed: 202604,
-        demandMultiplier: 1.45,
+        demandMultiplier: Math.max(1.2, demandFilter),
         steps: benchmarkSteps,
         adaptiveMode: 'coordinated',
         recordedTelemetry: normalizedRecorded,
       });
       setCvBenchmark(res);
+      pushToast({ tone: 'success', title: 'Camera vs Sim benchmark finished' });
     } catch (err) {
-      setCvBenchError(
-        err instanceof Error ? err.message : 'Camera-informed benchmark failed.',
-      );
+      const msg = err instanceof Error ? err.message : 'Camera-informed benchmark failed.';
+      setCvBenchError(msg);
+      pushToast({ tone: 'error', title: 'Camera benchmark failed', detail: msg });
     } finally {
       setRunningCvBench(false);
     }
   };
 
-  const corridorDensityData = network.segments.slice(0, 10).map((seg) => {
-    const m = snapshot?.segmentMetrics[seg.id];
-    return {
-      corridor: seg.name.split(' ')[0] + ' ' + (seg.name.split(' ')[1] ?? ''),
-      density: m?.densityVehPerKm ?? 0,
-      speed: m?.avgSpeedKmh ?? seg.speedLimitKmh,
-    };
-  });
+  const corridorDensityData = useMemo(
+    () =>
+      network.segments.slice(0, 10).map((seg) => {
+        const m = snapshot?.segmentMetrics[seg.id];
+        return {
+          corridor: seg.name.split(' ')[0] + ' ' + (seg.name.split(' ')[1] ?? ''),
+          density: m?.densityVehPerKm ?? 0,
+          speed: m?.avgSpeedKmh ?? seg.speedLimitKmh,
+        };
+      }),
+    [network.segments, snapshot],
+  );
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-slate-800 pb-5">
-        <div>
-          <h2 className="text-xl font-semibold text-slate-50">
-            Traffic Analytics &amp; Benchmark Telemetry
-          </h2>
-          <DataProvenanceLine
-            source="SIMULATED"
-            details={[
-              `Rolling samples: ${historySeries.length} ticks`,
-              'Zero hardcoded chart series — all values computed live',
+    <div className="space-y-5">
+      <PageHeader
+        meta={
+          <>
+            <span>Bhopal Simulation Evaluation</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">{network.intersections.length} Junctions</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono tabular-nums">{historySeries.length} Live Telemetry Ticks</span>
+          </>
+        }
+        title="Traffic Analytics & Benchmarking"
+        description={`Seed-locked control evaluation across ${network.intersections.length} Bhopal intersections and ${historySeries.length} live telemetry ticks.`}
+        badges={
+          <>
+            <ProvenanceChip kind="SIMULATED" />
+            <ProvenanceChip
+              kind="CAMERA"
+              labelOverride={`CAMERA (${snapshot?.predictiveControl?.activeCameraIntersections.length ?? 0})`}
+            />
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedTabs
+              ariaLabel="Analytics view"
+              value={viewMode}
+              onChange={setViewMode}
+              items={[
+                { id: 'executive', label: 'Executive Summary' },
+                { id: 'benchmarks', label: 'Benchmarks & Accuracy' },
+              ]}
+            />
+            {viewMode === 'benchmarks' && onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('simulation')}
+                className={BUTTON_SECONDARY}
+              >
+                <Sliders className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <span>Tuning &amp; Rollback Lab</span>
+              </button>
+            )}
+            {viewMode === 'benchmarks' && (
+              <>
+                <button type="button" onClick={handleExportCsv} className={BUTTON_SECONDARY}>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export CSV</span>
+                </button>
+                <button type="button" onClick={handleExportJson} className={BUTTON_SECONDARY}>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export JSON</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={runningBench}
+                  onClick={handleQuickBenchmark}
+                  className={BUTTON_PRIMARY}
+                >
+                  <FlaskConical className="w-3.5 h-3.5" />
+                  <span>{runningBench ? `Running ${stepsFilter} Steps...` : 'Run Fixed vs Adaptive'}</span>
+                </button>
+              </>
+            )}
+          </div>
+        }
+      />
+
+      {viewMode === 'executive' ? (
+        <ExecutiveImpactPanel
+          network={network}
+          snapshot={snapshot}
+          historySeries={historySeries}
+          latestBenchmark={latestBenchmark}
+          onExportJson={handleExportJson}
+          onExportCsv={handleExportCsv}
+        />
+      ) : (
+        <>
+      {/* Scenario & Horizon Filter Bar */}
+      <div className="rounded-xl bg-[var(--uf-card)] border border-[var(--uf-border)] p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs items-end">
+        <label className="space-y-1 block">
+          <span className="text-[var(--uf-text-secondary)]">Benchmark Demand Scenario</span>
+          <select
+            value={demandFilter}
+            onChange={(e) => setDemandFilter(Number(e.target.value))}
+            className={SELECT_CLS}
+          >
+            <option value={1.0}>1.0x Normal Arterial Load</option>
+            <option value={1.35}>1.35x Peak Rush Hour (Default)</option>
+            <option value={1.65}>1.65x Heavy Surge Stress</option>
+          </select>
+        </label>
+        <label className="space-y-1 block">
+          <span className="text-[var(--uf-text-secondary)]">Evaluation Horizon Steps</span>
+          <select
+            value={stepsFilter}
+            onChange={(e) => setStepsFilter(Number(e.target.value))}
+            className={SELECT_CLS}
+          >
+            <option value={60}>60 Simulation Steps</option>
+            <option value={120}>120 Simulation Steps</option>
+            <option value={180}>180 Simulation Steps</option>
+          </select>
+        </label>
+        <div className="space-y-1">
+          <span className="text-[var(--uf-text-secondary)] block">Accuracy Forecast Horizon</span>
+          <SegmentedTabs<'15' | '30' | '60'>
+            ariaLabel="Accuracy forecast horizon"
+            value={String(horizonFilter) as '15' | '30' | '60'}
+            onChange={(v) => setHorizonFilter(Number(v) as 15 | 30 | 60)}
+            items={[
+              { id: '15', label: '15s' },
+              { id: '30', label: '30s' },
+              { id: '60', label: '60s' },
             ]}
-            className="mt-1"
           />
         </div>
-
-        <button
-          type="button"
-          disabled={runningBench}
-          onClick={handleQuickBenchmark}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium whitespace-nowrap disabled:opacity-50"
-        >
-          <FlaskConical className="w-4 h-4" />
-          <span>{runningBench ? 'Running 120 Steps...' : 'Run Fixed vs Adaptive Benchmark'}</span>
-        </button>
       </div>
 
       {quickBenchError && (
-        <div className="rounded-md bg-red-950/50 border border-red-800/70 px-4 py-2.5 text-xs text-red-200 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
-          <span>{quickBenchError}</span>
-        </div>
+        <NoticeBanner tone="error">{quickBenchError}</NoticeBanner>
       )}
 
       {/* Live Rolling Simulation Metrics */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <div className="min-w-0 rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100">
-              Live Simulated Speed &amp; Wait Time Trend
-            </h3>
-            <div className="text-xs text-slate-400">
-              Captured directly from the active Bhopal simulation stream
-            </div>
-          </div>
-
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <SectionCard
+          title="Live Simulated Speed & Wait Time Trend"
+          subtitle="Captured directly from active Bhopal simulation stream (SIMULATED)"
+        >
           {historySeries.length < 2 ? (
-            <div className="h-64 flex items-center justify-center text-xs text-slate-500">
-              Collecting live simulation samples...
-            </div>
+            <EmptyState
+              title="Collecting live simulation samples"
+              description="Allow the simulation to advance for a few seconds to chart speed and wait trajectories."
+            />
           ) : (
             <div className="h-64 min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={historySeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
-                  <XAxis dataKey="tick" stroke="#64748B" fontSize={11} />
-                  <YAxis stroke="#64748B" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0F172A',
-                      border: '1px solid #1E293B',
-                      fontSize: '12px',
-                    }}
-                  />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
+                  <XAxis dataKey="tick" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
                   <Line
                     type="monotone"
                     dataKey="avgSpeedKmh"
                     name="Avg Speed (km/h)"
-                    stroke="#38BDF8"
+                    stroke={CHART_THEME.colors.cyan}
                     strokeWidth={2}
                     dot={false}
                   />
@@ -361,7 +544,7 @@ export function AnalyticsPage({
                     type="monotone"
                     dataKey="avgWaitSec"
                     name="Avg Wait (sec)"
-                    stroke="#F59E0B"
+                    stroke={CHART_THEME.colors.amber}
                     strokeWidth={2}
                     dot={false}
                   />
@@ -369,134 +552,115 @@ export function AnalyticsPage({
               </ResponsiveContainer>
             </div>
           )}
-        </div>
+        </SectionCard>
 
-        <div className="min-w-0 rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100">
-              Corridor Density &amp; Speed Snapshot (Top 10 Arterials)
-            </h3>
-            <div className="text-xs text-slate-400">
-              Simulated vehicles/km vs. average corridor speed
-            </div>
-          </div>
-
+        <SectionCard
+          title="Corridor Density & Speed Snapshot (Top 10 Arterials)"
+          subtitle="Simulated vehicles/km vs. average corridor speed"
+        >
           <div className="h-64 min-w-0">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={corridorDensityData}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
-                <XAxis dataKey="corridor" stroke="#64748B" fontSize={10} interval={0} angle={-18} textAnchor="end" height={48} />
-                <YAxis stroke="#64748B" fontSize={11} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#0F172A',
-                    border: '1px solid #1E293B',
-                    fontSize: '12px',
-                  }}
+                <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
+                <XAxis
+                  dataKey="corridor"
+                  stroke={CHART_THEME.axisStroke}
+                  tick={{ fill: '#94A3B8', fontSize: 10 }}
+                  interval={0}
+                  angle={-18}
+                  textAnchor="end"
+                  height={48}
                 />
+                <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="density" name="Density (veh/km)" fill="#3B82F6" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="speed" name="Avg Speed (km/h)" fill="#16A34A" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="density" name="Density (veh/km)" fill={CHART_THEME.colors.blue} radius={[4, 4, 0, 0]} />
+                <Bar dataKey="speed" name="Avg Speed (km/h)" fill={CHART_THEME.colors.green} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </SectionCard>
       </div>
 
-      {/* Fixed-Time vs Adaptive Benchmark Results (Explicit Empty State until Run) */}
-      <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100">
-              Fixed-Time vs. Adaptive Signal Benchmark Comparison
-            </h3>
-            <div className="text-xs text-slate-400">
-              Deterministic seed-locked comparison under identical Bhopal vehicle arrivals
-            </div>
-          </div>
-          {latestBenchmark && (
-            <span className="text-xs font-mono tabular-nums text-emerald-400">
-              Wait reduction: {latestBenchmark.waitReductionPct}% · Seed {latestBenchmark.seed}
+      {/* Fixed-Time vs Adaptive Benchmark Results */}
+      <SectionCard
+        title="Fixed-Time vs. Adaptive Signal Benchmark Comparison"
+        subtitle="Deterministic seed-locked comparison under identical Bhopal vehicle arrivals"
+        right={
+          latestBenchmark && (
+            <span className="text-xs font-mono tabular-nums text-[#22C55E]">
+              Wait delta: {latestBenchmark.waitReductionPct}% · Seed {latestBenchmark.seed}
             </span>
-          )}
-        </div>
-
+          )
+        }
+      >
         {!latestBenchmark ? (
-          <div className="py-12 text-center space-y-3 border border-dashed border-slate-800 rounded-md">
-            <div className="text-sm text-slate-300 font-medium">
-              No benchmark comparison executed yet
-            </div>
-            <p className="text-xs text-slate-400 max-w-md mx-auto">
-              UrbanFlow does not show fabricated benchmark curves. Run a deterministic 120-step
-              simulation to measure Fixed-Time vs. Coordinated Adaptive wait times and queues.
-            </p>
-            <button
-              type="button"
-              disabled={runningBench}
-              onClick={handleQuickBenchmark}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
-            >
-              <FlaskConical className="w-3.5 h-3.5" />
-              <span>{runningBench ? 'Running...' : 'Run 120-Step Benchmark Now'}</span>
-            </button>
-          </div>
+          <EmptyState
+            title="No benchmark comparison executed yet"
+            description="UrbanFlow never displays fabricated curves. Run a deterministic comparison to measure Fixed-Time vs. Coordinated Adaptive delays and queues."
+            action={
+              <button
+                type="button"
+                disabled={runningBench}
+                onClick={handleQuickBenchmark}
+                className={BUTTON_PRIMARY}
+              >
+                <FlaskConical className="w-3.5 h-3.5" />
+                <span>{runningBench ? 'Running...' : `Run ${stepsFilter}-Step Benchmark`}</span>
+              </button>
+            }
+          />
         ) : (
-          <div className="space-y-5">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3.5">
-                <div className="text-slate-400">Fixed-Time Mean Wait</div>
-                <div className="mt-1 text-lg font-mono tabular-nums font-semibold text-amber-400">
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono tabular-nums">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3.5">
+                <div className="font-sans text-[#94A3B8]">Fixed-Time Mean Wait</div>
+                <div className="mt-1 text-lg font-semibold text-[#F59E0B]">
                   {latestBenchmark.fixed.avgWaitSec}s
                 </div>
               </div>
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3.5">
-                <div className="text-slate-400">Adaptive Mean Wait</div>
-                <div className="mt-1 text-lg font-mono tabular-nums font-semibold text-emerald-400">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3.5">
+                <div className="font-sans text-[#94A3B8]">Adaptive Mean Wait</div>
+                <div className="mt-1 text-lg font-semibold text-[#22C55E]">
                   {latestBenchmark.adaptive.avgWaitSec}s
                 </div>
               </div>
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3.5">
-                <div className="text-slate-400">Max Queue (Fixed / Adaptive)</div>
-                <div className="mt-1 text-lg font-mono tabular-nums font-semibold text-slate-100">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3.5">
+                <div className="font-sans text-[#94A3B8]">Max Queue (Fixed / Adaptive)</div>
+                <div className="mt-1 text-lg font-semibold text-[#E6EDF7]">
                   {latestBenchmark.fixed.maxQueue} / {latestBenchmark.adaptive.maxQueue}
                 </div>
               </div>
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3.5">
-                <div className="text-slate-400">Completed Trips (Fixed / Adaptive)</div>
-                <div className="mt-1 text-lg font-mono tabular-nums font-semibold text-sky-400">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3.5">
+                <div className="font-sans text-[#94A3B8]">Completed Trips</div>
+                <div className="mt-1 text-lg font-semibold text-[#22D3EE]">
                   {latestBenchmark.fixed.completedTrips} / {latestBenchmark.adaptive.completedTrips}
                 </div>
               </div>
             </div>
 
-            <div className="h-64">
+            <div className="h-64 min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={latestBenchmark.timeSeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
-                  <XAxis dataKey="step" stroke="#64748B" fontSize={11} />
-                  <YAxis stroke="#64748B" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0F172A',
-                      border: '1px solid #1E293B',
-                      fontSize: '12px',
-                    }}
-                  />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
+                  <XAxis dataKey="step" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
                   <Area
                     type="monotone"
                     dataKey="fixedAvgWait"
                     name="Fixed-Time Avg Wait (s)"
-                    stroke="#F59E0B"
-                    fill="#F59E0B"
+                    stroke={CHART_THEME.colors.amber}
+                    fill={CHART_THEME.colors.amber}
                     fillOpacity={0.14}
                   />
                   <Area
                     type="monotone"
                     dataKey="adaptiveAvgWait"
                     name="Adaptive Avg Wait (s)"
-                    stroke="#16A34A"
-                    fill="#16A34A"
+                    stroke={CHART_THEME.colors.green}
+                    fill={CHART_THEME.colors.green}
                     fillOpacity={0.18}
                   />
                 </AreaChart>
@@ -504,175 +668,141 @@ export function AnalyticsPage({
             </div>
           </div>
         )}
-      </div>
+      </SectionCard>
 
       {/* Module 5: Camera-Informed Adaptive vs Simulation-Only Adaptive Benchmark */}
-      <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-100">
-              Camera-Informed vs. Simulation-Only Adaptive Control Benchmark (Module 5)
-            </h3>
-            <div className="text-xs text-slate-400">
-              Identical seeded arrival schedule comparing simulation-only adaptive control against
-              camera-informed predictive control (recorded CV replay or deterministic scenario)
-            </div>
-          </div>
-
+      <SectionCard
+        title="Camera-Informed vs. Simulation-Only Adaptive Control Benchmark"
+        subtitle="Identical seeded arrival schedule comparing simulation-only adaptive control against camera-informed predictive control"
+        right={
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={runningCvBench}
               onClick={() => void handleCameraControlBenchmark(false)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium disabled:opacity-50"
+              className={BUTTON_PRIMARY}
             >
               <FlaskConical className="w-3.5 h-3.5" />
-              <span>
-                {runningCvBench ? 'Running...' : 'Run Deterministic Scenario'}
-              </span>
+              <span>{runningCvBench ? 'Running...' : 'Run Deterministic Scenario'}</span>
             </button>
-
             <button
               type="button"
               disabled={runningCvBench || recordedCvTrace.length === 0}
               onClick={() => void handleCameraControlBenchmark(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-slate-200 text-xs font-medium disabled:opacity-40"
+              className={BUTTON_SECONDARY}
             >
-              <Video className="w-3.5 h-3.5 text-cyan-400" />
+              <Video className="w-3.5 h-3.5 text-[#22D3EE]" />
               <span>Replay Recorded CV ({recordedCvTrace.length})</span>
             </button>
           </div>
-        </div>
-
+        }
+      >
         {cvBenchError && (
-          <div className="text-xs text-red-300 bg-red-950/40 border border-red-800/70 rounded px-3 py-2">
-            {cvBenchError}
-          </div>
+          <NoticeBanner tone="error">{cvBenchError}</NoticeBanner>
         )}
 
-        {/* Active Camera-Derived vs Simulated Provenance Strip */}
-        <div className="rounded-md bg-[#0B1120] border border-slate-800 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="rounded-lg bg-[#0B1220] border border-[#22304D] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
-            <span className="text-cyan-400">
+            <span className="text-[#22D3EE]">
               Live CV Intersections: {snapshot?.predictiveControl?.activeCameraIntersections.length ?? 0}
             </span>
-            <span className="text-amber-400">
+            <span className="text-[#F59E0B]">
               Fallback Intersections: {snapshot?.predictiveControl?.fallbackIntersections.length ?? 0}
             </span>
-            <span className="text-slate-400">
+            <span className="text-[#94A3B8]">
               Rejected Telemetry: {snapshot?.predictiveControl?.totalRejectedPackets ?? 0}
             </span>
           </div>
-          <span className="text-[11px] text-slate-500">
-            Camera-derived metrics are tracked separately from simulated baselines
+          <span className="text-[11px] text-[#64748B]">
+            Camera-derived metrics tracked separately from simulated baselines
           </span>
         </div>
 
         {!cvBenchmark ? (
-          <div className="py-10 text-center space-y-2 border border-dashed border-slate-800 rounded-md">
-            <div className="text-sm text-slate-300 font-medium">
-              No Camera-Informed Adaptive benchmark executed yet
-            </div>
-            <p className="text-xs text-slate-400 max-w-lg mx-auto">
-              Run a deterministic 120-step comparison (or record real video telemetry in Camera
-              Intelligence and replay it here) to compare wait time, travel time, throughput, max
-              queue, and spillback events honestly.
-            </p>
-          </div>
+          <EmptyState
+            title="No Camera-Informed Adaptive benchmark executed yet"
+            description="Run a deterministic scenario or record video telemetry in Camera Intelligence and replay it here."
+          />
         ) : (
           <div className="space-y-4">
-            <div className="rounded-md bg-[#0B1120] border border-cyan-900/50 px-3.5 py-2.5 text-xs text-slate-300 leading-relaxed">
-              <span className="font-semibold text-cyan-400">Measured Outcome: </span>
+            <div className="rounded-lg bg-[#0B1220] border border-[#22D3EE]/30 px-3.5 py-2.5 text-xs text-[#E6EDF7] leading-relaxed">
+              <span className="font-semibold text-[#22D3EE]">Measured Outcome: </span>
               {cvBenchmark.honestAssessment}
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-xs font-mono tabular-nums">
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="font-sans text-slate-400">Avg Wait (Sim / CV)</div>
-                <div className="mt-1 text-base font-semibold text-slate-100">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
+                <div className="font-sans text-[#94A3B8]">Avg Wait (Sim / CV)</div>
+                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
                   {cvBenchmark.simulationOnlyAdaptive.avgWaitSec}s /{' '}
-                  <span className="text-cyan-400">{cvBenchmark.cameraInformedAdaptive.avgWaitSec}s</span>
+                  <span className="text-[#22D3EE]">{cvBenchmark.cameraInformedAdaptive.avgWaitSec}s</span>
                 </div>
-                <div className="text-[11px] text-slate-500">Delta: {cvBenchmark.waitDeltaPct}%</div>
+                <div className="text-[11px] text-[#64748B]">Delta: {cvBenchmark.waitDeltaPct}%</div>
               </div>
 
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="font-sans text-slate-400">Travel Time (Sim / CV)</div>
-                <div className="mt-1 text-base font-semibold text-slate-100">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
+                <div className="font-sans text-[#94A3B8]">Travel Time (Sim / CV)</div>
+                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
                   {cvBenchmark.simulationOnlyAdaptive.avgTravelTimeSec}s /{' '}
-                  <span className="text-cyan-400">
-                    {cvBenchmark.cameraInformedAdaptive.avgTravelTimeSec}s
-                  </span>
+                  <span className="text-[#22D3EE]">{cvBenchmark.cameraInformedAdaptive.avgTravelTimeSec}s</span>
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  Delta: {cvBenchmark.travelTimeDeltaPct}%
-                </div>
+                <div className="text-[11px] text-[#64748B]">Delta: {cvBenchmark.travelTimeDeltaPct}%</div>
               </div>
 
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="font-sans text-slate-400">Throughput (Sim / CV)</div>
-                <div className="mt-1 text-base font-semibold text-slate-100">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
+                <div className="font-sans text-[#94A3B8]">Throughput (Sim / CV)</div>
+                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
                   {cvBenchmark.simulationOnlyAdaptive.completedTrips} /{' '}
-                  <span className="text-emerald-400">
-                    {cvBenchmark.cameraInformedAdaptive.completedTrips}
-                  </span>
+                  <span className="text-[#22C55E]">{cvBenchmark.cameraInformedAdaptive.completedTrips}</span>
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  Delta: {cvBenchmark.throughputDeltaPct}%
-                </div>
+                <div className="text-[11px] text-[#64748B]">Delta: {cvBenchmark.throughputDeltaPct}%</div>
               </div>
 
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="font-sans text-slate-400">Max Queue (Sim / CV)</div>
-                <div className="mt-1 text-base font-semibold text-slate-100">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
+                <div className="font-sans text-[#94A3B8]">Max Queue (Sim / CV)</div>
+                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
                   {cvBenchmark.simulationOnlyAdaptive.maxQueue} /{' '}
                   {cvBenchmark.cameraInformedAdaptive.maxQueue}
                 </div>
-                <div className="text-[11px] text-slate-500">
+                <div className="text-[11px] text-[#64748B]">
                   Delta: {cvBenchmark.queueDelta >= 0 ? `+${cvBenchmark.queueDelta}` : cvBenchmark.queueDelta}
                 </div>
               </div>
 
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="font-sans text-slate-400">Spillback Events</div>
-                <div className="mt-1 text-base font-semibold text-slate-100">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
+                <div className="font-sans text-[#94A3B8]">Spillback Events</div>
+                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
                   {cvBenchmark.simulationOnlyAdaptive.spillbackEvents} /{' '}
                   {cvBenchmark.cameraInformedAdaptive.spillbackEvents}
                 </div>
-                <div className="text-[11px] text-slate-500">
-                  Events: {cvBenchmark.telemetryEventsReplayed} ({cvBenchmark.telemetrySource})
+                <div className="text-[11px] text-[#64748B]">
+                  Events: {cvBenchmark.telemetryEventsReplayed}
                 </div>
               </div>
             </div>
 
-            <div className="h-60">
+            <div className="h-60 min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={cvBenchmark.timeSeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
-                  <XAxis dataKey="step" stroke="#64748B" fontSize={11} />
-                  <YAxis stroke="#64748B" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0F172A',
-                      border: '1px solid #1E293B',
-                      fontSize: '12px',
-                    }}
-                  />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
+                  <XAxis dataKey="step" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
                   <Legend wrapperStyle={{ fontSize: '12px' }} />
                   <Area
                     type="monotone"
                     dataKey="simAdaptiveWait"
                     name="Simulation-Only Adaptive Wait (s)"
-                    stroke="#38BDF8"
-                    fill="#38BDF8"
+                    stroke={CHART_THEME.colors.blue}
+                    fill={CHART_THEME.colors.blue}
                     fillOpacity={0.14}
                   />
                   <Area
                     type="monotone"
                     dataKey="cvAdaptiveWait"
                     name="Camera-Informed Adaptive Wait (s)"
-                    stroke="#22D3EE"
-                    fill="#22D3EE"
+                    stroke={CHART_THEME.colors.cyan}
+                    fill={CHART_THEME.colors.cyan}
                     fillOpacity={0.18}
                   />
                 </AreaChart>
@@ -680,257 +810,220 @@ export function AnalyticsPage({
             </div>
           </div>
         )}
-      </div>
+      </SectionCard>
 
       {/* Module 6: Traffic Prediction Accuracy Engine */}
-      <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-cyan-400" />
-              <h3 className="text-sm font-semibold text-slate-100">
-                Traffic Prediction Accuracy Engine (Observed vs. Predicted)
-              </h3>
-            </div>
-            <div className="text-xs text-slate-400 mt-0.5">
-              Strict timestamp &amp; horizon matching (15s / 30s / 60s) · Zero-actual values safely excluded from MAPE
-            </div>
-          </div>
-
-          {user && accuracyReport && accuracyReport.overall.matchedSamples > 0 ? (
+      <SectionCard
+        title={
+          <span className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-[#22D3EE]" />
+            <span>Traffic Prediction Accuracy Engine (Observed vs. Predicted)</span>
+          </span>
+        }
+        subtitle={`Strict timestamp & horizon matching (${horizonFilter}s selected) · Zero-actual values excluded from MAPE`}
+        right={
+          user && accuracyReport && accuracyReport.overall.matchedSamples > 0 ? (
             <button
               type="button"
               disabled={savingEval}
               onClick={handleSavePredictionEvaluation}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium disabled:opacity-50"
+              className={BUTTON_PRIMARY}
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{savingEval ? 'Saving...' : 'Save Evaluation to PostgreSQL'}</span>
+              <span>{savingEval ? 'Saving...' : 'Save Evaluation to Cloud SQL'}</span>
             </button>
           ) : (
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-[#64748B]">
               {user
                 ? 'Waiting for matched predictions past 15s horizon...'
                 : 'Sign in to archive accuracy evaluations'}
             </span>
-          )}
-        </div>
-
+          )
+        }
+      >
         {evalFeedback && (
-          <div
-            className={`rounded-md border px-3 py-2 text-xs flex items-center gap-2 ${
-              evalFeedback.type === 'error'
-                ? 'border-red-800/70 bg-red-950/40 text-red-200'
-                : 'border-emerald-800/60 bg-emerald-950/30 text-emerald-200'
-            }`}
-          >
-            {evalFeedback.type === 'error' ? (
-              <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-red-400" />
-            ) : (
-              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-            )}
-            <span>{evalFeedback.text}</span>
-          </div>
+          <NoticeBanner tone={evalFeedback.type}>{evalFeedback.text}</NoticeBanner>
         )}
 
         {!accuracyReport || accuracyReport.overall.matchedSamples === 0 ? (
-          <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-md space-y-1">
-            <div className="text-slate-300 font-medium">
-              No matched prediction-to-observation pairs available yet
-            </div>
-            <div>
-              Pending predictions: {accuracyReport?.overall.pendingPredictions ?? 0}. Accuracy is
-              computed strictly once target horizons (15s / 30s / 60s) are observed — never from
-              unmatched predictions.
-            </div>
-          </div>
+          <EmptyState
+            title="No matched prediction-to-observation pairs available yet"
+            description={`Pending predictions: ${accuracyReport?.overall.pendingPredictions ?? 0}. Accuracy is computed strictly once target horizons (15s / 30s / 60s) are observed.`}
+          />
         ) : (
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 font-mono tabular-nums">
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="font-sans text-slate-400">Matched Pairs</div>
-                <div className="mt-1 text-base font-semibold text-slate-100">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
+                <div className="font-sans text-[#94A3B8]">Matched Pairs</div>
+                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
                   {accuracyReport.overall.matchedSamples}
                 </div>
-                <div className="text-[11px] text-slate-500">
+                <div className="text-[11px] text-[#64748B]">
                   Pending: {accuracyReport.overall.pendingPredictions}
                 </div>
               </div>
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="font-sans text-slate-400">Overall MAE</div>
-                <div className="mt-1 text-base font-semibold text-sky-400">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
+                <div className="font-sans text-[#94A3B8]">Overall MAE</div>
+                <div className="mt-1 text-base font-semibold text-[#22D3EE]">
                   {accuracyReport.overall.mae !== null ? `${accuracyReport.overall.mae} veh` : 'N/A'}
                 </div>
               </div>
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="font-sans text-slate-400">Overall RMSE</div>
-                <div className="mt-1 text-base font-semibold text-cyan-400">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
+                <div className="font-sans text-[#94A3B8]">Overall RMSE</div>
+                <div className="mt-1 text-base font-semibold text-[#3B82F6]">
                   {accuracyReport.overall.rmse !== null ? `${accuracyReport.overall.rmse} veh` : 'N/A'}
                 </div>
               </div>
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="font-sans text-slate-400">Zero-Safe MAPE</div>
-                <div className="mt-1 text-base font-semibold text-amber-300">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
+                <div className="font-sans text-[#94A3B8]">Zero-Safe MAPE</div>
+                <div className="mt-1 text-base font-semibold text-[#F59E0B]">
                   {accuracyReport.overall.mapePct !== null
                     ? `${accuracyReport.overall.mapePct}%`
                     : 'N/A'}
                 </div>
-                <div className="text-[10px] text-slate-500">
+                <div className="text-[10px] text-[#64748B]">
                   Excl. {accuracyReport.overall.excludedZeroActuals} zero actuals
                 </div>
               </div>
-              <div className="bg-[#0B1120] border border-slate-800 rounded-md p-3">
-                <div className="font-sans text-slate-400">Prediction Bias</div>
-                <div className="mt-1 text-base font-semibold text-slate-100">
+              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
+                <div className="font-sans text-[#94A3B8]">Prediction Bias</div>
+                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
                   {accuracyReport.overall.bias !== null
                     ? `${accuracyReport.overall.bias >= 0 ? '+' : ''}${accuracyReport.overall.bias}`
                     : 'N/A'}
                 </div>
-                <div className="text-[10px] text-slate-500 capitalize">
+                <div className="text-[10px] text-[#64748B] capitalize">
                   {accuracyReport.overall.biasDirection.replace('_', ' ')}
                 </div>
               </div>
             </div>
 
-            <div className="rounded-md bg-[#0B1120] border border-slate-800 px-3.5 py-2.5 text-slate-300">
+            <div className="rounded-lg bg-[#0B1220] border border-[#22304D] px-3.5 py-2.5 text-[#94A3B8]">
               {accuracyReport.comparisonSummary}
-              {accuracyReport.overall.mapeNote && (
-                <div className="text-[11px] text-slate-500 mt-1">
-                  {accuracyReport.overall.mapeNote}
-                </div>
-              )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {/* Horizon Breakdown */}
-              <div className="rounded-md bg-[#0B1120] border border-slate-800 p-3.5 space-y-2">
-                <div className="font-semibold text-slate-200">Accuracy by Forecast Horizon</div>
-                <table className="w-full text-left border-collapse text-[11px] font-mono">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-slate-400">
-                      <th className="py-1.5 pr-2 font-sans">Horizon</th>
-                      <th className="py-1.5 px-2 text-right">Pairs</th>
-                      <th className="py-1.5 px-2 text-right">MAE</th>
-                      <th className="py-1.5 px-2 text-right">RMSE</th>
-                      <th className="py-1.5 pl-2 text-right">Bias</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60">
-                    {accuracyReport.byHorizon.map((h) => (
-                      <tr key={h.horizonSec}>
-                        <td className="py-1.5 pr-2 text-slate-200">{h.horizonSec}s</td>
-                        <td className="py-1.5 px-2 text-right text-slate-300">
-                          {h.metrics.matchedSamples}
-                        </td>
-                        <td className="py-1.5 px-2 text-right text-sky-400">
-                          {h.metrics.mae !== null ? h.metrics.mae : 'N/A'}
-                        </td>
-                        <td className="py-1.5 px-2 text-right text-cyan-400">
-                          {h.metrics.rmse !== null ? h.metrics.rmse : 'N/A'}
-                        </td>
-                        <td className="py-1.5 pl-2 text-right text-slate-300">
-                          {h.metrics.bias !== null ? h.metrics.bias : 'N/A'}
-                        </td>
+              <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3.5 space-y-2.5">
+                <div className="font-semibold text-[var(--uf-text-primary)]">Accuracy by Forecast Horizon</div>
+                <DataTableContainer>
+                  <table className="w-full text-left border-collapse text-[11px] font-mono">
+                    <thead className={TABLE_HEAD_CLS}>
+                      <tr>
+                        <th className={TABLE_TH_CLS}>Horizon</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>Pairs</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>MAE</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>RMSE</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>Bias</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {accuracyReport.byHorizon.map((h) => (
+                        <tr
+                          key={h.horizonSec}
+                          className={`${TABLE_TR_CLS} ${h.horizonSec === horizonFilter ? 'bg-[var(--uf-raised)]/70' : ''}`}
+                        >
+                          <td className={`${TABLE_TD_CLS} tabular-nums`}>{h.horizonSec}s</td>
+                          <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-text-secondary)]`}>
+                            {h.metrics.matchedSamples}
+                          </td>
+                          <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-accent)]`}>
+                            {h.metrics.mae !== null ? h.metrics.mae : 'N/A'}
+                          </td>
+                          <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[#3B82F6]`}>
+                            {h.metrics.rmse !== null ? h.metrics.rmse : 'N/A'}
+                          </td>
+                          <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-text-secondary)]`}>
+                            {h.metrics.bias !== null ? h.metrics.bias : 'N/A'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </DataTableContainer>
               </div>
 
-              {/* Camera-Informed vs Simulation-Only */}
-              <div className="rounded-md bg-[#0B1120] border border-slate-800 p-3.5 space-y-2">
-                <div className="font-semibold text-slate-200">
+              <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3.5 space-y-2.5">
+                <div className="font-semibold text-[var(--uf-text-primary)]">
                   Camera-Informed vs. Simulation-Only Accuracy
                 </div>
-                <table className="w-full text-left border-collapse text-[11px] font-mono">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-slate-400">
-                      <th className="py-1.5 pr-2 font-sans">Source</th>
-                      <th className="py-1.5 px-2 text-right">Pairs</th>
-                      <th className="py-1.5 px-2 text-right">MAE</th>
-                      <th className="py-1.5 px-2 text-right">RMSE</th>
-                      <th className="py-1.5 pl-2 text-right">MAPE</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60">
-                    <tr>
-                      <td className="py-1.5 pr-2 font-sans text-cyan-400">Camera-Informed (CV)</td>
-                      <td className="py-1.5 px-2 text-right text-slate-300">
-                        {accuracyReport.cameraInformed.matchedSamples}
-                      </td>
-                      <td className="py-1.5 px-2 text-right text-slate-200">
-                        {accuracyReport.cameraInformed.mae !== null
-                          ? accuracyReport.cameraInformed.mae
-                          : 'N/A'}
-                      </td>
-                      <td className="py-1.5 px-2 text-right text-slate-200">
-                        {accuracyReport.cameraInformed.rmse !== null
-                          ? accuracyReport.cameraInformed.rmse
-                          : 'N/A'}
-                      </td>
-                      <td className="py-1.5 pl-2 text-right text-slate-300">
-                        {accuracyReport.cameraInformed.mapePct !== null
-                          ? `${accuracyReport.cameraInformed.mapePct}%`
-                          : 'N/A'}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td className="py-1.5 pr-2 font-sans text-sky-400">Simulation-Only</td>
-                      <td className="py-1.5 px-2 text-right text-slate-300">
-                        {accuracyReport.simulationOnly.matchedSamples}
-                      </td>
-                      <td className="py-1.5 px-2 text-right text-slate-200">
-                        {accuracyReport.simulationOnly.mae !== null
-                          ? accuracyReport.simulationOnly.mae
-                          : 'N/A'}
-                      </td>
-                      <td className="py-1.5 px-2 text-right text-slate-200">
-                        {accuracyReport.simulationOnly.rmse !== null
-                          ? accuracyReport.simulationOnly.rmse
-                          : 'N/A'}
-                      </td>
-                      <td className="py-1.5 pl-2 text-right text-slate-300">
-                        {accuracyReport.simulationOnly.mapePct !== null
-                          ? `${accuracyReport.simulationOnly.mapePct}%`
-                          : 'N/A'}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+                <DataTableContainer>
+                  <table className="w-full text-left border-collapse text-[11px] font-mono">
+                    <thead className={TABLE_HEAD_CLS}>
+                      <tr>
+                        <th className={TABLE_TH_CLS}>Source</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>Pairs</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>MAE</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>RMSE</th>
+                        <th className={`${TABLE_TH_CLS} text-right`}>MAPE</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr className={TABLE_TR_CLS}>
+                        <td className={`${TABLE_TD_CLS} font-sans text-[var(--uf-accent)]`}>Camera-Informed (CV)</td>
+                        <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-text-secondary)]`}>
+                          {accuracyReport.cameraInformed.matchedSamples}
+                        </td>
+                        <td className={`${TABLE_TD_CLS} text-right tabular-nums`}>
+                          {accuracyReport.cameraInformed.mae ?? 'N/A'}
+                        </td>
+                        <td className={`${TABLE_TD_CLS} text-right tabular-nums`}>
+                          {accuracyReport.cameraInformed.rmse ?? 'N/A'}
+                        </td>
+                        <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-text-secondary)]`}>
+                          {accuracyReport.cameraInformed.mapePct !== null
+                            ? `${accuracyReport.cameraInformed.mapePct}%`
+                            : 'N/A'}
+                        </td>
+                      </tr>
+                      <tr className={TABLE_TR_CLS}>
+                        <td className={`${TABLE_TD_CLS} font-sans text-[#F59E0B]`}>Simulation-Only</td>
+                        <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-text-secondary)]`}>
+                          {accuracyReport.simulationOnly.matchedSamples}
+                        </td>
+                        <td className={`${TABLE_TD_CLS} text-right tabular-nums`}>
+                          {accuracyReport.simulationOnly.mae ?? 'N/A'}
+                        </td>
+                        <td className={`${TABLE_TD_CLS} text-right tabular-nums`}>
+                          {accuracyReport.simulationOnly.rmse ?? 'N/A'}
+                        </td>
+                        <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-text-secondary)]`}>
+                          {accuracyReport.simulationOnly.mapePct !== null
+                            ? `${accuracyReport.simulationOnly.mapePct}%`
+                            : 'N/A'}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </DataTableContainer>
               </div>
             </div>
 
             {savedEvaluations.length > 0 && (
-              <div className="text-[11px] text-slate-400">
-                Persisted accuracy evaluations in Cloud SQL PostgreSQL: {savedEvaluations.length} (latest MAE:{' '}
+              <div className="text-[11px] font-mono text-[#94A3B8]">
+                Persisted evaluations in Cloud SQL: {savedEvaluations.length} (latest MAE:{' '}
                 {savedEvaluations[0].mae ?? 'N/A'}, matched pairs: {savedEvaluations[0].matchedSamples}).
               </div>
             )}
           </div>
         )}
-      </div>
+      </SectionCard>
 
       {/* Module 6: Advanced 4-Way Benchmark Comparison */}
-      <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
-              <h3 className="text-sm font-semibold text-slate-100">
-                4-Way Controller Benchmark (Fixed vs. Sim-Adaptive vs. Camera-Adaptive vs. Optimized)
-              </h3>
-            </div>
-            <div className="text-xs text-slate-400 mt-0.5">
-              Identical Bhopal seed, arrival schedule, emergency dispatch &amp; telemetry replay · Full multi-metric trade-off &amp; 0-violation safety audit
-            </div>
-          </div>
-
+      <SectionCard
+        title={
+          <span className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#22C55E]" />
+            <span>4-Way Controller Benchmark (Fixed vs. Sim-Adaptive vs. Camera-Adaptive vs. Optimized)</span>
+          </span>
+        }
+        subtitle="Identical Bhopal seed, arrival schedule, emergency dispatch & 0-violation safety audit"
+        right={
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={runningFourWay}
               onClick={() => handleRunFourWayBenchmark(false)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium disabled:opacity-50"
+              className={BUTTON_PRIMARY}
             >
               <FlaskConical className="w-3.5 h-3.5" />
               <span>{runningFourWay ? 'Running 4-Way...' : 'Run 4-Way Benchmark'}</span>
@@ -939,47 +1032,43 @@ export function AnalyticsPage({
               type="button"
               disabled={runningFourWay || recordedCvTrace.length === 0}
               onClick={() => handleRunFourWayBenchmark(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium disabled:opacity-50"
+              className={BUTTON_SECONDARY}
             >
-              <Video className="w-3.5 h-3.5" />
+              <Video className="w-3.5 h-3.5 text-[#22D3EE]" />
               <span>4-Way Replay ({recordedCvTrace.length} CV)</span>
             </button>
           </div>
-        </div>
-
-        {fourWayError && <div className="text-xs text-red-400">{fourWayError}</div>}
+        }
+      >
+        {fourWayError && <NoticeBanner tone="error">{fourWayError}</NoticeBanner>}
 
         {!fourWayResult ? (
-          <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-md">
-            Execute the 4-way benchmark to compare Fixed-Time, Simulation-Only Adaptive,
-            Camera-Informed Adaptive (v0), and Optimized Camera-Informed (
-            <span className="font-mono text-cyan-300">
-              {snapshot?.explainableAi?.activeConfigVersion ?? 'v0-baseline'}
-            </span>
-            ) on an identical seeded scenario.
-          </div>
+          <EmptyState
+            title="4-way benchmark not yet executed"
+            description={`Compare Fixed-Time, Sim-Adaptive, Camera-Adaptive (v0), and Optimized Camera-Informed (${snapshot?.explainableAi?.activeConfigVersion ?? 'v0-baseline'}).`}
+          />
         ) : (
           <div className="space-y-4 text-xs">
-            <div className="rounded-md bg-[#0B1120] border border-slate-800 p-3.5 space-y-1.5">
-              <div className="text-slate-200 leading-relaxed">{fourWayResult.tradeoffAssessment}</div>
-              <div className="text-[11px] text-slate-500">{fourWayResult.nonRealWorldDisclaimer}</div>
+            <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-1">
+              <div className="text-[#E6EDF7] leading-relaxed">{fourWayResult.tradeoffAssessment}</div>
+              <div className="text-[11px] text-[#64748B]">{fourWayResult.nonRealWorldDisclaimer}</div>
             </div>
 
-            <div className="overflow-x-auto">
+            <DataTableContainer>
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-800 bg-[#0D1424] text-slate-400">
-                    <th className="py-2 px-3 font-medium">Controller</th>
-                    <th className="py-2 px-3 font-medium text-right">Avg Wait</th>
-                    <th className="py-2 px-3 font-medium text-right">Avg Travel</th>
-                    <th className="py-2 px-3 font-medium text-right">Throughput</th>
-                    <th className="py-2 px-3 font-medium text-right">Spillback</th>
-                    <th className="py-2 px-3 font-medium text-right">Mean/Max Q</th>
-                    <th className="py-2 px-3 font-medium text-right">Pred MAE</th>
-                    <th className="py-2 px-3 font-medium text-right">Safety Viol.</th>
+                <thead className={TABLE_HEAD_CLS}>
+                  <tr>
+                    <th className={TABLE_TH_CLS}>Controller</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Avg Wait</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Avg Travel</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Throughput</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Spillback</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Mean/Max Q</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Pred MAE</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Safety Viol.</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums">
+                <tbody className="font-mono tabular-nums">
                   {(
                     [
                       'fixed',
@@ -993,170 +1082,147 @@ export function AnalyticsPage({
                       (c) => c.controllerKey === key,
                     );
                     return (
-                      <tr key={key}>
-                        <td className="py-2.5 px-3 font-sans">
-                          <div className="font-medium text-slate-100">{m.label}</div>
-                          <div className="text-[10px] font-mono text-slate-500">
+                      <tr key={key} className={TABLE_TR_CLS}>
+                        <td className={`${TABLE_TD_CLS} font-sans`}>
+                          <div className="font-medium text-[var(--uf-text-primary)]">{m.label}</div>
+                          <div className="text-[10px] font-mono text-[var(--uf-text-muted)]">
                             {m.configVersion} · {m.completedTrips} trips
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-right text-slate-200">
+                        <td className={`${TABLE_TD_CLS} text-right`}>
                           <div>{m.avgWaitSec}s</div>
                           {key !== 'fixed' && cmp && (
-                            <div className="text-[10px] text-slate-400">
+                            <div className="text-[10px] text-[var(--uf-text-secondary)]">
                               {cmp.waitDeltaVsFixedPct >= 0 ? '+' : ''}
                               {cmp.waitDeltaVsFixedPct}%
                             </div>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-slate-200">
+                        <td className={`${TABLE_TD_CLS} text-right`}>
                           <div>{m.avgTravelTimeSec}s</div>
                           {key !== 'fixed' && cmp && (
-                            <div className="text-[10px] text-slate-400">
+                            <div className="text-[10px] text-[var(--uf-text-secondary)]">
                               {cmp.travelTimeDeltaVsFixedPct >= 0 ? '+' : ''}
                               {cmp.travelTimeDeltaVsFixedPct}%
                             </div>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-sky-400">
+                        <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-accent)]`}>
                           <div>{m.throughputVehPerHour} v/h</div>
                           {key !== 'fixed' && cmp && (
-                            <div className="text-[10px] text-slate-400">
+                            <div className="text-[10px] text-[var(--uf-text-secondary)]">
                               {cmp.throughputDeltaVsFixedPct >= 0 ? '+' : ''}
                               {cmp.throughputDeltaVsFixedPct}%
                             </div>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-slate-300">
+                        <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>
                           {m.spillbackEvents}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-slate-300">
+                        <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>
                           {m.meanQueue} / {m.maxQueue}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-cyan-400">
+                        <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-accent)]`}>
                           {m.predictionMae !== null ? m.predictionMae : 'N/A'}
                         </td>
-                        <td
-                          className={`py-2.5 px-3 text-right font-semibold ${
-                            m.safetyAudit.totalViolations === 0
-                              ? 'text-emerald-400'
-                              : 'text-red-400'
-                          }`}
-                        >
-                          {m.safetyAudit.totalViolations}
+                        <td className={`${TABLE_TD_CLS} text-right`}>
+                          <StatusBadge tone={m.safetyAudit.totalViolations === 0 ? 'good' : 'critical'}>
+                            {m.safetyAudit.totalViolations}
+                          </StatusBadge>
                         </td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
-            </div>
+            </DataTableContainer>
 
-            <div className="h-64">
+            <div className="h-64 min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={fourWayResult.timeSeries}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
-                  <XAxis dataKey="step" stroke="#64748B" fontSize={11} />
-                  <YAxis stroke="#64748B" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0F172A',
-                      border: '1px solid #1E293B',
-                      fontSize: '12px',
-                    }}
-                  />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
+                  <XAxis dataKey="step" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
                   <Legend wrapperStyle={{ fontSize: '11px' }} />
-                  <Line type="monotone" dataKey="fixedWait" name="Fixed Wait (s)" stroke="#F59E0B" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="simAdaptiveWait" name="Sim-Adaptive Wait (s)" stroke="#38BDF8" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="cameraAdaptiveWait" name="Camera-Adaptive v0 Wait (s)" stroke="#22D3EE" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="optimizedCameraWait" name="Optimized Camera Wait (s)" stroke="#10B981" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="fixedWait" name="Fixed Wait (s)" stroke={CHART_THEME.colors.amber} strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="simAdaptiveWait" name="Sim-Adaptive Wait (s)" stroke={CHART_THEME.colors.blue} strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="cameraAdaptiveWait" name="Camera-Adaptive v0 Wait (s)" stroke={CHART_THEME.colors.cyan} strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="optimizedCameraWait" name="Optimized Camera Wait (s)" stroke={CHART_THEME.colors.green} strokeWidth={2} dot={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           </div>
         )}
-      </div>
+      </SectionCard>
 
       {/* Module 7: Multi-Seed, Multi-Demand 4-Controller Network-Wide Benchmark */}
-      <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-cyan-400" />
-              <h3 className="text-sm font-semibold text-slate-100">
-                Multi-Seed Network-Wide Cooperative Benchmark (Module 7)
-              </h3>
-            </div>
-            <div className="text-xs text-slate-400 mt-0.5">
-              3 seeds (202604–202606) × 2 demand levels (1.0x, 1.4x) comparing Fixed-Time,
-              Individual Adaptive, Camera-Informed Adaptive, and Cooperative Multi-Intersection
-              Control under identical arrivals &amp; emergencies · Reports mean ± stdDev (never single-seed claims)
-            </div>
-          </div>
-
+      <SectionCard
+        title={
+          <span className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#22D3EE]" />
+            <span>Multi-Seed Network-Wide Cooperative Benchmark</span>
+          </span>
+        }
+        subtitle="3 seeds (202604–202606) × 2 demand levels reporting mean ± stdDev (never single-seed claims)"
+        right={
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={runningNetBench}
               onClick={() => void handleRunNetworkBenchmark()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-medium disabled:opacity-50"
+              className={BUTTON_PRIMARY}
             >
               <FlaskConical className="w-3.5 h-3.5" />
-              <span>{runningNetBench ? 'Running 6 Scenarios × 4...' : 'Run Multi-Seed Network Benchmark'}</span>
+              <span>{runningNetBench ? 'Running 6 Scenarios × 4...' : 'Run Multi-Seed Benchmark'}</span>
             </button>
             {user && netBenchResult && (
               <button
                 type="button"
                 disabled={savingNetBench}
                 onClick={() => void handleSaveNetworkBenchmark()}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium disabled:opacity-50"
+                className={BUTTON_SECONDARY}
               >
-                <Save className="w-3.5 h-3.5" />
-                <span>{savingNetBench ? 'Saving...' : 'Save to PostgreSQL'}</span>
+                <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+                <span>{savingNetBench ? 'Saving...' : 'Save to Cloud SQL'}</span>
               </button>
             )}
           </div>
-        </div>
-
-        {netBenchError && <div className="text-xs text-red-400">{netBenchError}</div>}
-        {netBenchNotice && <div className="text-xs text-emerald-400">{netBenchNotice}</div>}
+        }
+      >
+        {netBenchError && <NoticeBanner tone="error">{netBenchError}</NoticeBanner>}
+        {netBenchNotice && <NoticeBanner tone="success">{netBenchNotice}</NoticeBanner>}
 
         {!netBenchResult ? (
-          <div className="py-8 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-md space-y-1">
-            <div className="text-slate-300 font-medium">
-              No multi-seed network-wide benchmark executed yet
-            </div>
-            <div>
-              Runs 24 deterministic simulations (3 seeds × 2 demands × 4 controllers) with full FSM
-              &amp; starvation safety verification. Persisted experiments in PostgreSQL:{' '}
-              {savedNetworkExperiments.length}.
-            </div>
-          </div>
+          <EmptyState
+            title="No multi-seed network-wide benchmark executed yet"
+            description={`Runs 24 deterministic simulations (3 seeds × 2 demands × 4 controllers) with full FSM & starvation verification. Archived in Cloud SQL: ${savedNetworkExperiments.length}.`}
+          />
         ) : (
           <div className="space-y-4 text-xs">
-            <div className="rounded-md bg-[#0B1120] border border-slate-800 p-3.5 space-y-1.5">
-              <div className="text-slate-200 leading-relaxed">
+            <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-1">
+              <div className="text-[#E6EDF7] leading-relaxed">
                 {netBenchResult.multiMetricAssessment}
               </div>
-              <div className="text-[11px] text-slate-500">
+              <div className="text-[11px] text-[#64748B]">
                 {netBenchResult.nonRealWorldDisclaimer}
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <DataTableContainer>
               <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-800 bg-[#0D1424] text-slate-400">
-                    <th className="py-2 px-3 font-medium">Controller (n=6 runs)</th>
-                    <th className="py-2 px-3 font-medium text-right">Wait (mean ± σ)</th>
-                    <th className="py-2 px-3 font-medium text-right">Throughput (v/h)</th>
-                    <th className="py-2 px-3 font-medium text-right">Corridor Travel</th>
-                    <th className="py-2 px-3 font-medium text-right">Green Wave %</th>
-                    <th className="py-2 px-3 font-medium text-right">Spillback</th>
-                    <th className="py-2 px-3 font-medium text-right">Safety / Starv</th>
+                <thead className={TABLE_HEAD_CLS}>
+                  <tr>
+                    <th className={TABLE_TH_CLS}>Controller (n=6 runs)</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Wait (mean ± σ)</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Throughput (v/h)</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Corridor Travel</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Green Wave %</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Spillback</th>
+                    <th className={`${TABLE_TH_CLS} text-right`}>Safety / Starv</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums">
+                <tbody className="font-mono tabular-nums">
                   {(
                     netBenchResult.includedControllers ??
                     ([
@@ -1169,43 +1235,40 @@ export function AnalyticsPage({
                     .filter((key) => Boolean(netBenchResult.aggregates[key]))
                     .map((key) => {
                       const agg = netBenchResult.aggregates[key];
+                      const clean = agg.totalSafetyViolations === 0 && agg.totalStarvationViolations === 0;
                       return (
-                        <tr key={key}>
-                          <td className="py-2.5 px-3 font-sans font-medium text-slate-100">
+                        <tr key={key} className={TABLE_TR_CLS}>
+                          <td className={`${TABLE_TD_CLS} font-sans font-medium`}>
                             {agg.label}
                           </td>
-                          <td className="py-2.5 px-3 text-right text-slate-200">
+                          <td className={`${TABLE_TD_CLS} text-right`}>
                             {agg.avgWaitSec.mean}s ± {agg.avgWaitSec.stdDev}s
                           </td>
-                          <td className="py-2.5 px-3 text-right text-sky-400">
+                          <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-accent)]`}>
                             {agg.throughputVehPerHour.mean} ± {agg.throughputVehPerHour.stdDev}
                           </td>
-                          <td className="py-2.5 px-3 text-right text-slate-200">
+                          <td className={`${TABLE_TD_CLS} text-right`}>
                             {agg.corridorTravelTimeSec.mean}s ± {agg.corridorTravelTimeSec.stdDev}s
                           </td>
-                          <td className="py-2.5 px-3 text-right text-emerald-400">
+                          <td className={`${TABLE_TD_CLS} text-right text-[#22C55E]`}>
                             {agg.greenWaveProgressionPct.mean}%
                           </td>
-                          <td className="py-2.5 px-3 text-right text-slate-300">
+                          <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>
                             {agg.spillbackEvents.mean}
                           </td>
-                          <td
-                            className={`py-2.5 px-3 text-right font-semibold ${
-                              agg.totalSafetyViolations === 0 && agg.totalStarvationViolations === 0
-                                ? 'text-emerald-400'
-                                : 'text-red-400'
-                            }`}
-                          >
-                            {agg.totalSafetyViolations} / {agg.totalStarvationViolations}
+                          <td className={`${TABLE_TD_CLS} text-right`}>
+                            <StatusBadge tone={clean ? 'good' : 'critical'}>
+                              {agg.totalSafetyViolations} / {agg.totalStarvationViolations}
+                            </StatusBadge>
                           </td>
                         </tr>
                       );
                     })}
                 </tbody>
               </table>
-            </div>
+            </DataTableContainer>
 
-            <div className="h-56">
+            <div className="h-56 min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={(
@@ -1233,30 +1296,26 @@ export function AnalyticsPage({
                       greenWavePct: netBenchResult.aggregates[k].greenWaveProgressionPct.mean,
                     }))}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" />
-                  <XAxis dataKey="name" stroke="#64748B" fontSize={11} />
-                  <YAxis stroke="#64748B" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#0F172A',
-                      border: '1px solid #1E293B',
-                      fontSize: '12px',
-                    }}
-                  />
+                  <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
+                  <XAxis dataKey="name" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
+                  <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
                   <Legend wrapperStyle={{ fontSize: '11px' }} />
-                  <Bar dataKey="meanWait" name="Mean Wait (s)" fill="#F59E0B" radius={[3, 3, 0, 0]} />
+                  <Bar dataKey="meanWait" name="Mean Wait (s)" fill={CHART_THEME.colors.amber} radius={[4, 4, 0, 0]} />
                   <Bar
                     dataKey="greenWavePct"
                     name="Green-Wave Progression (%)"
-                    fill="#10B981"
-                    radius={[3, 3, 0, 0]}
+                    fill={CHART_THEME.colors.green}
+                    radius={[4, 4, 0, 0]}
                   />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
         )}
-      </div>
+      </SectionCard>
+        </>
+      )}
     </div>
   );
 }

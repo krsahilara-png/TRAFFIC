@@ -1,7 +1,19 @@
 import { useState } from 'react';
 import type { User } from 'firebase/auth';
-import { CheckCircle2, Save, Siren, XCircle } from 'lucide-react';
-import { DataProvenanceLine } from '../components/DataProvenanceLine.tsx';
+import { CheckCircle2, Map as MapIcon, Save, Siren, XCircle } from 'lucide-react';
+import {
+  BUTTON_GHOST,
+  BUTTON_SECONDARY,
+  ConfirmDialog,
+  EmptyState,
+  INPUT_CLS,
+  NoticeBanner,
+  PageHeader,
+  SectionCard,
+  SegmentedTabs,
+} from '../components/ui/ControlRoomPrimitives.tsx';
+import { EmergencyIntelligencePanel } from '../components/intelligence/EmergencyIntelligencePanel.tsx';
+import { useToast } from '../components/ui/ToastProvider.tsx';
 import {
   clearSimulationEmergency,
   dispatchSimulationEmergency,
@@ -16,6 +28,7 @@ import type {
   BhopalNetworkGraph,
   EmergencyDispatchRecord,
   NavSectionId,
+  RoutePrediction,
   SimulationSnapshot,
 } from '../types/traffic.ts';
 
@@ -27,6 +40,7 @@ interface EmergencyPageProps {
   persistedDispatches: EmergencyDispatchRecord[];
   persistedCorridorPlans?: EmergencyCorridorPlanRecord[];
   onRefreshDb: () => Promise<void>;
+  onShowRouteOnMap?: (route: RoutePrediction) => void;
   onNavigate: (section: NavSectionId) => void;
 }
 
@@ -38,8 +52,11 @@ export function EmergencyPage({
   persistedDispatches,
   persistedCorridorPlans = [],
   onRefreshDb,
+  onShowRouteOnMap,
   onNavigate,
 }: EmergencyPageProps) {
+  const { pushToast } = useToast();
+  const [activeTab, setActiveTab] = useState<'dispatch' | 'intelligence'>('dispatch');
   const [unitCode, setUnitCode] = useState('AMB-108-AIIMS');
   const [vehicleType, setVehicleType] = useState<'ambulance' | 'fire_tender' | 'police_escort'>('ambulance');
   const [originId, setOriginId] = useState('aiims-bhopal');
@@ -82,13 +99,19 @@ export function EmergencyPage({
           estimatedEtaSeconds: res.corridor.etaSeconds,
         });
         await onRefreshDb();
-        setNotice(`Green corridor dispatched for ${res.corridor.unitCode} and logged to PostgreSQL.`);
+        const msg = `Green corridor dispatched for ${res.corridor.unitCode} and logged to Cloud SQL.`;
+        setNotice(msg);
+        pushToast({ tone: 'success', title: 'Emergency corridor dispatched', detail: msg });
       } else {
-        setNotice(`Green corridor dispatched in live simulation for ${res.corridor.unitCode}.`);
+        const msg = `Green corridor dispatched in live simulation for ${res.corridor.unitCode}.`;
+        setNotice(msg);
+        pushToast({ tone: 'success', title: 'Green corridor dispatched (Sandbox)', detail: msg });
       }
       setUnitCode(`AMB-108-${Math.floor(100 + Math.random() * 899)}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to dispatch emergency corridor.');
+      const msg = err instanceof Error ? err.message : 'Failed to dispatch emergency corridor.';
+      setError(msg);
+      pushToast({ tone: 'error', title: 'Dispatch failed', detail: msg });
     } finally {
       setBusy(false);
     }
@@ -102,9 +125,13 @@ export function EmergencyPage({
       const res = await clearSimulationEmergency(id);
       onSnapshotUpdate(res.snapshot);
       setConfirmClearId(null);
-      setNotice('Emergency preemption corridor cleared and downstream signals returned to adaptive recovery.');
+      const msg = 'Emergency preemption corridor cleared and downstream signals returned to adaptive recovery.';
+      setNotice(msg);
+      pushToast({ tone: 'info', title: 'Corridor cleared', detail: msg });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to clear emergency corridor.');
+      const msg = err instanceof Error ? err.message : 'Failed to clear emergency corridor.';
+      setError(msg);
+      pushToast({ tone: 'error', title: 'Clear failed', detail: msg });
     } finally {
       setClearingId(null);
     }
@@ -128,9 +155,13 @@ export function EmergencyPage({
         recordedAtIso: plan.updatedAtIso,
       });
       await onRefreshDb();
-      setNotice(`Cooperative emergency corridor plan for ${plan.unitCode} archived to PostgreSQL.`);
+      const msg = `Cooperative emergency corridor plan for ${plan.unitCode} archived to Cloud SQL.`;
+      setNotice(msg);
+      pushToast({ tone: 'success', title: 'Corridor plan archived', detail: msg });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save emergency corridor plan.');
+      const msg = err instanceof Error ? err.message : 'Failed to save emergency corridor plan.';
+      setError(msg);
+      pushToast({ tone: 'error', title: 'Save failed', detail: msg });
     } finally {
       setSavingPlanId(null);
     }
@@ -141,299 +172,312 @@ export function EmergencyPage({
   const coopConflicts = snapshot?.cityWideCoordination?.emergencyConflicts ?? [];
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-slate-800 pb-5">
-        <h2 className="text-xl font-semibold text-slate-50">
-          Emergency Vehicle Preemption &amp; Recovery
-        </h2>
-        <p className="mt-1 text-sm text-slate-400 max-w-3xl">
-          Computes the fastest closure-aware A* corridor across Bhopal, preempts the next two
-          downstream junctions to GREEN along the approach axis, and transitions signals into a
-          controlled recovery window after passage.
-        </p>
-        <DataProvenanceLine
-          source="SIMULATED"
-          details={[
-            'Routing: A* Fastest Corridor',
-            `${activeEmergencies.filter((c) => c.status === 'active').length} active green corridors`,
-          ]}
-          className="mt-2"
+    <div className="space-y-5">
+      <ConfirmDialog
+        open={confirmClearId !== null}
+        title="Clear Emergency Preemption Corridor?"
+        description="This releases emergency signal preemption along the route and transitions downstream intersections into controlled adaptive recovery."
+        confirmLabel={clearingId ? 'Clearing...' : 'Clear Corridor'}
+        busy={clearingId !== null}
+        onConfirm={() => {
+          if (confirmClearId) void handleClear(confirmClearId);
+        }}
+        onCancel={() => setConfirmClearId(null)}
+      />
+      <PageHeader
+        title="Emergency Vehicle Preemption & Recovery"
+        description="Computes the fastest closure-aware A* corridor across Bhopal, preempts the next two downstream junctions along the approach axis, and transitions signals into a controlled recovery window."
+        meta={
+          <>
+            <span className="font-mono text-[#FBBF24]">SIMULATED TRAFFIC</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono text-[#FBBF24]">SHADOW MODE — NO ROADSIDE ACTUATION</span>
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedTabs
+              ariaLabel="Emergency view"
+              value={activeTab}
+              onChange={setActiveTab}
+              items={[
+                { id: 'dispatch', label: 'Dispatch & Active' },
+                { id: 'intelligence', label: 'Route Intelligence' },
+              ]}
+            />
+            <button
+              type="button"
+              onClick={() => onNavigate('map')}
+              className={BUTTON_SECONDARY}
+            >
+              <MapIcon className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <span>Track on Map</span>
+            </button>
+          </div>
+        }
+      />
+
+      {activeTab === 'intelligence' ? (
+        <EmergencyIntelligencePanel
+          network={network}
+          onShowRouteOnMap={onShowRouteOnMap}
+          onNavigate={onNavigate}
         />
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      ) : (
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Dispatch Form */}
-        <form
-          onSubmit={handleDispatch}
-          className="xl:col-span-5 rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4"
+        <SectionCard
+          className="xl:col-span-5"
+          title="Dispatch Green Corridor"
+          subtitle="Preempts downstream phases along fastest A* route"
         >
-          <h3 className="text-sm font-semibold text-slate-100">Dispatch Green Corridor</h3>
+          <form onSubmit={handleDispatch} className="space-y-4">
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="space-y-1 block">
+                  <span className="text-[#94A3B8]">Unit Callsign</span>
+                  <input
+                    type="text"
+                    required
+                    value={unitCode}
+                    onChange={(e) => setUnitCode(e.target.value)}
+                    className={`${INPUT_CLS} font-mono`}
+                  />
+                </label>
+                <label className="space-y-1 block">
+                  <span className="text-[#94A3B8]">Vehicle Class</span>
+                  <select
+                    value={vehicleType}
+                    onChange={(e) =>
+                      setVehicleType(e.target.value as 'ambulance' | 'fire_tender' | 'police_escort')
+                    }
+                    className={INPUT_CLS}
+                  >
+                    <option value="ambulance">Ambulance (108)</option>
+                    <option value="fire_tender">Fire Tender (101)</option>
+                    <option value="police_escort">Police Escort (100)</option>
+                  </select>
+                </label>
+              </div>
 
-          <div className="space-y-3 text-xs">
-            <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1 block">
-                <span className="text-slate-400">Unit Callsign</span>
-                <input
-                  type="text"
-                  required
-                  value={unitCode}
-                  onChange={(e) => setUnitCode(e.target.value)}
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100 font-mono"
-                />
-              </label>
-              <label className="space-y-1 block">
-                <span className="text-slate-400">Vehicle Class</span>
+                <span className="text-[#94A3B8]">Origin Junction</span>
                 <select
-                  value={vehicleType}
-                  onChange={(e) =>
-                    setVehicleType(e.target.value as 'ambulance' | 'fire_tender' | 'police_escort')
-                  }
-                  className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                  value={originId}
+                  onChange={(e) => setOriginId(e.target.value)}
+                  className={INPUT_CLS}
                 >
-                  <option value="ambulance">Ambulance (108)</option>
-                  <option value="fire_tender">Fire Tender (101)</option>
-                  <option value="police_escort">Police Escort (100)</option>
+                  {network.intersections.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name} ({n.area})
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="space-y-1 block">
+                <span className="text-[#94A3B8]">Destination Junction</span>
+                <select
+                  value={destinationId}
+                  onChange={(e) => setDestinationId(e.target.value)}
+                  className={INPUT_CLS}
+                >
+                  {network.intersections.map((n) => (
+                    <option key={n.id} value={n.id}>
+                      {n.name} ({n.area})
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>
 
-            <label className="space-y-1 block">
-              <span className="text-slate-400">Origin Junction</span>
-              <select
-                value={originId}
-                onChange={(e) => setOriginId(e.target.value)}
-                className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+            {error && <NoticeBanner tone="error">{error}</NoticeBanner>}
+            {notice && <NoticeBanner tone="success">{notice}</NoticeBanner>}
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="submit"
+                disabled={busy}
+                className="flex-1 min-h-[34px] inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-lg bg-[#EF4444] hover:bg-[#DC2626] text-white text-xs font-semibold transition-colors disabled:opacity-50"
               >
-                {network.intersections.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name} ({n.area})
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="space-y-1 block">
-              <span className="text-slate-400">Destination Junction</span>
-              <select
-                value={destinationId}
-                onChange={(e) => setDestinationId(e.target.value)}
-                className="w-full rounded-md bg-[#0B1120] border border-slate-700 px-3 py-2 text-slate-100"
+                <Siren className="w-4 h-4" />
+                <span>{busy ? 'Preempting...' : 'Activate Green Corridor'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('map')}
+                className={BUTTON_SECONDARY}
               >
-                {network.intersections.map((n) => (
-                  <option key={n.id} value={n.id}>
-                    {n.name} ({n.area})
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {error && <div className="text-xs text-red-400">{error}</div>}
-          {notice && <div className="text-xs text-emerald-400">{notice}</div>}
-
-          <div className="flex items-center gap-2.5">
-            <button
-              type="submit"
-              disabled={busy}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-red-600 hover:bg-red-500 text-white text-xs font-medium transition-colors disabled:opacity-50"
-            >
-              <Siren className="w-4 h-4" />
-              <span>{busy ? 'Preempting...' : 'Activate Green Corridor'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('map')}
-              className="px-3.5 py-2.5 rounded-md border border-slate-700 bg-[#0B1120] hover:bg-slate-800 text-xs text-slate-200 whitespace-nowrap"
-            >
-              Track on Map
-            </button>
-          </div>
-        </form>
+                Track on Map
+              </button>
+            </div>
+          </form>
+        </SectionCard>
 
         {/* Active Corridors & Persisted Dispatch Log */}
         <div className="xl:col-span-7 space-y-5">
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-100">Active Preempted Corridors</h3>
-              <span className="text-xs font-mono tabular-nums text-slate-400">
+          <SectionCard
+            title="Active Preempted Corridors"
+            right={
+              <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
                 {activeEmergencies.length} active
               </span>
-            </div>
-
+            }
+          >
             {activeEmergencies.length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-500">
-                No emergency vehicles are currently preempting Bhopal signals. Dispatch a unit on the
-                left to test look-ahead green preemption and recovery.
-              </div>
+              <EmptyState
+                title="No active emergency preemptions"
+                description="Dispatch an emergency unit on the left to test look-ahead green preemption and post-passage signal recovery."
+              />
             ) : (
               <div className="space-y-3">
                 {activeEmergencies.map((corridor) => (
                   <div
                     key={corridor.id}
-                    className="rounded-md bg-[#0B1120] border border-slate-800 p-4 space-y-2.5 text-xs"
+                    className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-2.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-semibold text-red-400">
+                        <span className="font-mono font-semibold text-[#EF4444]">
                           {corridor.unitCode}
                         </span>
-                        <span className="text-slate-500">·</span>
-                        <span className="text-slate-300 capitalize">
+                        <span className="text-[#64748B]">·</span>
+                        <span className="text-[#E6EDF7] capitalize">
                           {corridor.vehicleType.replace('_', ' ')}
                         </span>
-                        <span className="text-slate-500">·</span>
+                        <span className="text-[#64748B]">·</span>
                         <span
                           className={
-                            corridor.status === 'completed' ? 'text-emerald-400' : 'text-amber-400'
+                            corridor.status === 'completed' ? 'text-[#22C55E]' : 'text-[#F59E0B]'
                           }
                         >
                           {corridor.status === 'completed' ? 'Arrived / Recovering' : 'Preempting'}
                         </span>
                       </div>
 
-                      {confirmClearId === corridor.id ? (
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            disabled={clearingId === corridor.id}
-                            onClick={() => void handleClear(corridor.id)}
-                            className="px-2 py-1 rounded border border-red-800/70 bg-red-950/50 hover:bg-red-900/50 text-red-200 text-[11px] disabled:opacity-50"
-                          >
-                            {clearingId === corridor.id ? 'Clearing...' : 'Confirm Clear'}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={clearingId === corridor.id}
-                            onClick={() => setConfirmClearId(null)}
-                            className="px-2 py-1 rounded border border-slate-700 bg-[#111827] hover:bg-slate-800 text-slate-300 text-[11px]"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={clearingId !== null}
-                          onClick={() => setConfirmClearId(corridor.id)}
-                          className="inline-flex items-center gap-1 text-slate-400 hover:text-slate-100 disabled:opacity-50"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          <span>Clear</span>
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        disabled={clearingId !== null}
+                        onClick={() => setConfirmClearId(corridor.id)}
+                        className={BUTTON_GHOST}
+                      >
+                        <XCircle className="w-3.5 h-3.5 text-[#EF4444]" />
+                        <span>Clear</span>
+                      </button>
                     </div>
 
-                    <div className="text-slate-300">
+                    <div className="text-[#94A3B8]">
                       Route: {corridor.routeNodeIds.map(nameOf).join(' → ')}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-slate-400 font-mono tabular-nums">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[#94A3B8] font-mono tabular-nums">
                       <span>
                         Preempted ahead:{' '}
                         {corridor.preemptedIntersectionIds.length > 0
                           ? corridor.preemptedIntersectionIds.map(nameOf).join(', ')
                           : 'Final approach'}
                       </span>
-                      <span className="text-slate-200">ETA ~{corridor.etaSeconds}s</span>
+                      <span className="text-[#22D3EE]">ETA ~{corridor.etaSeconds}s</span>
                     </div>
                   </div>
                 ))}
               </div>
             )}
-          </div>
+          </SectionCard>
 
           {/* Module 7: Cooperative Sequential Emergency Schedule & Conflict Resolution */}
           {coopPlans.length > 0 && (
-            <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3 text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-slate-100">
-                  Cooperative Route-Aware Signal Schedule &amp; Conflict Resolution
-                </h3>
-                <span className="font-mono text-slate-400">
-                  {coopConflicts.length} conflicts resolved · {persistedCorridorPlans.length} plans archived
+            <SectionCard
+              title="Cooperative Route-Aware Signal Schedule & Conflict Resolution"
+              right={
+                <span className="font-mono text-xs text-[#94A3B8]">
+                  {coopConflicts.length} conflicts resolved · {persistedCorridorPlans.length} archived
                 </span>
-              </div>
-
-              {coopConflicts.map((c, idx) => (
-                <div
-                  key={`${c.intersectionId}-${idx}`}
-                  className="rounded-md bg-amber-950/40 border border-amber-800/70 p-2.5 text-amber-200"
-                >
-                  Conflict at {c.intersectionName}: {c.winningUnitCode} prioritized over{' '}
-                  {c.deferredUnitCode} (+{c.staggerDelaySec}s stagger). {c.reason}
-                </div>
-              ))}
-
-              <div className="space-y-2.5">
-                {coopPlans.map((plan) => (
+              }
+            >
+              <div className="space-y-3 text-xs">
+                {coopConflicts.map((c, idx) => (
                   <div
-                    key={plan.corridorId}
-                    className="rounded-md bg-[#0B1120] border border-slate-800 p-3 space-y-2"
+                    key={`${c.intersectionId}-${idx}`}
+                    className="rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/40 p-2.5 text-[#F59E0B]"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-semibold text-red-400">
-                        {plan.unitCode} · Remaining ETA {plan.totalRemainingEtaSec}s
-                        {plan.replannedDueToDisruption ? ' [Replanned]' : ''}
-                      </span>
-                      {user && (
-                        <button
-                          type="button"
-                          disabled={savingPlanId === plan.corridorId}
-                          onClick={() => void handleSaveCorridorPlan(plan)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-slate-700 bg-[#111827] hover:bg-slate-800 text-[11px] text-slate-200 disabled:opacity-50"
-                        >
-                          <Save className="w-3 h-3 text-emerald-400" />
-                          <span>Save Plan</span>
-                        </button>
-                      )}
-                    </div>
-                    <div className="space-y-1 font-mono text-[11px]">
-                      {plan.scheduleSteps.map((step) => (
-                        <div key={step.intersectionId} className="flex justify-between gap-2 text-slate-400">
-                          <span className="font-sans text-slate-200">
-                            {step.intersectionName} ({step.requiredAxis})
-                          </span>
-                          <span>
-                            {step.status} · t+{step.expectedArrivalSec}s [{step.earliestArrivalSec}–
-                            {step.latestArrivalSec}s] · Clr {step.clearanceRequiredSec}s
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    Conflict at {c.intersectionName}: {c.winningUnitCode} prioritized over{' '}
+                    {c.deferredUnitCode} (+{c.staggerDelaySec}s stagger). {c.reason}
                   </div>
                 ))}
+
+                <div className="space-y-2.5">
+                  {coopPlans.map((plan) => (
+                    <div
+                      key={plan.corridorId}
+                      className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-[#EF4444]">
+                          {plan.unitCode} · Remaining ETA {plan.totalRemainingEtaSec}s
+                          {plan.replannedDueToDisruption ? ' [Replanned]' : ''}
+                        </span>
+                        {user && (
+                          <button
+                            type="button"
+                            disabled={savingPlanId === plan.corridorId}
+                            onClick={() => void handleSaveCorridorPlan(plan)}
+                            className={BUTTON_SECONDARY}
+                          >
+                            <Save className="w-3 h-3 text-[#22C55E]" />
+                            <span>Save Plan</span>
+                          </button>
+                        )}
+                      </div>
+                      <div className="space-y-1 font-mono text-[11px]">
+                        {plan.scheduleSteps.map((step) => (
+                          <div key={step.intersectionId} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[#94A3B8]">
+                            <span className="font-sans text-[#E6EDF7]">
+                              {step.intersectionName} ({step.requiredAxis})
+                            </span>
+                            <span>
+                              {step.status} · t+{step.expectedArrivalSec}s [{step.earliestArrivalSec}–
+                              {step.latestArrivalSec}s] · Clr {step.clearanceRequiredSec}s
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
+            </SectionCard>
           )}
 
-          <div className="rounded-lg bg-[#111827] border border-slate-800 p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-100">
-                Persisted Dispatch History (PostgreSQL)
-              </h3>
-              <span className="text-xs text-slate-400">
+          <SectionCard
+            title="Persisted Dispatch History (Cloud SQL PostgreSQL)"
+            right={
+              <span className="text-xs font-mono text-[#94A3B8]">
                 {user ? `${persistedDispatches.length} records` : 'Sign in to view saved logs'}
               </span>
-            </div>
-
+            }
+          >
             {persistedDispatches.length === 0 ? (
-              <div className="py-5 text-xs text-slate-500">
-                {user
-                  ? 'No emergency corridors logged to PostgreSQL yet.'
-                  : 'Operator sign-in is required to persist and audit historical dispatches in PostgreSQL.'}
-              </div>
+              <EmptyState
+                title={user ? 'No archived dispatches' : 'Operator sign-in required'}
+                description={
+                  user
+                    ? 'No emergency corridors logged to Cloud SQL yet.'
+                    : 'Sign in with Google to persist and audit historical dispatches in Cloud SQL.'
+                }
+              />
             ) : (
-              <div className="divide-y divide-slate-800/70 text-xs">
+              <div className="divide-y divide-[#22304D]/60 text-xs">
                 {persistedDispatches.map((d) => (
                   <div key={d.id} className="py-2.5 flex items-center justify-between gap-3">
                     <div>
-                      <div className="font-mono text-slate-200 font-medium">{d.unitCode}</div>
-                      <div className="text-slate-400">
+                      <div className="font-mono text-[#E6EDF7] font-medium">{d.unitCode}</div>
+                      <div className="text-[#94A3B8]">
                         {nameOf(d.originId)} → {nameOf(d.destinationId)}
                       </div>
                     </div>
-                    <div className="text-right font-mono tabular-nums text-slate-400">
-                      <div className="inline-flex items-center gap-1 text-emerald-400">
+                    <div className="text-right font-mono tabular-nums text-[#94A3B8]">
+                      <div className="inline-flex items-center gap-1 text-[#22C55E]">
                         <CheckCircle2 className="w-3 h-3" />
                         <span>{Math.round(d.estimatedEtaSeconds)}s ETA</span>
                       </div>
@@ -442,9 +486,10 @@ export function EmergencyPage({
                 ))}
               </div>
             )}
-          </div>
+          </SectionCard>
         </div>
       </div>
+      )}
     </div>
   );
 }
