@@ -438,12 +438,12 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
           <SectionCard
             title={
               <span className="inline-flex items-center gap-2">
-                <Server className="w-4 h-4 text-[#22D3EE]" />
+                <Server className="w-4 h-4 text-[var(--uf-accent-bright)]" />
                 <span>Measured Subsystem Health Matrix</span>
               </span>
             }
             right={
-              <span className="text-[11px] font-mono text-[#64748B]">
+              <span className="text-[11px] font-mono text-[var(--uf-text-muted)]">
                 {healthReport?.measuredAtIso ?? ''}
               </span>
             }
@@ -475,7 +475,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
             <SectionCard
               title={
                 <span className="inline-flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#22C55E]" />
+                  <ShieldCheck className="w-4 h-4 text-[var(--uf-good-fg)]" />
                   <span>Production Readiness &amp; Provenance Matrix</span>
                 </span>
               }
@@ -562,18 +562,18 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
             }
           >
             {authProbe && (
-              <div className="rounded-lg bg-[#0B1220] border border-[#22C55E]/40 p-3 text-xs grid grid-cols-1 md:grid-cols-3 gap-2 font-mono">
+              <div className="rounded-lg bg-[var(--uf-bg)] border border-[#22C55E]/40 p-3 text-xs grid grid-cols-1 md:grid-cols-3 gap-2 font-mono">
                 <div>
-                  <span className="text-[#94A3B8]">Account: </span>
-                  <span className="text-[#22C55E]">{authProbe.email ?? authProbe.uid}</span>
+                  <span className="text-[var(--uf-text-secondary)]">Account: </span>
+                  <span className="text-[var(--uf-good-fg)]">{authProbe.email ?? authProbe.uid}</span>
                 </div>
                 <div>
-                  <span className="text-[#94A3B8]">Resolved DB Role: </span>
-                  <span className="text-[#E6EDF7] uppercase">{authProbe.role}</span>
+                  <span className="text-[var(--uf-text-secondary)]">Resolved DB Role: </span>
+                  <span className="text-[var(--uf-text-primary)] uppercase">{authProbe.role}</span>
                 </div>
                 <div>
-                  <span className="text-[#94A3B8]">Admin Gate: </span>
-                  <span className="text-[#E6EDF7]">{adminCheckSummary ?? 'Checked'}</span>
+                  <span className="text-[var(--uf-text-secondary)]">Admin Gate: </span>
+                  <span className="text-[var(--uf-text-primary)]">{adminCheckSummary ?? 'Checked'}</span>
                 </div>
               </div>
             )}
@@ -584,7 +584,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                   <span className="font-semibold text-[var(--uf-text-primary)]">
                     Firebase OAuth &amp; RBAC Lifecycle
                   </span>
-                  <span className="font-mono text-[10px] text-[#F59E0B]">
+                  <span className="font-mono text-[10px] text-[var(--uf-warning-fg)]">
                     MANUAL VERIFICATION REQUIRED
                   </span>
                 </div>
@@ -598,7 +598,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                         type="checkbox"
                         checked={Boolean(humanChecks[item.id])}
                         onChange={() => toggleHumanCheck(item.id)}
-                        className="mt-0.5 rounded border-[var(--uf-border)] bg-[var(--uf-raised)] accent-[#22D3EE]"
+                        className="mt-0.5 rounded border-[var(--uf-border)] bg-[var(--uf-raised)] accent-[var(--uf-primary)]"
                       />
                       <span>{item.label}</span>
                     </label>
@@ -623,7 +623,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                         type="checkbox"
                         checked={Boolean(humanChecks[item.id])}
                         onChange={() => toggleHumanCheck(item.id)}
-                        className="mt-0.5 rounded border-[var(--uf-border)] bg-[var(--uf-raised)] accent-[#22D3EE]"
+                        className="mt-0.5 rounded border-[var(--uf-border)] bg-[var(--uf-raised)] accent-[var(--uf-primary)]"
                       />
                       <span>{item.label}</span>
                     </label>
@@ -640,7 +640,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
         <SectionCard
           title={
             <span className="inline-flex items-center gap-2">
-              <Activity className="w-4 h-4 text-[#22D3EE]" />
+              <Activity className="w-4 h-4 text-[var(--uf-accent-bright)]" />
               <span>Runtime Latency &amp; Memory Telemetry (5s Sampling Ring Buffer)</span>
             </span>
           }
@@ -680,7 +680,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
         <div className="space-y-6">
           {!user ? (
             <SectionCard>
-              <p className="text-xs text-[#94A3B8]">
+              <p className="text-xs text-[var(--uf-text-secondary)]">
                 Sign in via Firebase Authentication in the top bar to inspect Cloud SQL operational alerts, threshold policies, and scrubbed error records.
               </p>
             </SectionCard>
@@ -689,7 +689,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
               <SectionCard
                 title="Active & Historical Operational Alerts"
                 right={
-                  <span className="text-[11px] text-[#94A3B8] font-mono tabular-nums">
+                  <span className="text-[11px] text-[var(--uf-text-secondary)] font-mono tabular-nums">
                     {alerts.length} alert record(s)
                   </span>
                 }
@@ -747,7 +747,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                                   type="button"
                                   disabled={busyAction === `resolve-${al.id}`}
                                   onClick={() => void handleResolveAlert(al.id)}
-                                  className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg border border-[#22C55E]/50 bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#22C55E] text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
+                                  className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg border border-[#22C55E]/50 bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[var(--uf-good-fg)] text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
                                 >
                                   Resolve
                                 </button>
@@ -765,7 +765,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                 <SectionCard
                   title="Configurable Alert Thresholds"
                   right={
-                    <span className="text-[11px] text-[#94A3B8]">
+                    <span className="text-[11px] text-[var(--uf-text-secondary)]">
                       {userRole === 'admin'
                         ? 'Administrator edit enabled'
                         : 'Read-only (admin role required to modify)'}
@@ -774,7 +774,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                 >
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                     <label className="space-y-1">
-                      <span className="text-[#94A3B8] block">Max DB Latency (ms)</span>
+                      <span className="text-[var(--uf-text-secondary)] block">Max DB Latency (ms)</span>
                       <input
                         type="number"
                         disabled={userRole !== 'admin'}
@@ -787,7 +787,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-[#94A3B8] block">Max WS Disconnects/min</span>
+                      <span className="text-[var(--uf-text-secondary)] block">Max WS Disconnects/min</span>
                       <input
                         type="number"
                         disabled={userRole !== 'admin'}
@@ -803,7 +803,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-[#94A3B8] block">Max Prediction MAE</span>
+                      <span className="text-[var(--uf-text-secondary)] block">Max Prediction MAE</span>
                       <input
                         type="number"
                         step="0.5"
@@ -817,7 +817,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                       />
                     </label>
                     <label className="space-y-1">
-                      <span className="text-[#94A3B8] block">Max Sim Tick (ms)</span>
+                      <span className="text-[var(--uf-text-secondary)] block">Max Sim Tick (ms)</span>
                       <input
                         type="number"
                         disabled={userRole !== 'admin'}
@@ -849,13 +849,13 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
               <SectionCard
                 title={
                   <span className="inline-flex items-center gap-2">
-                    <Terminal className="w-4 h-4 text-[#F59E0B]" />
+                    <Terminal className="w-4 h-4 text-[var(--uf-warning-fg)]" />
                     <span>Structured Error Tracker (Credentials &amp; Tokens Scrubbed)</span>
                   </span>
                 }
               >
                 {errors.length === 0 ? (
-                  <p className="text-xs text-[#94A3B8]">No scrubbed operational errors recorded.</p>
+                  <p className="text-xs text-[var(--uf-text-secondary)]">No scrubbed operational errors recorded.</p>
                 ) : (
                   <div className="space-y-2">
                     {errors.map((err) => (
@@ -907,7 +907,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
         <SectionCard
           title={
             <span className="inline-flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[#22C55E]" />
+              <ShieldCheck className="w-4 h-4 text-[var(--uf-good-fg)]" />
               <span>Cloud SQL Audit Log ({userRole === 'admin' ? 'All Operators' : 'My Operator Scope'})</span>
             </span>
           }
@@ -915,7 +915,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
             <div className="flex flex-wrap items-center gap-3">
               {user && auditLogs.length > 0 && (
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-[var(--uf-text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="search"
                     value={auditQuery}
@@ -925,27 +925,27 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                   />
                 </div>
               )}
-              <span className="text-[11px] font-mono text-[#94A3B8]">
+              <span className="text-[11px] font-mono text-[var(--uf-text-secondary)]">
                 {filteredAuditLogs.length} / {auditLogs.length} event(s)
               </span>
             </div>
           }
         >
           {!user ? (
-            <p className="text-xs text-[#94A3B8]">
+            <p className="text-xs text-[var(--uf-text-secondary)]">
               Sign in to inspect your role-scoped Cloud SQL audit trail.
             </p>
           ) : auditLogs.length === 0 ? (
-            <p className="text-xs text-[#94A3B8]">
+            <p className="text-xs text-[var(--uf-text-secondary)]">
               No persisted operational or governance audit events recorded yet.
             </p>
           ) : filteredAuditLogs.length === 0 ? (
-            <div className="py-6 text-center text-xs text-[#94A3B8] space-y-2">
+            <div className="py-6 text-center text-xs text-[var(--uf-text-secondary)] space-y-2">
               <div>No audit events match "{auditQuery}".</div>
               <button
                 type="button"
                 onClick={() => setAuditQuery('')}
-                className="text-[#22D3EE] hover:underline"
+                className="text-[var(--uf-accent-bright)] hover:underline"
               >
                 Clear search
               </button>
@@ -972,7 +972,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                         {log.actorEmail}{' '}
                         <span className="font-mono text-[11px] text-[var(--uf-text-muted)]">({log.actorRole})</span>
                       </td>
-                      <td className={`${TABLE_TD_CLS} font-mono text-[#22D3EE]`}>{log.action}</td>
+                      <td className={`${TABLE_TD_CLS} font-mono text-[var(--uf-accent-bright)]`}>{log.action}</td>
                       <td className={`${TABLE_TD_CLS} font-mono text-[var(--uf-text-secondary)]`}>
                         {log.entityType}
                         {log.entityId ? `#${log.entityId}` : ''}
@@ -992,7 +992,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
         <SectionCard
           title={
             <span className="inline-flex items-center gap-2">
-              <Database className="w-4 h-4 text-[#22C55E]" />
+              <Database className="w-4 h-4 text-[var(--uf-good-fg)]" />
               <span>Cloud SQL PostgreSQL Backup &amp; Recovery Readiness (Read-Only Probe)</span>
             </span>
           }
@@ -1027,7 +1027,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
             </div>
             <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-1">
               <div className="text-[var(--uf-text-secondary)]">Backup &amp; PITR Evidence</div>
-              <div className="font-mono text-[#FCA5A5] font-semibold">
+              <div className="font-mono text-[var(--uf-error-fg)] font-semibold">
                 Backup: {backupReport?.lastVerifiedBackupStatus ?? 'UNAVAILABLE'}
               </div>
               <div className="text-[11px] text-[var(--uf-text-secondary)]">
@@ -1037,7 +1037,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
             </div>
             <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-1">
               <div className="text-[var(--uf-text-secondary)]">Policy Targets (Not Guarantees)</div>
-              <div className="font-mono tabular-nums text-[#F59E0B] font-semibold">
+              <div className="font-mono tabular-nums text-[var(--uf-warning-fg)] font-semibold">
                 RPO ≤ {backupReport?.rpoTargetMinutes ?? 15}m · RTO ≤{' '}
                 {backupReport?.rtoTargetMinutes ?? 30}m
               </div>
@@ -1103,10 +1103,10 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
             )}
 
           <div className="space-y-2">
-            <h4 className="text-xs font-semibold text-[#E6EDF7]">
+            <h4 className="text-xs font-semibold text-[var(--uf-text-primary)]">
               Safe Non-Production Restore Verification Runbook
             </h4>
-            <ul className="space-y-1.5 text-xs text-[#94A3B8] font-mono">
+            <ul className="space-y-1.5 text-xs text-[var(--uf-text-secondary)] font-mono">
               {(backupReport?.nonProductionRestoreRunbook ?? []).map((step, i) => (
                 <li key={i}>{step}</li>
               ))}
@@ -1116,26 +1116,26 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
           {(backupReport?.downtimeConsiderations?.length ||
             backupReport?.dataLossLimitations?.length ||
             backupReport?.humanApprovalPrerequisites?.length) && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs pt-2 border-t border-[#22304D]">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs pt-2 border-t border-[var(--uf-border)]">
               <div className="space-y-1.5">
-                <h4 className="font-semibold text-[#E6EDF7]">Downtime Expectations</h4>
-                <ul className="space-y-1 text-[#94A3B8] list-disc pl-4">
+                <h4 className="font-semibold text-[var(--uf-text-primary)]">Downtime Expectations</h4>
+                <ul className="space-y-1 text-[var(--uf-text-secondary)] list-disc pl-4">
                   {(backupReport?.downtimeConsiderations ?? []).map((item, idx) => (
                     <li key={idx}>{item}</li>
                   ))}
                 </ul>
               </div>
               <div className="space-y-1.5">
-                <h4 className="font-semibold text-[#E6EDF7]">Data-Loss Limitations</h4>
-                <ul className="space-y-1 text-[#94A3B8] list-disc pl-4">
+                <h4 className="font-semibold text-[var(--uf-text-primary)]">Data-Loss Limitations</h4>
+                <ul className="space-y-1 text-[var(--uf-text-secondary)] list-disc pl-4">
                   {(backupReport?.dataLossLimitations ?? []).map((item, idx) => (
                     <li key={idx}>{item}</li>
                   ))}
                 </ul>
               </div>
               <div className="space-y-1.5">
-                <h4 className="font-semibold text-[#E6EDF7]">Human Approval Gates</h4>
-                <ul className="space-y-1 text-[#94A3B8] list-disc pl-4">
+                <h4 className="font-semibold text-[var(--uf-text-primary)]">Human Approval Gates</h4>
+                <ul className="space-y-1 text-[var(--uf-text-secondary)] list-disc pl-4">
                   {(backupReport?.humanApprovalPrerequisites ?? []).map((item, idx) => (
                     <li key={idx}>{item}</li>
                   ))}

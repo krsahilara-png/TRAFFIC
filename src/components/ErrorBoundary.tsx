@@ -45,25 +45,25 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   public override render(): ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="rounded-lg bg-[#111A2E] border border-[#EF4444]/50 p-6 max-w-2xl space-y-4">
-          <div className="flex items-center gap-2 text-[#EF4444] text-sm font-semibold">
+        <div className="rounded-lg bg-[var(--uf-card)] border border-[#EF4444]/50 p-6 max-w-2xl space-y-4">
+          <div className="flex items-center gap-2 text-[var(--uf-error-fg)] text-sm font-semibold">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>
               Module encountered a runtime error
               {this.props.sectionName ? ` (${this.props.sectionName})` : ''}
             </span>
           </div>
-          <p className="text-xs text-[#94A3B8] leading-relaxed">
+          <p className="text-xs text-[var(--uf-text-secondary)] leading-relaxed">
             Other UrbanFlow modules and the live simulation backend remain unaffected. Retry rendering
             this view or select another workspace from the sidebar.
           </p>
-          <div className="text-xs font-mono text-[#FCA5A5] bg-[#0B1220] border border-[#22304D] rounded-lg px-3 py-2 break-words">
+          <div className="text-xs font-mono text-[var(--uf-error-fg)] bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg px-3 py-2 break-words">
             {this.state.errorMessage}
           </div>
           <button
             type="button"
             onClick={this.handleReset}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#22D3EE] hover:bg-[#06B6D4] text-[#0B1220] text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[var(--uf-primary)] hover:bg-[var(--uf-primary-hover)] text-[var(--uf-on-primary)] text-xs font-semibold transition-colors"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Retry View</span>

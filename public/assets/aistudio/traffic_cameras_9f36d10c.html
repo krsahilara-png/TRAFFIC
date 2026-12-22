@@ -1,0 +1,526 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Traffic Cameras &amp; Vision Lab — UrbanFlow Government Portal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#001428',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0F2942',
+        'light-on-primary-container': '#E9F1FF',
+        'light-secondary': '#974800',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE4',
+        'light-on-secondary-container': '#652E00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF9FB',
+        'light-on-background': '#1B1C1E',
+        'light-surface': '#FAF9FB',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3F5',
+        'light-surface-container': '#EFEDF0',
+        'light-surface-container-high': '#E9E8EA',
+        'light-surface-container-highest': '#E3E2E4',
+        'light-on-surface': '#1B1C1E',
+        'light-surface-variant': '#E0E2EA',
+        'light-on-surface-variant': '#43474D',
+        'light-outline': '#74777E',
+        'light-outline-variant': '#C3C6CE',
+        'dark-primary': '#1677FF',
+        'dark-on-primary': '#131313',
+        'dark-primary-container': '#1D4ED8',
+        'dark-on-primary-container': '#DBEAFE',
+        'dark-secondary': '#13B8A6',
+        'dark-on-secondary': '#042F2E',
+        'dark-secondary-container': '#11423E',
+        'dark-on-secondary-container': '#99F6E4',
+        'dark-error': '#F87171',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FECACA',
+        'dark-background': '#101827',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#101827',
+        'dark-surface-container-lowest': '#182438',
+        'dark-surface-container-low': '#182438',
+        'dark-surface-container': '#182438',
+        'dark-surface-container-high': '#202F45',
+        'dark-surface-container-highest': '#202F45',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-variant': '#202F45',
+        'dark-on-surface-variant': '#A7B4C8',
+        'dark-outline': '#3B4D6B',
+        'dark-outline-variant': '#2A3B55',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex bg-dark-surface text-dark-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent Left Navigation Sidebar (17 Routes · 6 Groups) -->
+    <aside id="portal-sidebar" class="hidden lg:flex lg:flex-col w-64 shrink-0 min-h-[1024px] bg-dark-surface-container-lowest border-r border-dark-outline-variant" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="h-16 px-gutter-md border-b border-dark-outline-variant flex items-center gap-gutter-sm shrink-0">
+        <div class="w-9 h-9 rounded bg-dark-primary-container text-dark-on-primary-container flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">account_balance</span>
+        </div>
+        <div class="min-w-0">
+          <div class="font-headline text-title-md text-dark-on-surface leading-tight" data-design-text-token="title-md">UrbanFlow</div>
+          <div class="font-body text-label-sm text-dark-on-surface-variant" data-design-text-token="label-sm">Bhopal Traffic Portal</div>
+        </div>
+      </div>
+
+      <nav aria-label="Primary navigation" class="flex-1 overflow-y-auto px-gutter-sm py-gutter-md flex flex-col gap-gutter-md">
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Overview</div>
+          <a href="../overview/BhopalTrafficDashboard.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">dashboard</span>
+            <span class="font-body text-body-sm" data-design-text-token="body-sm">Overview Command Center</span>
+          </a>
+        </div>
+
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Traffic Network</div>
+          <ul class="flex flex-col gap-gutter-xs">
+            <li><a href="../map/TrafficMap.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">map</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Traffic Map</span></a></li>
+            <li><a href="../junctions/Junctions.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">fork_right</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Intersections</span></a></li>
+            <li><a href="../cameras/TrafficCameras.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded bg-dark-primary-container text-dark-on-primary-container"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">videocam</span><span class="font-label text-label-lg" data-design-text-token="label-lg">Traffic Cameras</span></a></li>
+            <li><a href="../signals/SignalTimings.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">traffic</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Signal Intelligence</span></a></li>
+            <li><a href="../corridors/CorridorFlow.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">hub</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Corridor Coordination</span></a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">AI Intelligence</div>
+          <ul class="flex flex-col gap-gutter-xs">
+            <li><a href="../forecasts/TrafficForecasts.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">trending_up</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Network Intelligence</span></a></li>
+            <li><a href="../emergency/EmergencyRoutes.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">emergency</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Emergency Intelligence</span></a></li>
+            <li><a href="../routes/RoutePlanner.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">alt_route</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Route Planner</span></a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Simulation &amp; Twin</div>
+          <ul class="flex flex-col gap-gutter-xs">
+            <li><a href="../digital-twin/DigitalTwin.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">view_in_ar</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Digital Twin</span></a></li>
+            <li><a href="../simulator/TrafficSimulator.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">tune</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Simulation</span></a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Analytics &amp; Reports</div>
+          <ul class="flex flex-col gap-gutter-xs">
+            <li><a href="../reports/TrafficReports.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">bar_chart</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Executive Analytics</span></a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">System &amp; Operations</div>
+          <ul class="flex flex-col gap-gutter-xs">
+            <li><a href="../system/SystemStatus.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">dns</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Operations</span></a></li>
+            <li><a href="../pilot-operations/PilotOperations.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">verified_user</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Pilot Operations</span></a></li>
+            <li><a href="../command-shell/CommandShell.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">terminal</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Command Shell</span></a></li>
+            <li><a href="../cities/Cities.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">location_city</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Cities</span></a></li>
+            <li><a href="../settings/Settings.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">settings</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Settings</span></a></li>
+          </ul>
+        </div>
+      </nav>
+
+      <div class="p-gutter-md border-t border-dark-outline-variant bg-dark-surface-variant">
+        <div class="font-label text-label-sm text-dark-on-surface" data-design-text-token="label-sm">Bhopal City Network</div>
+        <div class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">14 Intersections · 20 Segments · 5 Zones</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Header -->
+      <header class="sticky top-0 z-20 h-16 bg-dark-surface-container-lowest border-b border-dark-outline-variant px-gutter-md lg:px-gutter-lg flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <button type="button" onclick="document.getElementById(&#39;portal-sidebar&#39;).classList.toggle(&#39;hidden&#39;)" aria-label="Toggle navigation" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded border border-dark-outline-variant bg-dark-surface-variant text-dark-on-surface">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">menu</span>
+          </button>
+          <span class="font-body text-body-sm text-dark-on-surface-variant hidden md:inline" data-design-text-token="body-sm">Bhopal Smart City</span>
+          <span class="text-dark-outline-variant hidden md:inline" aria-hidden="true">/</span>
+          <span class="font-title text-title-md text-dark-on-surface truncate" data-design-text-token="title-md">Traffic Cameras &amp; Vision Lab</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <label class="hidden sm:inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-dark-outline-variant bg-dark-surface-variant">
+            <span class="material-symbols-outlined text-body-md text-dark-secondary" aria-hidden="true">location_city</span>
+            <select aria-label="Select city" class="border-0 bg-transparent p-0 pr-6 font-label text-label-lg text-dark-on-surface focus:ring-0">
+              <option value="bhopal" class="bg-dark-surface-container-lowest">Bhopal (Operational)</option>
+              <option value="indore" class="bg-dark-surface-container-lowest">Indore (Test)</option>
+              <option value="jaipur" class="bg-dark-surface-container-lowest">Jaipur (Test)</option>
+            </select>
+          </label>
+          <span role="status" class="hidden md:inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-dark-error-container text-dark-on-error-container">
+            <span class="material-symbols-outlined text-label-sm" aria-hidden="true">link_off</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">RTSP/ONVIF: Not Connected</span>
+          </span>
+          <span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-dark-secondary-container text-dark-on-secondary-container">
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">YOLOv8n Ready</span>
+          </span>
+        </div>
+      </header>
+
+      <!-- Vision Pipeline Status Strip -->
+      <div class="bg-dark-surface-variant border-b border-dark-outline-variant px-gutter-md lg:px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <span class="font-label text-label-sm text-dark-secondary uppercase tracking-wider shrink-0" data-design-text-token="label-sm">MP4 Vision Pipeline</span>
+          <span class="text-dark-outline-variant shrink-0" aria-hidden="true">|</span>
+          <span class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">
+            Uploaded MP4 processing · Model: <strong class="text-dark-on-surface">YOLOv8n ONNX</strong> · Latency: <strong class="text-dark-secondary tabular-nums">18 ms/frame</strong> · Shadow Mode recommendations only
+          </span>
+        </div>
+        <span class="font-mono text-label-sm text-dark-on-surface-variant tabular-nums shrink-0" data-design-text-token="label-sm">Session: MP4-BPL-0419 · Browser Inference</span>
+      </div>
+
+      <!-- Main Camera Detection Content -->
+      <main class="flex-1 p-gutter-md lg:p-gutter-lg max-w-7xl w-full mx-auto flex flex-col gap-gutter-lg">
+
+        <!-- Title & MP4 Upload / Export Controls -->
+        <section class="flex flex-col md:flex-row md:items-center md:justify-between gap-gutter-md">
+          <div>
+            <h1 class="font-headline text-headline-lg text-dark-on-surface" data-design-text-token="headline-lg">Traffic Camera Vision &amp; MP4 Lab</h1>
+            <p class="font-body text-body-md text-dark-on-surface-variant max-w-prose" data-design-text-token="body-md">
+              Upload recorded MP4 intersection footage for client-side YOLOv8n vehicle detection, track IDs, directional crossing counts, and Shadow Mode signal suggestions.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-gutter-sm shrink-0">
+            <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-dark-primary text-dark-on-primary hover:opacity-90 font-label text-label-lg" data-design-text-token="label-lg">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">upload_file</span>
+              Upload MP4 Video
+            </button>
+            <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-sm rounded bg-dark-surface-variant border border-dark-outline-variant hover:bg-dark-surface-container-lowest font-label text-label-lg text-dark-on-surface" data-design-text-token="label-lg">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">data_object</span>
+              JSON Export
+            </button>
+            <button type="button" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-sm rounded bg-dark-surface-variant border border-dark-outline-variant hover:bg-dark-surface-container-lowest font-label text-label-lg text-dark-on-surface" data-design-text-token="label-lg">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">description</span>
+              TXT Export
+            </button>
+          </div>
+        </section>
+
+        <!-- Vision Runtime Telemetry Strip (4 Cards) -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter-md">
+          <article class="bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Model &amp; Inference</span>
+            <div class="font-headline text-headline-md text-dark-secondary" data-design-text-token="headline-md">YOLOv8n Loaded</div>
+            <div class="font-body text-body-sm text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">28.4 FPS · 18 ms latency</div>
+          </article>
+          <article class="bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Active Session</span>
+            <div class="font-headline text-headline-md text-dark-on-surface truncate" data-design-text-token="headline-md">board_office_peak.mp4</div>
+            <div class="font-body text-body-sm text-dark-on-surface-variant tabular-nums" data-design-text-token="body-sm">Frame 1,842 / 3,600 (51%)</div>
+          </article>
+          <article class="bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Detected &amp; Tracked</span>
+            <div class="font-headline text-headline-md text-dark-on-surface tabular-nums" data-design-text-token="headline-md">1,420 Crossings</div>
+            <div class="font-body text-body-sm text-dark-secondary tabular-nums" data-design-text-token="body-sm">48 active tracks · 94.2% conf</div>
+          </article>
+          <article class="bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Live Roadside Feeds</span>
+            <div class="font-headline text-headline-md text-dark-error" data-design-text-token="headline-md">Not Connected</div>
+            <div class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">RTSP/ONVIF bridge offline · MP4 only</div>
+          </article>
+        </section>
+
+        <!-- Large Video/Detection Overlay + Pipeline Controls -->
+        <section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-md items-stretch">
+
+          <!-- Left: Large Annotated MP4 Detection Canvas -->
+          <article class="xl:col-span-8 bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md overflow-hidden flex flex-col">
+            <div class="px-gutter-md py-gutter-sm border-b border-dark-outline-variant bg-dark-surface-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div class="flex items-center gap-gutter-sm">
+                <span class="font-label text-label-lg text-dark-on-surface" data-design-text-token="label-lg">CAM-01 · Board Office Square (MP4)</span>
+                <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-dark-secondary-container text-dark-on-secondary-container font-label text-label-sm" data-design-text-token="label-sm">Tracking Active</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-gutter-xs">
+                <button type="button" class="px-gutter-sm py-1 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm" data-design-text-token="label-sm">Auto-Stream: ON</button>
+                <button type="button" class="px-gutter-sm py-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant text-dark-on-surface font-label text-label-sm" data-design-text-token="label-sm">Calibration</button>
+                <button type="button" class="px-gutter-sm py-1 rounded bg-dark-surface-container-lowest border border-dark-outline-variant text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">Fallback Testing</button>
+              </div>
+            </div>
+
+            <div class="bg-dark-surface p-gutter-md">
+              <svg viewBox="0 0 680 360" class="w-full h-80 lg:h-96 rounded border border-dark-outline-variant bg-dark-surface" role="img" aria-label="Annotated MP4 traffic video frame with bounding boxes, track IDs, and counting lines">
+                <rect width="680" height="360" fill="#0F172A"></rect>
+                <polygon points="100,360 250,35 430,35 580,360" fill="#1E293B"></polygon>
+                <line x1="340" y1="35" x2="340" y2="360" stroke="#F59E0B" stroke-width="2" stroke-dasharray="12 10"></line>
+
+                <!-- Counting Lines (Northbound & Southbound) -->
+                <line x1="150" y1="165" x2="530" y2="165" stroke="#13B8A6" stroke-width="2" stroke-dasharray="6 4"></line>
+                <rect x="442" y="144" width="88" height="18" rx="4" fill="#11423E"></rect>
+                <text x="486" y="157" fill="#99F6E4" font-size="10" font-family="Instrument Sans" font-weight="600" text-anchor="middle">Line A · North</text>
+
+                <line x1="125" y1="245" x2="555" y2="245" stroke="#1677FF" stroke-width="2.5"></line>
+                <rect x="454" y="224" width="100" height="18" rx="4" fill="#1D4ED8"></rect>
+                <text x="504" y="237" fill="#DBEAFE" font-size="10" font-family="Instrument Sans" font-weight="600" text-anchor="middle">Line B · South</text>
+
+                <!-- Trajectories -->
+                <polyline points="235,120 245,165 255,215" fill="none" stroke="#38BDF8" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.8"></polyline>
+                <polyline points="385,295 395,245 402,195" fill="none" stroke="#13B8A6" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.8"></polyline>
+
+                <!-- Detected Vehicle Bounding Boxes + Track IDs -->
+                <g>
+                  <rect x="215" y="175" width="74" height="50" rx="3" fill="none" stroke="#38BDF8" stroke-width="2"></rect>
+                  <rect x="215" y="159" width="84" height="16" rx="2" fill="#0284C7"></rect>
+                  <text x="219" y="171" fill="#FFFFFF" font-size="10" font-family="Red Hat Mono">ID#14 Car 0.94</text>
+                </g>
+                <g>
+                  <rect x="355" y="122" width="56" height="42" rx="3" fill="none" stroke="#FBBF24" stroke-width="2"></rect>
+                  <rect x="355" y="106" width="88" height="16" rx="2" fill="#B45309"></rect>
+                  <text x="359" y="118" fill="#FFFFFF" font-size="10" font-family="Red Hat Mono">ID#21 Bike 0.91</text>
+                </g>
+                <g>
+                  <rect x="250" y="258" width="92" height="68" rx="3" fill="none" stroke="#13B8A6" stroke-width="2"></rect>
+                  <rect x="250" y="242" width="88" height="16" rx="2" fill="#0F766E"></rect>
+                  <text x="254" y="254" fill="#FFFFFF" font-size="10" font-family="Red Hat Mono">ID#08 Bus 0.97</text>
+                </g>
+                <g>
+                  <rect x="395" y="250" width="70" height="52" rx="3" fill="none" stroke="#38BDF8" stroke-width="2"></rect>
+                  <rect x="395" y="234" width="84" height="16" rx="2" fill="#0284C7"></rect>
+                  <text x="399" y="246" fill="#FFFFFF" font-size="10" font-family="Red Hat Mono">ID#19 Car 0.89</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="px-gutter-md py-gutter-sm border-t border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div class="flex flex-wrap items-center gap-gutter-xs">
+                <button type="button" class="px-gutter-sm py-gutter-xs rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm" data-design-text-token="label-sm">CAM-01 Board Office</button>
+                <button type="button" class="px-gutter-sm py-gutter-xs rounded border border-dark-outline-variant text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">CAM-02 MP Nagar</button>
+                <button type="button" class="px-gutter-sm py-gutter-xs rounded border border-dark-outline-variant text-dark-on-surface-variant font-label text-label-sm" data-design-text-token="label-sm">CAM-03 Nadra Bus Stand</button>
+              </div>
+              <button type="button" class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-dark-on-primary-container hover:underline" data-design-text-token="label-sm">
+                <span class="material-symbols-outlined text-body-sm" aria-hidden="true">history</span>
+                Recommendation History (6)
+              </button>
+            </div>
+          </article>
+
+          <!-- Right: Vehicle Breakdown & Shadow Mode Advisory -->
+          <article class="xl:col-span-4 bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <header>
+              <h2 class="font-headline text-headline-md text-dark-on-surface" data-design-text-token="headline-md">Detection Metrics</h2>
+              <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Classified crossings in current MP4 session</p>
+            </header>
+
+            <div class="grid grid-cols-2 gap-gutter-sm">
+              <div class="p-gutter-sm rounded bg-dark-surface-variant border border-dark-outline-variant">
+                <div class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Two-Wheelers</div>
+                <div class="font-headline text-headline-md text-dark-on-surface tabular-nums" data-design-text-token="headline-md">684</div>
+              </div>
+              <div class="p-gutter-sm rounded bg-dark-surface-variant border border-dark-outline-variant">
+                <div class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Cars &amp; Taxis</div>
+                <div class="font-headline text-headline-md text-dark-on-surface tabular-nums" data-design-text-token="headline-md">542</div>
+              </div>
+              <div class="p-gutter-sm rounded bg-dark-surface-variant border border-dark-outline-variant">
+                <div class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Buses &amp; Auto</div>
+                <div class="font-headline text-headline-md text-dark-on-surface tabular-nums" data-design-text-token="headline-md">148</div>
+              </div>
+              <div class="p-gutter-sm rounded bg-dark-surface-variant border border-dark-outline-variant">
+                <div class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Trucks</div>
+                <div class="font-headline text-headline-md text-dark-on-surface tabular-nums" data-design-text-token="headline-md">46</div>
+              </div>
+            </div>
+
+            <div class="p-gutter-md rounded bg-warning-container text-on-warning-container flex flex-col gap-gutter-xs">
+              <div class="font-label text-label-lg" data-design-text-token="label-lg">Shadow Mode Signal Advice</div>
+              <p class="font-body text-body-sm" data-design-text-token="body-sm">
+                Northbound queue +42%: recommend +13s green phase (55s total). Advisory only — no roadside actuation.
+              </p>
+            </div>
+
+            <div class="mt-auto border-t border-dark-outline-variant pt-gutter-sm flex items-center justify-between">
+              <span class="font-mono text-mono-sm text-dark-on-surface-variant" data-design-text-token="mono-sm">RTSP/ONVIF: Not Connected</span>
+              <span class="font-label text-label-sm text-dark-secondary" data-design-text-token="label-sm">Local MP4 Mode</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- 4-Tab Vision Analytics Panel -->
+        <section class="bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+          <div class="flex flex-wrap items-center gap-gutter-xs border-b border-dark-outline-variant pb-gutter-sm" role="tablist">
+            <button type="button" onclick="switchCamTab(&#39;demand&#39;, this)" class="cam-tab px-gutter-md py-gutter-xs rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-lg" data-design-text-token="label-lg">Four-Way Demand &amp; Queue</button>
+            <button type="button" onclick="switchCamTab(&#39;trajectories&#39;, this)" class="cam-tab px-gutter-md py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant font-label text-label-lg" data-design-text-token="label-lg">Vehicle Trajectories</button>
+            <button type="button" onclick="switchCamTab(&#39;matrix&#39;, this)" class="cam-tab px-gutter-md py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant font-label text-label-lg" data-design-text-token="label-lg">Crossing Matrix &amp; History</button>
+            <button type="button" onclick="switchCamTab(&#39;overview&#39;, this)" class="cam-tab px-gutter-md py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant font-label text-label-lg" data-design-text-token="label-lg">Multi-Camera Overview</button>
+          </div>
+
+          <!-- Tab 1: Four-Way Demand & Queue -->
+          <div id="tab-demand" class="cam-panel grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+            <div class="p-gutter-md rounded bg-dark-surface border border-dark-outline-variant flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between"><span class="font-label text-label-lg text-dark-on-surface">North (MP Nagar)</span><span class="font-mono text-mono-sm text-dark-error">42%</span></div>
+              <div class="w-full h-2 rounded-full bg-dark-surface-variant"><div class="h-full bg-dark-error rounded-full w-2/5"></div></div>
+              <span class="font-body text-body-sm text-dark-on-surface-variant">Est. queue: 19 vehicles</span>
+            </div>
+            <div class="p-gutter-md rounded bg-dark-surface border border-dark-outline-variant flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between"><span class="font-label text-label-lg text-dark-on-surface">South (Habibganj)</span><span class="font-mono text-mono-sm text-amber-400">28%</span></div>
+              <div class="w-full h-2 rounded-full bg-dark-surface-variant"><div class="h-full bg-amber-400 rounded-full w-1/3"></div></div>
+              <span class="font-body text-body-sm text-dark-on-surface-variant">Est. queue: 11 vehicles</span>
+            </div>
+            <div class="p-gutter-md rounded bg-dark-surface border border-dark-outline-variant flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between"><span class="font-label text-label-lg text-dark-on-surface">East (Chetak Bridge)</span><span class="font-mono text-mono-sm text-dark-on-primary-container">18%</span></div>
+              <div class="w-full h-2 rounded-full bg-dark-surface-variant"><div class="h-full bg-dark-primary rounded-full w-1/4"></div></div>
+              <span class="font-body text-body-sm text-dark-on-surface-variant">Est. queue: 7 vehicles</span>
+            </div>
+            <div class="p-gutter-md rounded bg-dark-surface border border-dark-outline-variant flex flex-col gap-gutter-xs">
+              <div class="flex items-center justify-between"><span class="font-label text-label-lg text-dark-on-surface">West (Link Rd 1)</span><span class="font-mono text-mono-sm text-dark-secondary">12%</span></div>
+              <div class="w-full h-2 rounded-full bg-dark-surface-variant"><div class="h-full bg-dark-secondary rounded-full w-1/6"></div></div>
+              <span class="font-body text-body-sm text-dark-on-surface-variant">Est. queue: 4 vehicles</span>
+            </div>
+          </div>
+
+          <!-- Tab 2: Vehicle Trajectories -->
+          <div id="tab-trajectories" class="cam-panel hidden">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+              <div class="p-gutter-md rounded bg-dark-surface border border-dark-outline-variant">
+                <div class="font-label text-label-sm text-dark-on-surface-variant uppercase">Avg Track Duration</div>
+                <div class="font-headline text-headline-md text-dark-on-surface tabular-nums mt-1">4.8 sec</div>
+              </div>
+              <div class="p-gutter-md rounded bg-dark-surface border border-dark-outline-variant">
+                <div class="font-label text-label-sm text-dark-on-surface-variant uppercase">Dominant Turning Movement</div>
+                <div class="font-headline text-headline-md text-dark-secondary mt-1">N → S Through (54%)</div>
+              </div>
+              <div class="p-gutter-md rounded bg-dark-surface border border-dark-outline-variant">
+                <div class="font-label text-label-sm text-dark-on-surface-variant uppercase">Track ID Continuity</div>
+                <div class="font-headline text-headline-md text-dark-on-surface tabular-nums mt-1">96.4%</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 3: Crossing Matrix & History -->
+          <div id="tab-matrix" class="cam-panel hidden overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-dark-outline-variant text-dark-on-surface-variant font-label text-label-sm uppercase">
+                  <th class="py-2 pr-4">Direction</th>
+                  <th class="py-2 pr-4">Two-Wheelers</th>
+                  <th class="py-2 pr-4">Cars</th>
+                  <th class="py-2 pr-4">Buses/Auto</th>
+                  <th class="py-2">Trucks</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-dark-outline-variant font-mono text-mono-sm text-dark-on-surface tabular-nums">
+                <tr><td class="py-2 pr-4 font-body">North → South</td><td class="py-2 pr-4">288</td><td class="py-2 pr-4">230</td><td class="py-2 pr-4">62</td><td class="py-2">18</td></tr>
+                <tr><td class="py-2 pr-4 font-body">South → North</td><td class="py-2 pr-4">192</td><td class="py-2 pr-4">154</td><td class="py-2 pr-4">41</td><td class="py-2">14</td></tr>
+                <tr><td class="py-2 pr-4 font-body">East → West</td><td class="py-2 pr-4">204</td><td class="py-2 pr-4">158</td><td class="py-2 pr-4">45</td><td class="py-2">14</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Tab 4: Multi-Camera Overview -->
+          <div id="tab-overview" class="cam-panel hidden grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+            <div class="p-gutter-md rounded bg-dark-surface border border-dark-outline-variant">
+              <div class="font-label text-label-lg text-dark-on-surface">CAM-01 · Board Office</div>
+              <div class="font-body text-body-sm text-dark-secondary mt-1">MP4 Session Active · 1,420 crossings</div>
+            </div>
+            <div class="p-gutter-md rounded bg-dark-surface border border-dark-outline-variant">
+              <div class="font-label text-label-lg text-dark-on-surface">CAM-02 · MP Nagar Zone-II</div>
+              <div class="font-body text-body-sm text-dark-on-surface-variant mt-1">RTSP/ONVIF: Not Connected · Upload MP4</div>
+            </div>
+            <div class="p-gutter-md rounded bg-dark-surface border border-dark-outline-variant">
+              <div class="font-label text-label-lg text-dark-on-surface">CAM-03 · Nadra Bus Stand</div>
+              <div class="font-body text-body-sm text-dark-on-surface-variant mt-1">RTSP/ONVIF: Not Connected · Upload MP4</div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function switchCamTab(tabId, btn) {
+      document.querySelectorAll('.cam-panel').forEach(function (el) { el.classList.add('hidden'); });
+      document.getElementById('tab-' + tabId).classList.remove('hidden');
+      document.querySelectorAll('.cam-tab').forEach(function (b) {
+        b.className = 'cam-tab px-gutter-md py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant font-label text-label-lg';
+      });
+      btn.className = 'cam-tab px-gutter-md py-gutter-xs rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-lg';
+    }
+  </script>
+
+
+</body></html>

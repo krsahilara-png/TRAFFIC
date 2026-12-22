@@ -207,7 +207,7 @@ export function RouteManagementPage({
               onClick={() => onNavigate('map')}
               className={BUTTON_SECONDARY}
             >
-              <MapIcon className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <MapIcon className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
               <span>Open Traffic Map</span>
             </button>
           </div>
@@ -286,7 +286,7 @@ export function RouteManagementPage({
           {route && (
             <div className="border-t border-[var(--uf-border)] pt-4 space-y-4">
               {!route.reachable ? (
-                <div className="text-xs text-[#FCA5A5]">
+                <div className="text-xs text-[var(--uf-error-fg)]">
                   No reachable path found between these junctions with the current active road
                   closures. Reopen a road segment on the right to restore connectivity.
                 </div>
@@ -307,7 +307,7 @@ export function RouteManagementPage({
                     </div>
                     <div className="bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] rounded-lg p-3">
                       <div className="text-[var(--uf-text-secondary)]">BPR Delay</div>
-                      <div className="mt-1 text-base font-mono tabular-nums font-semibold text-[#F59E0B]">
+                      <div className="mt-1 text-base font-mono tabular-nums font-semibold text-[var(--uf-warning-fg)]">
                         +{route.congestionDelaySeconds}s
                       </div>
                     </div>
@@ -336,7 +336,7 @@ export function RouteManagementPage({
                     }}
                     className={BUTTON_SECONDARY}
                   >
-                    <MapIcon className="w-3.5 h-3.5 text-[#22D3EE]" />
+                    <MapIcon className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
                     <span>Overlay Route on Bhopal Map</span>
                   </button>
 
@@ -452,7 +452,7 @@ export function RouteManagementPage({
             <button
               type="submit"
               disabled={closureBusy}
-              className="inline-flex items-center justify-center gap-2 min-h-[36px] px-4 py-1.5 rounded-lg bg-[#F59E0B] hover:bg-[#D97706] text-[#0B1220] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-2 min-h-[36px] px-4 py-1.5 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               <Ban className="w-3.5 h-3.5" />
               <span>{closureBusy ? 'Applying...' : 'Apply Closure & Reroute'}</span>
@@ -497,7 +497,7 @@ export function RouteManagementPage({
                         onClick={() => setConfirmReopenId(c.segmentId)}
                         className={BUTTON_SECONDARY}
                       >
-                        <Unlock className="w-3.5 h-3.5 text-[#22C55E]" />
+                        <Unlock className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                         <span>Reopen</span>
                       </button>
                     </div>

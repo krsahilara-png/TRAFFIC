@@ -114,7 +114,7 @@ function PhaseRingVisual({
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
       {/* Circular countdown phase ring */}
-      <div className="md:col-span-4 flex items-center gap-4 rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5">
+      <div className="md:col-span-4 flex items-center gap-4 rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5">
         <div className="relative w-24 h-24 shrink-0">
           <svg viewBox="0 0 108 108" className="w-full h-full -rotate-90">
             <circle
@@ -122,7 +122,7 @@ function PhaseRingVisual({
               cy="54"
               r={radius}
               fill="none"
-              stroke="#16213A"
+              stroke="var(--uf-border)"
               strokeWidth="8"
             />
             <circle
@@ -139,29 +139,29 @@ function PhaseRingVisual({
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-mono text-lg font-bold tabular-nums text-[#E6EDF7]">
+            <span className="font-mono text-lg font-bold tabular-nums text-[var(--uf-text-primary)]">
               {signal ? `${remaining}s` : '—'}
             </span>
-            <span className="font-mono text-[10px] uppercase text-[#94A3B8]">
+            <span className="font-mono text-[10px] uppercase text-[var(--uf-text-secondary)]">
               {signal ? `${activeAxis} ${currentPhase === 'ALL_RED' ? 'CLR' : currentPhase}` : 'WAIT'}
             </span>
           </div>
         </div>
 
         <div className="min-w-0 space-y-1 text-xs">
-          <div className="font-semibold text-[#E6EDF7] truncate">{name}</div>
-          <div className="font-mono text-[11px] text-[#94A3B8]">
-            Cycle: <span className="text-[#E6EDF7]">{totalCycle}s</span> · Offset:{' '}
-            <span className="text-[#22D3EE]">+{signal?.offsetSeconds ?? 0}s</span>
+          <div className="font-semibold text-[var(--uf-text-primary)] truncate">{name}</div>
+          <div className="font-mono text-[11px] text-[var(--uf-text-secondary)]">
+            Cycle: <span className="text-[var(--uf-text-primary)]">{totalCycle}s</span> · Offset:{' '}
+            <span className="text-[var(--uf-accent-bright)]">+{signal?.offsetSeconds ?? 0}s</span>
           </div>
           <div className="flex flex-wrap gap-1.5 pt-0.5">
             {signal?.emergencyPreempted && (
-              <span className="px-1.5 py-0.5 rounded bg-[#EF4444]/15 border border-[#EF4444]/40 font-mono text-[10px] text-[#FCA5A5]">
+              <span className="px-1.5 py-0.5 rounded bg-[#EF4444]/15 border border-[#EF4444]/40 font-mono text-[10px] text-[var(--uf-error-fg)]">
                 EMERGENCY PREEMPT
               </span>
             )}
             {signal?.spillbackGated && (
-              <span className="px-1.5 py-0.5 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/40 font-mono text-[10px] text-[#F59E0B]">
+              <span className="px-1.5 py-0.5 rounded bg-[#F59E0B]/15 border border-[#F59E0B]/40 font-mono text-[10px] text-[var(--uf-warning-fg)]">
                 SPILLBACK GATED
               </span>
             )}
@@ -170,21 +170,21 @@ function PhaseRingVisual({
       </div>
 
       {/* Phase Ring Timeline + Fixed vs Adaptive comparison */}
-      <div className="md:col-span-8 rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-3">
+      <div className="md:col-span-8 rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-medium text-[#E6EDF7]">
+          <span className="font-medium text-[var(--uf-text-primary)]">
             Cycle Timeline (15s–55s Pedestrian Bounds · 3s Yellow · 2s All-Red)
           </span>
-          <span className="font-mono text-[11px] text-[#94A3B8]">
-            Next axis: <span className="text-[#22D3EE]">{signal?.nextAxis ?? 'EW'}</span>
+          <span className="font-mono text-[11px] text-[var(--uf-text-secondary)]">
+            Next axis: <span className="text-[var(--uf-accent-bright)]">{signal?.nextAxis ?? 'EW'}</span>
           </span>
         </div>
 
         {/* Stacked Timeline Bar */}
-        <div className="h-7 w-full rounded-lg overflow-hidden flex border border-[#22304D] font-mono text-[10px] font-semibold">
+        <div className="h-7 w-full rounded-lg overflow-hidden flex border border-[var(--uf-border)] font-mono text-[10px] font-semibold">
           <div
             style={{ width: `${(nsGreen / totalCycle) * 100}%` }}
-            className={`bg-[#22C55E]/25 text-[#22C55E] flex items-center justify-center border-r border-[#22304D] ${
+            className={`bg-[#22C55E]/25 text-[var(--uf-good-fg)] flex items-center justify-center border-r border-[var(--uf-border)] ${
               activeAxis === 'NS' && currentPhase === 'GREEN' ? 'ring-1 ring-inset ring-[#22C55E]' : ''
             }`}
             title={`N-S Green: ${nsGreen}s`}
@@ -193,22 +193,22 @@ function PhaseRingVisual({
           </div>
           <div
             style={{ width: `${(yellowSec / totalCycle) * 100}%` }}
-            className="bg-[#F59E0B]/30 text-[#F59E0B] flex items-center justify-center border-r border-[#22304D]"
+            className="bg-[#F59E0B]/30 text-[var(--uf-warning-fg)] flex items-center justify-center border-r border-[var(--uf-border)]"
             title="Yellow clearance: 3s"
           >
             Y
           </div>
           <div
             style={{ width: `${(allRedSec / totalCycle) * 100}%` }}
-            className="bg-[#EF4444]/25 text-[#FCA5A5] flex items-center justify-center border-r border-[#22304D]"
+            className="bg-[#EF4444]/25 text-[var(--uf-error-fg)] flex items-center justify-center border-r border-[var(--uf-border)]"
             title="All-Red clearance: 2s"
           >
             R
           </div>
           <div
             style={{ width: `${(ewGreen / totalCycle) * 100}%` }}
-            className={`bg-[#22D3EE]/25 text-[#22D3EE] flex items-center justify-center border-r border-[#22304D] ${
-              activeAxis === 'EW' && currentPhase === 'GREEN' ? 'ring-1 ring-inset ring-[#22D3EE]' : ''
+            className={`bg-[var(--uf-primary)]/25 text-[var(--uf-accent-bright)] flex items-center justify-center border-r border-[var(--uf-border)] ${
+              activeAxis === 'EW' && currentPhase === 'GREEN' ? 'ring-1 ring-inset ring-[var(--uf-focus)]' : ''
             }`}
             title={`E-W Green: ${ewGreen}s`}
           >
@@ -216,14 +216,14 @@ function PhaseRingVisual({
           </div>
           <div
             style={{ width: `${(yellowSec / totalCycle) * 100}%` }}
-            className="bg-[#F59E0B]/30 text-[#F59E0B] flex items-center justify-center border-r border-[#22304D]"
+            className="bg-[#F59E0B]/30 text-[var(--uf-warning-fg)] flex items-center justify-center border-r border-[var(--uf-border)]"
             title="Yellow clearance: 3s"
           >
             Y
           </div>
           <div
             style={{ width: `${(allRedSec / totalCycle) * 100}%` }}
-            className="bg-[#EF4444]/25 text-[#FCA5A5] flex items-center justify-center"
+            className="bg-[#EF4444]/25 text-[var(--uf-error-fg)] flex items-center justify-center"
             title="All-Red clearance: 2s"
           >
             R
@@ -232,19 +232,19 @@ function PhaseRingVisual({
 
         {/* Fixed 30s/30s vs Live Adaptive Comparison */}
         <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
-          <div className="rounded bg-[#111A2E] border border-[#22304D] px-2.5 py-1.5">
-            <span className="font-sans text-[#64748B] block">Fixed Baseline</span>
-            <span className="text-[#94A3B8]">30s NS / 30s EW</span>
+          <div className="rounded bg-[var(--uf-card)] border border-[var(--uf-border)] px-2.5 py-1.5">
+            <span className="font-sans text-[var(--uf-text-muted)] block">Fixed Baseline</span>
+            <span className="text-[var(--uf-text-secondary)]">30s NS / 30s EW</span>
           </div>
-          <div className="rounded bg-[#111A2E] border border-[#22304D] px-2.5 py-1.5">
-            <span className="font-sans text-[#64748B] block">Active Split</span>
-            <span className="text-[#E6EDF7]">
+          <div className="rounded bg-[var(--uf-card)] border border-[var(--uf-border)] px-2.5 py-1.5">
+            <span className="font-sans text-[var(--uf-text-muted)] block">Active Split</span>
+            <span className="text-[var(--uf-text-primary)]">
               {nsGreen}s NS / {ewGreen}s EW
             </span>
           </div>
-          <div className="rounded bg-[#111A2E] border border-[#22304D] px-2.5 py-1.5">
-            <span className="font-sans text-[#64748B] block">Split Delta vs Fixed</span>
-            <span className="text-[#22D3EE]">
+          <div className="rounded bg-[var(--uf-card)] border border-[var(--uf-border)] px-2.5 py-1.5">
+            <span className="font-sans text-[var(--uf-text-muted)] block">Split Delta vs Fixed</span>
+            <span className="text-[var(--uf-accent-bright)]">
               {nsGreen - 30 >= 0 ? `+${nsGreen - 30}` : nsGreen - 30}s /{' '}
               {ewGreen - 30 >= 0 ? `+${ewGreen - 30}` : ewGreen - 30}s
             </span>
@@ -397,9 +397,9 @@ export function SignalControlPage({
         description="Configure network-wide control strategies, inspect live phase timing rings, apply bounded manual overrides, and audit explainable phase decisions."
         meta={
           <>
-            <span className="font-mono text-[#FBBF24]">SIMULATED TRAFFIC</span>
+            <span className="font-mono text-[var(--uf-warning-fg)]">SIMULATED TRAFFIC</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[#FBBF24]">SHADOW MODE — NO ROADSIDE ACTUATION</span>
+            <span className="font-mono text-[var(--uf-warning-fg)]">SHADOW MODE — NO ROADSIDE ACTUATION</span>
           </>
         }
         actions={
@@ -409,8 +409,8 @@ export function SignalControlPage({
             onClick={handleToggleSpillback}
             className={`inline-flex items-center gap-2 min-h-[36px] px-3.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap disabled:opacity-50 ${
               snapshot?.spillbackGuardEnabled
-                ? 'border-[#22C55E]/40 bg-[#22C55E]/10 text-[#4ADE80] hover:bg-[#22C55E]/15'
-                : 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#FBBF24] hover:bg-[#F59E0B]/15'
+                ? 'border-[#22C55E]/40 bg-[#22C55E]/10 text-[var(--uf-good-fg)] hover:bg-[#22C55E]/15'
+                : 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[var(--uf-warning-fg)] hover:bg-[#F59E0B]/15'
             }`}
           >
             <ShieldAlert className="w-4 h-4" />
@@ -447,21 +447,21 @@ export function SignalControlPage({
               disabled={controlBusy}
               aria-pressed={active}
               onClick={() => handleNetworkModeChange(m.id)}
-              className={`text-left rounded-lg p-4 border transition-colors duration-150 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] ${
+              className={`text-left rounded-lg p-4 border transition-colors duration-150 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)] ${
                 active
-                  ? 'border-[#22D3EE] bg-[#16213A] text-[#E6EDF7]'
-                  : 'border-[#22304D] bg-[#111A2E] hover:border-[#33466E] text-[#94A3B8]'
+                  ? 'border-[var(--uf-accent-bright)] bg-[var(--uf-raised)] text-[var(--uf-text-primary)]'
+                  : 'border-[var(--uf-border)] bg-[var(--uf-card)] hover:border-[#33466E] text-[var(--uf-text-secondary)]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-[#E6EDF7]">{m.label}</span>
+                <span className="text-sm font-semibold text-[var(--uf-text-primary)]">{m.label}</span>
                 {active && (
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#22D3EE]">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--uf-accent-bright)]">
                     Active
                   </span>
                 )}
               </div>
-              <p className="mt-1.5 text-xs text-[#94A3B8] leading-relaxed">{m.desc}</p>
+              <p className="mt-1.5 text-xs text-[var(--uf-text-secondary)] leading-relaxed">{m.desc}</p>
             </button>
           );
         })}
@@ -471,7 +471,7 @@ export function SignalControlPage({
       <SectionCard
         title={
           <span className="flex items-center gap-2">
-            <SlidersHorizontal className="w-4 h-4 text-[#22D3EE]" />
+            <SlidersHorizontal className="w-4 h-4 text-[var(--uf-accent-bright)]" />
             <span>Phase Ring &amp; Cycle Timing — {selectedNode?.name ?? selectedId}</span>
           </span>
         }
@@ -483,7 +483,7 @@ export function SignalControlPage({
             onClick={() => setXaiOpen((p) => !p)}
             className={BUTTON_SECONDARY}
           >
-            <HelpCircle className="w-3.5 h-3.5 text-[#22D3EE]" />
+            <HelpCircle className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
             <span>{xaiOpen ? 'Hide Why this decision?' : 'Why this decision?'}</span>
           </button>
         }
@@ -493,26 +493,26 @@ export function SignalControlPage({
         {snapshot?.cityWideCoordination?.nodeStates[selectedId] && (() => {
           const cNode = snapshot.cityWideCoordination.nodeStates[selectedId];
           return (
-            <div className="rounded-lg bg-[#0B1220] border border-[#22304D] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
-                <span className="font-sans font-medium text-[#E6EDF7]">
+                <span className="font-sans font-medium text-[var(--uf-text-primary)]">
                   Cooperative Offset:
                 </span>
-                <span className="text-[#22C55E]">
+                <span className="text-[var(--uf-good-fg)]">
                   {snapshot.cityWideCoordination.cooperativeModeEnabled
                     ? 'COOPERATIVE ON'
                     : 'INDIVIDUAL FALLBACK'}
                 </span>
-                <span className="text-[#22D3EE]">
+                <span className="text-[var(--uf-accent-bright)]">
                   Cycle {cNode.recommendedCycleSec}s · Offset +{cNode.recommendedOffsetSec}s · Adj{' '}
                   {cNode.recommendedGreenAdjustmentSec >= 0 ? '+' : ''}
                   {cNode.recommendedGreenAdjustmentSec}s
                 </span>
-                <span className="text-[#94A3B8]">
+                <span className="text-[var(--uf-text-secondary)]">
                   Recv Cap {cNode.downstreamCapacityPct}% · Conf {Math.round(cNode.confidence * 100)}%
                 </span>
               </div>
-              <span className="text-[11px] text-[#64748B]">
+              <span className="text-[11px] text-[var(--uf-text-muted)]">
                 Precedence: Emergency &gt; Manual &gt; Safety Interlocks &gt; Cooperative Offset
               </span>
             </div>
@@ -558,7 +558,7 @@ export function SignalControlPage({
                           setSelectedId(node.id);
                         }
                       }}
-                      className={`${TABLE_TR_CLS} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#22D3EE] ${
+                      className={`${TABLE_TR_CLS} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--uf-focus)] ${
                         active ? 'bg-[var(--uf-raised)]' : ''
                       }`}
                     >
@@ -569,10 +569,10 @@ export function SignalControlPage({
                         <span
                           className={
                             src === 'REAL_CV_INFERENCE'
-                              ? 'text-[#22D3EE] font-semibold'
+                              ? 'text-[var(--uf-accent-bright)] font-semibold'
                               : src === 'MANUAL'
-                                ? 'text-[#60A5FA] font-semibold'
-                                : 'text-[#FBBF24]'
+                                ? 'text-[var(--uf-info-fg)] font-semibold'
+                                : 'text-[var(--uf-warning-fg)]'
                           }
                         >
                           {src === 'REAL_CV_INFERENCE'
@@ -591,12 +591,12 @@ export function SignalControlPage({
                         <span
                           className={
                             sig?.phase === 'ALL_RED' || sig?.emergencyPreempted
-                              ? 'text-[#EF4444] font-semibold'
+                              ? 'text-[var(--uf-error-fg)] font-semibold'
                               : sig?.phase === 'YELLOW'
-                                ? 'text-[#F59E0B]'
+                                ? 'text-[var(--uf-warning-fg)]'
                                 : sig?.activeAxis === 'NS'
-                                  ? 'text-[#4ADE80]'
-                                  : 'text-[#22D3EE]'
+                                  ? 'text-[var(--uf-good-fg)]'
+                                  : 'text-[var(--uf-accent-bright)]'
                           }
                         >
                           {sig
@@ -629,7 +629,7 @@ export function SignalControlPage({
         >
           <form onSubmit={handleSaveOverride} className="space-y-3.5 text-xs">
             <label className="block space-y-1">
-              <span className="text-[#94A3B8]">Target Intersection</span>
+              <span className="text-[var(--uf-text-secondary)]">Target Intersection</span>
               <select
                 value={selectedId}
                 onChange={(e) => setSelectedId(e.target.value)}
@@ -644,7 +644,7 @@ export function SignalControlPage({
             </label>
 
             <label className="block space-y-1">
-              <span className="text-[#94A3B8]">Controller Mode</span>
+              <span className="text-[var(--uf-text-secondary)]">Controller Mode</span>
               <select
                 value={overrideMode}
                 onChange={(e) => setOverrideMode(e.target.value as SignalControlMode)}
@@ -659,7 +659,7 @@ export function SignalControlPage({
 
             <div className="grid grid-cols-2 gap-3">
               <label className="block space-y-1">
-                <span className="text-[#94A3B8]">N-S Green (15–55s)</span>
+                <span className="text-[var(--uf-text-secondary)]">N-S Green (15–55s)</span>
                 <input
                   type="number"
                   min={15}
@@ -670,7 +670,7 @@ export function SignalControlPage({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-[#94A3B8]">E-W Green (15–55s)</span>
+                <span className="text-[var(--uf-text-secondary)]">E-W Green (15–55s)</span>
                 <input
                   type="number"
                   min={15}
@@ -682,12 +682,12 @@ export function SignalControlPage({
               </label>
             </div>
 
-            <label className="inline-flex items-center gap-2 text-[#E6EDF7] cursor-pointer pt-1">
+            <label className="inline-flex items-center gap-2 text-[var(--uf-text-primary)] cursor-pointer pt-1">
               <input
                 type="checkbox"
                 checked={spillback}
                 onChange={(e) => setSpillback(e.target.checked)}
-                className="accent-[#22D3EE]"
+                className="accent-[var(--uf-primary)]"
               />
               <span>Enable downstream spillback gating (&gt;80% occupancy)</span>
             </label>
@@ -711,7 +711,7 @@ export function SignalControlPage({
           subtitle={
             <span>
               Live controller inputs, safety interlocks &amp; counterfactual splits · Active config:{' '}
-              <span className="font-mono text-[#22D3EE]">{activeConfigVersion}</span>
+              <span className="font-mono text-[var(--uf-accent-bright)]">{activeConfigVersion}</span>
             </span>
           }
           right={
@@ -726,7 +726,7 @@ export function SignalControlPage({
                 <span>{savingExplanation ? 'Saving...' : 'Save Explanation to PostgreSQL'}</span>
               </button>
             ) : (
-              <span className="text-xs text-[#64748B]">
+              <span className="text-xs text-[var(--uf-text-muted)]">
                 {user ? 'Awaiting next signal phase transition...' : 'Sign in to archive explanations'}
               </span>
             )
@@ -739,82 +739,82 @@ export function SignalControlPage({
             />
           ) : (
             <div className="space-y-4 text-xs">
-              <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 text-[#E6EDF7] leading-relaxed flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-[#22D3EE] shrink-0 mt-0.5" />
+              <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 text-[var(--uf-text-primary)] leading-relaxed flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-[var(--uf-accent-bright)] shrink-0 mt-0.5" />
                 <span>{selectedDecision.summary}</span>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5 font-mono tabular-nums">
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                  <div className="text-[11px] font-sans text-[#94A3B8]">Selected Green</div>
-                  <div className="text-sm font-semibold text-[#22C55E] mt-0.5">
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                  <div className="text-[11px] font-sans text-[var(--uf-text-secondary)]">Selected Green</div>
+                  <div className="text-sm font-semibold text-[var(--uf-good-fg)] mt-0.5">
                     {selectedDecision.calculation.selectedGreenSec}s ({selectedDecision.approachAxis})
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                  <div className="text-[11px] font-sans text-[#94A3B8]">Queue Pressure</div>
-                  <div className="text-sm font-semibold text-[#E6EDF7] mt-0.5">
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                  <div className="text-[11px] font-sans text-[var(--uf-text-secondary)]">Queue Pressure</div>
+                  <div className="text-sm font-semibold text-[var(--uf-text-primary)] mt-0.5">
                     {selectedDecision.inputs.estimatedQueuePressure}
                   </div>
-                  <div className="text-[10px] text-[#64748B]">
+                  <div className="text-[10px] text-[var(--uf-text-muted)]">
                     Q={selectedDecision.inputs.queueOnSelectedAxis} vs {selectedDecision.inputs.queueOnOpposingAxis}
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                  <div className="text-[11px] font-sans text-[#94A3B8]">
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                  <div className="text-[11px] font-sans text-[var(--uf-text-secondary)]">
                     Arrivals ({selectedDecision.inputs.predictionHorizonSec}s)
                   </div>
-                  <div className="text-sm font-semibold text-[#22D3EE] mt-0.5">
+                  <div className="text-sm font-semibold text-[var(--uf-accent-bright)] mt-0.5">
                     {selectedDecision.inputs.predictedArrivalsInHorizon} veh
                   </div>
-                  <div className="text-[10px] text-[#64748B]">
+                  <div className="text-[10px] text-[var(--uf-text-muted)]">
                     {selectedDecision.inputs.currentArrivalRateVehPerMin} veh/min
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                  <div className="text-[11px] font-sans text-[#94A3B8]">Downstream Cap</div>
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                  <div className="text-[11px] font-sans text-[var(--uf-text-secondary)]">Downstream Cap</div>
                   <div
                     className={`text-sm font-semibold mt-0.5 ${
                       selectedDecision.inputs.spillbackRiskLevel === 'high'
-                        ? 'text-[#EF4444]'
+                        ? 'text-[var(--uf-error-fg)]'
                         : selectedDecision.inputs.spillbackRiskLevel === 'moderate'
-                          ? 'text-[#F59E0B]'
-                          : 'text-[#22C55E]'
+                          ? 'text-[var(--uf-warning-fg)]'
+                          : 'text-[var(--uf-good-fg)]'
                     }`}
                   >
                     {selectedDecision.inputs.downstreamReceivingCapacityPct}% free
                   </div>
-                  <div className="text-[10px] text-[#64748B]">
+                  <div className="text-[10px] text-[var(--uf-text-muted)]">
                     Spillback: {selectedDecision.inputs.spillbackRiskLevel}
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                  <div className="text-[11px] font-sans text-[#94A3B8]">Camera Confidence</div>
-                  <div className="text-sm font-semibold text-[#22D3EE] mt-0.5">
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                  <div className="text-[11px] font-sans text-[var(--uf-text-secondary)]">Camera Confidence</div>
+                  <div className="text-sm font-semibold text-[var(--uf-accent-bright)] mt-0.5">
                     {selectedDecision.inputs.cameraConfidence !== null
                       ? `${Math.round(selectedDecision.inputs.cameraConfidence * 100)}%`
                       : 'N/A'}
                   </div>
-                  <div className="text-[10px] text-[#64748B]">
+                  <div className="text-[10px] text-[var(--uf-text-muted)]">
                     {selectedDecision.inputs.telemetryFreshnessSec !== null
                       ? `Age ${selectedDecision.inputs.telemetryFreshnessSec}s`
                       : selectedDecision.dataProvenance}
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                  <div className="text-[11px] font-sans text-[#94A3B8]">Unclamped Target</div>
-                  <div className="text-sm font-semibold text-[#E6EDF7] mt-0.5">
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                  <div className="text-[11px] font-sans text-[var(--uf-text-secondary)]">Unclamped Target</div>
+                  <div className="text-sm font-semibold text-[var(--uf-text-primary)] mt-0.5">
                     {selectedDecision.calculation.unclampedTargetSec}s
                   </div>
-                  <div className="text-[10px] text-[#64748B]">
+                  <div className="text-[10px] text-[var(--uf-text-muted)]">
                     Bounds {selectedDecision.calculation.minGreenFloorSec}–{selectedDecision.calculation.maxGreenCeilingSec}s
                   </div>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-2.5">
-                  <div className="font-semibold text-[#E6EDF7]">
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 space-y-2.5">
+                  <div className="font-semibold text-[var(--uf-text-primary)]">
                     Active Constraints &amp; Timing Calculation
                   </div>
                   <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
@@ -823,15 +823,15 @@ export function SignalControlPage({
                         key={c}
                         className={`px-2 py-0.5 rounded border ${
                           c.includes('SPILLBACK') || c.includes('EMERGENCY')
-                            ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]'
-                            : 'border-[#22304D] bg-[#111A2E] text-[#94A3B8]'
+                            ? 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[var(--uf-warning-fg)]'
+                            : 'border-[var(--uf-border)] bg-[var(--uf-card)] text-[var(--uf-text-secondary)]'
                         }`}
                       >
                         {c}
                       </span>
                     ))}
                   </div>
-                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[11px] text-[#94A3B8] pt-1">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono text-[11px] text-[var(--uf-text-secondary)] pt-1">
                     <div>Base green: {selectedDecision.calculation.baseGreenSec}s</div>
                     <div>Queue adj: +{selectedDecision.calculation.queuePressureAdjustmentSec}s</div>
                     <div>Arrival adj: +{selectedDecision.calculation.arrivalPressureAdjustmentSec}s</div>
@@ -841,24 +841,24 @@ export function SignalControlPage({
                   </div>
                 </div>
 
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-2">
-                  <div className="font-semibold text-[#E6EDF7]">
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 space-y-2">
+                  <div className="font-semibold text-[var(--uf-text-primary)]">
                     Why This Duration Over Alternatives
                   </div>
                   <div className="space-y-2">
                     {selectedDecision.alternativesConsidered.map((alt) => (
                       <div
                         key={alt.optionId}
-                        className="rounded-lg border border-[#22304D] bg-[#111A2E] p-2.5 space-y-0.5"
+                        className="rounded-lg border border-[var(--uf-border)] bg-[var(--uf-card)] p-2.5 space-y-0.5"
                       >
-                        <div className="flex items-center justify-between gap-2 text-[#E6EDF7] font-medium">
+                        <div className="flex items-center justify-between gap-2 text-[var(--uf-text-primary)] font-medium">
                           <span>{alt.label}</span>
-                          <span className="font-mono text-[11px] text-[#22D3EE]">
+                          <span className="font-mono text-[11px] text-[var(--uf-accent-bright)]">
                             Δ {alt.deltaFromSelectedSec >= 0 ? '+' : ''}
                             {alt.deltaFromSelectedSec}s
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#94A3B8] leading-relaxed">
+                        <p className="text-[11px] text-[var(--uf-text-secondary)] leading-relaxed">
                           {alt.reasonNotSelected}
                         </p>
                       </div>
@@ -868,23 +868,23 @@ export function SignalControlPage({
               </div>
 
               {savedExplanations.length > 0 && (
-                <div className="border-t border-[#22304D] pt-3 space-y-2">
-                  <div className="text-xs font-medium text-[#E6EDF7]">
+                <div className="border-t border-[var(--uf-border)] pt-3 space-y-2">
+                  <div className="text-xs font-medium text-[var(--uf-text-primary)]">
                     Archived Decision Explanations (Cloud SQL PostgreSQL: {savedExplanations.length})
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                     {savedExplanations.slice(0, 4).map((rec) => (
                       <div
                         key={rec.id}
-                        className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5 text-[11px] space-y-1"
+                        className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-2.5 text-[11px] space-y-1"
                       >
-                        <div className="flex items-center justify-between font-mono text-[#E6EDF7]">
+                        <div className="flex items-center justify-between font-mono text-[var(--uf-text-primary)]">
                           <span>
                             {rec.intersectionId} · {rec.approachAxis} · {rec.selectedGreenSec}s
                           </span>
-                          <span className="text-[#22D3EE]">{rec.activeSource}</span>
+                          <span className="text-[var(--uf-accent-bright)]">{rec.activeSource}</span>
                         </div>
-                        <div className="text-[#94A3B8] line-clamp-2">{rec.explanationSummary}</div>
+                        <div className="text-[var(--uf-text-secondary)] line-clamp-2">{rec.explanationSummary}</div>
                       </div>
                     ))}
                   </div>

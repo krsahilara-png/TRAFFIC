@@ -3,6 +3,11 @@ import type {
   VideoMetadata,
   VideoValidationResult,
 } from './types.ts';
+import {
+  YOLO_INPUT_SIZE,
+  computeLetterboxTransform,
+  type LetterboxTransform,
+} from './yoloDetector.ts';
 
 export const MAX_VIDEO_FILE_BYTES = 250 * 1024 * 1024; // 250 MB client-side local processing limit
 export const MIN_VIDEO_DURATION_SEC = 0.5;
@@ -145,6 +150,63 @@ export function extractFrameFromVideo(
     width,
     height,
     timestampSec: Number.isFinite(video.currentTime) ? video.currentTime : 0,
+  };
+}
+
+/**
+ * Extracts a pre-letterboxed `inputSize x inputSize` RGBA frame directly via GPU-accelerated
+ * Canvas2D `drawImage()`. Cuts readback bandwidth ~2.25x for 1280x720 (and ~5x for 1080p) while
+ * preserving exact aspect-ratio geometry for accurate bounding-box remapping back to source size.
+ */
+export function extractLetterboxedFrameFromVideo(
+  video: HTMLVideoElement,
+  scratchCanvas: HTMLCanvasElement,
+  inputSize = YOLO_INPUT_SIZE,
+): {
+  rgba: Uint8ClampedArray;
+  srcWidth: number;
+  srcHeight: number;
+  transform: LetterboxTransform;
+  timestampSec: number;
+  extractMs: number;
+} {
+  const srcWidth = video.videoWidth;
+  const srcHeight = video.videoHeight;
+
+  if (video.readyState < 2 || srcWidth < MIN_VIDEO_WIDTH || srcHeight < MIN_VIDEO_HEIGHT) {
+    throw new Error(
+      `Video frame not ready for extraction (readyState=${video.readyState}, ${srcWidth}x${srcHeight}).`,
+    );
+  }
+
+  const t0 = performance.now();
+  if (scratchCanvas.width !== inputSize || scratchCanvas.height !== inputSize) {
+    scratchCanvas.width = inputSize;
+    scratchCanvas.height = inputSize;
+  }
+
+  const ctx = scratchCanvas.getContext('2d', { willReadFrequently: true, alpha: false });
+  if (!ctx) {
+    throw new Error('Unable to acquire 2D canvas context for letterboxed video frame extraction.');
+  }
+
+  const transform = computeLetterboxTransform(srcWidth, srcHeight, inputSize);
+  const resizedW = Math.round(srcWidth * transform.scale);
+  const resizedH = Math.round(srcHeight * transform.scale);
+
+  // Standard YOLO 114-gray letterbox fill (#727272)
+  ctx.fillStyle = '#727272';
+  ctx.fillRect(0, 0, inputSize, inputSize);
+  ctx.drawImage(video, 0, 0, srcWidth, srcHeight, transform.padX, transform.padY, resizedW, resizedH);
+
+  const imageData = ctx.getImageData(0, 0, inputSize, inputSize);
+  return {
+    rgba: imageData.data,
+    srcWidth,
+    srcHeight,
+    transform,
+    timestampSec: Number.isFinite(video.currentTime) ? video.currentTime : 0,
+    extractMs: Number((performance.now() - t0).toFixed(2)),
   };
 }
 

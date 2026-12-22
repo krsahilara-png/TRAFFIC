@@ -31,6 +31,20 @@ export type CameraDisplayBadge =
  * Integration-ready interface for a future server-side RTSP / ONVIF / IP camera adapter.
  * No RTSP server, FFmpeg worker, or municipal camera credentials exist in this deployment.
  */
+export type CameraIntegrationCategory =
+  | 'local_uploaded_video'
+  | 'browser_webcam'
+  | 'configured_camera_unconnected'
+  | 'connected_live_cctv';
+
+export interface CameraSourceClassification {
+  category: CameraIntegrationCategory;
+  label: string;
+  liveMunicipalFeed: boolean;
+  connected: boolean;
+  summary: string;
+}
+
 export interface FutureLiveCameraAdapter {
   readonly kind: 'rtsp' | 'ip_http_hls' | 'onvif';
   readonly configured: false;
@@ -39,6 +53,62 @@ export interface FutureLiveCameraAdapter {
     status: 'unconfigured';
     reason: string;
     externalRequirements: string[];
+  };
+}
+
+export interface CameraAdapterReadinessSnapshot {
+  supportedSources: {
+    uploadedVideo: boolean;
+    browserWebcamPermissionBased: boolean;
+    rtspCctv: boolean;
+    ipHttpHlsOnvif: boolean;
+    municipalCctvConnected: boolean;
+  };
+  rtspAdapter: {
+    connected: boolean;
+    status: string;
+    reason: string;
+    externalRequirements: string[];
+  };
+  activeCameraIntersections: string[];
+  fallbackIntersections: string[];
+}
+
+export function describeCameraIntegrationCategory(params: {
+  sourceKind: CameraSourceKind;
+  connectionStatus: CameraConnectionStatus;
+}): CameraSourceClassification {
+  if (params.sourceKind === 'uploaded_video') {
+    return {
+      category: 'local_uploaded_video',
+      label: 'Local Uploaded Video',
+      liveMunicipalFeed: false,
+      connected: params.connectionStatus === 'connected',
+      summary: 'On-device MP4/WebM/MOV file played locally in the browser. Not a live CCTV feed.',
+    };
+  }
+  if (params.sourceKind === 'browser_webcam') {
+    return {
+      category: 'browser_webcam',
+      label: 'Browser Webcam (Local Permission)',
+      liveMunicipalFeed: false,
+      connected: params.connectionStatus === 'connected',
+      summary:
+        params.connectionStatus === 'connected'
+          ? 'Local operator webcam active via browser permission. Not municipal CCTV.'
+          : 'Browser webcam inactive or disconnected.',
+    };
+  }
+  return {
+    category: 'configured_camera_unconnected',
+    label:
+      params.sourceKind === 'rtsp_unconfigured' || params.sourceKind === 'ip_stream_unconfigured'
+        ? 'Configured Source (Not Connected)'
+        : 'No Live Camera Connected',
+    liveMunicipalFeed: false,
+    connected: false,
+    summary:
+      'No authorized live municipal RTSP/ONVIF CCTV stream is connected in this environment.',
   };
 }
 

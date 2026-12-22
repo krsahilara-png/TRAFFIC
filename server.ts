@@ -3821,6 +3821,11 @@ async function startServer() {
     }),
   );
 
+  // Ensure unknown /api/* endpoints return honest JSON 404 instead of SPA index.html (HTTP 200)
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true },

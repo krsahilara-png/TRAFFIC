@@ -137,11 +137,11 @@ export function ExecutiveImpactPanel({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={onExportCsv} className={BUTTON_SECONDARY}>
-            <Download className="w-3.5 h-3.5 text-[#22D3EE]" />
+            <Download className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
             <span>Export CSV</span>
           </button>
           <button type="button" onClick={onExportJson} className={BUTTON_SECONDARY}>
-            <Download className="w-3.5 h-3.5 text-[#22D3EE]" />
+            <Download className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
             <span>Executive JSON</span>
           </button>
         </div>
@@ -229,7 +229,7 @@ export function ExecutiveImpactPanel({
                       <XAxis dataKey="tick" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                       <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                       <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                      <Legend wrapperStyle={{ fontSize: '11px', color: '#94A3B8' }} />
+                      <Legend wrapperStyle={{ fontSize: '11px', color: 'var(--uf-text-secondary)' }} />
                       <Area
                         type="monotone"
                         dataKey="totalQueued"
@@ -262,7 +262,7 @@ export function ExecutiveImpactPanel({
                     <XAxis dataKey="shortName" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                     <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                     <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                    <Legend wrapperStyle={{ fontSize: '11px', color: '#94A3B8' }} />
+                    <Legend wrapperStyle={{ fontSize: '11px', color: 'var(--uf-text-secondary)' }} />
                     <Bar dataKey="avgOcc" name="Avg Occupancy (%)" fill={CHART_THEME.colors.amber} radius={[4, 4, 0, 0]} />
                     <Bar dataKey="avgSpeed" name="Avg Speed (km/h)" fill={CHART_THEME.colors.cyan} radius={[4, 4, 0, 0]} />
                   </BarChart>

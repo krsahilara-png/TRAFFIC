@@ -140,7 +140,7 @@ export function RoadHealthPanel({
           className="xl:col-span-4"
           title={
             <span className="flex items-center gap-2">
-              <Wrench className="w-4 h-4 text-[#F59E0B]" />
+              <Wrench className="w-4 h-4 text-[var(--uf-warning-fg)]" />
               <span>Log Manual Road Issue</span>
             </span>
           }
@@ -219,7 +219,7 @@ export function RoadHealthPanel({
                 return (
                   <div
                     key={item.id}
-                    className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5 flex items-start justify-between gap-2"
+                    className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-2.5 flex items-start justify-between gap-2"
                   >
                     <div className="min-w-0 space-y-0.5">
                       <div className="font-medium text-[var(--uf-text-primary)] truncate">
@@ -235,7 +235,7 @@ export function RoadHealthPanel({
                       aria-label="Delete manual road report"
                       className={BUTTON_GHOST}
                     >
-                      <Trash2 className="w-3.5 h-3.5 text-[#EF4444]" />
+                      <Trash2 className="w-3.5 h-3.5 text-[var(--uf-error-fg)]" />
                     </button>
                   </div>
                 );
@@ -317,7 +317,7 @@ export function RoadHealthPanel({
                               onShowRouteOnMap(item.alternativeRoute!);
                               onNavigate('map');
                             }}
-                            className="inline-flex items-center gap-1 text-[#22D3EE] hover:underline whitespace-nowrap"
+                            className="inline-flex items-center gap-1 text-[var(--uf-accent-bright)] hover:underline whitespace-nowrap"
                           >
                             <MapIcon className="w-3 h-3" />
                             <span>

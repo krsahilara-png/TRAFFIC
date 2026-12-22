@@ -2,30 +2,94 @@
 @import "leaflet/dist/leaflet.css";
 
 @layer base {
-  :root {
-    color-scheme: dark;
-    --uf-bg: #0B1220;
-    --uf-bg-secondary: #0F172A;
-    --uf-surface: #111827;
-    --uf-card: #111A2E;
-    --uf-elevated: #1E293B;
-    --uf-raised: #16213A;
-    --uf-border: #22304D;
-    --uf-border-subtle: rgba(148, 163, 184, 0.14);
-    --uf-text-primary: #E6EDF7;
-    --uf-text: #E5E7EB;
-    --uf-text-secondary: #94A3B8;
-    --uf-text-muted: #64748B;
-    --uf-accent: #06B6D4;
-    --uf-accent-bright: #22D3EE;
-    --uf-accent-hover: #06B6D4;
-    --uf-accent-secondary: #3B82F6;
-    --uf-good: #22C55E;
-    --uf-warning: #EAB308;
-    --uf-amber: #F59E0B;
-    --uf-critical: #EF4444;
-    --uf-danger: #DC2626;
-    --uf-info: #3B82F6;
+  /* Single Unified Government Portal Light Civic Design System across all 17 routes */
+  :root,
+  [data-portal-theme="light"],
+  [data-portal-theme="dark"] {
+    color-scheme: light;
+    --uf-bg: #FAF9FB;
+    --uf-bg-secondary: #F5F3F5;
+    --uf-surface: #FAF9FB;
+    --uf-card: #FFFFFF;
+    --uf-elevated: #EFEDF0;
+    --uf-raised: #F5F3F5;
+    --uf-border: #C3C6CE;
+    --uf-border-strong: #74777E;
+    --uf-border-subtle: rgba(0, 20, 40, 0.08);
+
+    --uf-text-primary: #1B1C1E;
+    --uf-text: #1B1C1E;
+    --uf-text-secondary: #43474D;
+    --uf-text-muted: #5F646D;
+
+    --uf-primary: #001428;
+    --uf-primary-hover: #0F2942;
+    --uf-on-primary: #FFFFFF;
+    --uf-primary-container: #0F2942;
+    --uf-on-primary-container: #E9F1FF;
+
+    --uf-secondary: #974800;
+    --uf-on-secondary: #FFFFFF;
+    --uf-secondary-container: #FFEDE4;
+    --uf-on-secondary-container: #652E00;
+
+    /* Backwards-compatible semantic aliases */
+    --uf-accent: #0F2942;
+    --uf-accent-bright: #0F2942;
+    --uf-accent-hover: #001428;
+    --uf-accent-secondary: #974800;
+    --uf-focus: #0F2942;
+
+    --uf-good: #15803D;
+    --uf-good-bg: #DCFCE7;
+    --uf-good-border: #86EFAC;
+    --uf-good-fg: #14532D;
+
+    --uf-warning: #B45309;
+    --uf-amber: #974800;
+    --uf-warning-bg: #FEF3C7;
+    --uf-warning-border: #D97706;
+    --uf-warning-fg: #78350F;
+
+    --uf-advisory-bg: #FEF3C7;
+    --uf-advisory-border: #D97706;
+    --uf-advisory-fg: #78350F;
+
+    --uf-critical: #BA1A1A;
+    --uf-danger: #BA1A1A;
+    --uf-error-bg: #FFDAD6;
+    --uf-error-border: #DC2626;
+    --uf-error-fg: #93000A;
+
+    --uf-info: #0F2942;
+    --uf-info-bg: #E9F1FF;
+    --uf-info-border: #93C5FD;
+    --uf-info-fg: #0F2942;
+
+    --uf-neutral-bg: #EFEDF0;
+    --uf-neutral-border: #C3C6CE;
+    --uf-neutral-fg: #43474D;
+
+    --uf-sidebar-bg: #FFFFFF;
+    --uf-header-bg: rgba(255, 255, 255, 0.96);
+    --uf-pulse-bg: #EFEDF0;
+    --uf-active-nav-bg: #001428;
+    --uf-active-nav-fg: #FFFFFF;
+    --uf-active-nav-border: #001428;
+    --uf-active-nav-icon: #FFFFFF;
+
+    --uf-input-bg: #FFFFFF;
+    --uf-shadow-card: 0 1px 2px rgba(0, 20, 40, 0.04);
+    --uf-chart-grid: rgba(0, 20, 40, 0.08);
+    --uf-chart-axis: #74777E;
+    --uf-chart-tick: #43474D;
+    --uf-tooltip-bg: #FFFFFF;
+    --uf-tooltip-border: #C3C6CE;
+    --uf-tooltip-fg: #1B1C1E;
+    --uf-skeleton: #E3E2E4;
+    --uf-scrollbar-hover: #74777E;
+    --uf-backdrop: rgba(0, 20, 40, 0.45);
+    --uf-leaflet-attrib-bg: rgba(255, 255, 255, 0.92);
   }
 
   html {
@@ -34,7 +98,7 @@
   }
 
   body {
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background-color: var(--uf-bg);
     color: var(--uf-text-primary);
     font-size: 14px;
@@ -43,10 +107,18 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  h1,
+  h2,
+  h3,
+  .font-headline,
+  .font-display {
+    font-family: "Red Hat Text", "Instrument Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
   code,
   pre,
   .font-mono {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-family: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     font-variant-numeric: tabular-nums;
   }
 
@@ -58,7 +130,7 @@
   }
 
   :where(button, a, input, select, textarea, [tabindex]):focus-visible {
-    outline: 2px solid var(--uf-accent-bright);
+    outline: 2px solid var(--uf-focus);
     outline-offset: 2px;
   }
 }
@@ -70,11 +142,76 @@
 .uf-surface {
   background-color: var(--uf-card);
   border: 1px solid var(--uf-border);
+  box-shadow: var(--uf-shadow-card);
 }
 
 .uf-elevated {
   background-color: var(--uf-raised);
   border: 1px solid var(--uf-border);
+}
+
+/* Global high-contrast Government Portal compatibility guard for any remaining utility colors */
+.text-\[\#E6EDF7\],
+.text-\[\#E5E7EB\],
+.text-\[\#F8FAFC\] {
+  color: var(--uf-text-primary);
+}
+
+.text-\[\#94A3B8\],
+.text-\[\#CBD5E1\] {
+  color: var(--uf-text-secondary);
+}
+
+.text-\[\#64748B\] {
+  color: var(--uf-text-muted);
+}
+
+.text-\[\#22D3EE\],
+.text-\[\#06B6D4\],
+.text-\[\#60A5FA\],
+.text-\[\#93C5FD\] {
+  color: var(--uf-primary-container);
+}
+
+.text-\[\#4ADE80\],
+.text-\[\#22C55E\] {
+  color: var(--uf-good-fg);
+}
+
+.text-\[\#FBBF24\],
+.text-\[\#F59E0B\],
+.text-\[\#FDE68A\] {
+  color: var(--uf-warning-fg);
+}
+
+.text-\[\#FCA5A5\],
+.text-\[\#F87171\],
+.text-\[\#EF4444\] {
+  color: var(--uf-error-fg);
+}
+
+.text-\[\#3B82F6\] {
+  color: var(--uf-info-fg);
+}
+
+.bg-\[\#0B1220\],
+.bg-\[\#0F172A\],
+.bg-\[\#101827\] {
+  background-color: var(--uf-bg-secondary);
+}
+
+.bg-\[\#111A2E\],
+.bg-\[\#111827\] {
+  background-color: var(--uf-card);
+}
+
+.bg-\[\#16213A\],
+.bg-\[\#1E293B\] {
+  background-color: var(--uf-elevated);
+}
+
+.border-\[\#22304D\] {
+  border-color: var(--uf-border);
 }
 
 * {
@@ -97,7 +234,7 @@
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #33476D;
+  background: var(--uf-scrollbar-hover);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -111,14 +248,14 @@
   }
 }
 
-/* Enterprise control-room Leaflet map overrides */
+/* Government Portal Light Civic Leaflet map overrides */
 .leaflet-container {
   position: relative;
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--uf-bg);
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #F5F3F5;
+  font-family: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .leaflet-container[data-basemap="raster-ready"] {
@@ -145,44 +282,44 @@
 
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
-  background: var(--uf-card);
-  color: var(--uf-text-primary);
-  border: 1px solid var(--uf-border);
+  background: #FFFFFF;
+  color: #1B1C1E;
+  border: 1px solid #C3C6CE;
   border-radius: 8px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 16px rgba(0, 20, 40, 0.12);
 }
 
 .leaflet-tooltip {
-  background: var(--uf-card) !important;
-  color: var(--uf-text-primary) !important;
-  border: 1px solid var(--uf-border) !important;
+  background: #FFFFFF !important;
+  color: #1B1C1E !important;
+  border: 1px solid #C3C6CE !important;
   border-radius: 6px !important;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+  box-shadow: 0 2px 10px rgba(0, 20, 40, 0.1) !important;
   font-size: 11px !important;
   padding: 4px 8px !important;
 }
 
 .leaflet-tooltip-top::before {
-  border-top-color: var(--uf-border) !important;
+  border-top-color: #C3C6CE !important;
 }
 
 .leaflet-control-zoom a {
-  background-color: var(--uf-card) !important;
-  color: var(--uf-text-primary) !important;
-  border-color: var(--uf-border) !important;
+  background-color: #FFFFFF !important;
+  color: #001428 !important;
+  border-color: #C3C6CE !important;
 }
 
 .leaflet-control-zoom a:hover {
-  background-color: var(--uf-raised) !important;
-  color: var(--uf-accent-bright) !important;
+  background-color: #F5F3F5 !important;
+  color: #0F2942 !important;
 }
 
 .leaflet-control-attribution {
-  background: rgba(11, 18, 32, 0.88) !important;
-  color: var(--uf-text-secondary) !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  color: #43474D !important;
   font-size: 11px !important;
 }
 
 .leaflet-control-attribution a {
-  color: var(--uf-accent-bright) !important;
+  color: #0F2942 !important;
 }

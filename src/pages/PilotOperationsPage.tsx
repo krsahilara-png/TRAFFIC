@@ -481,12 +481,12 @@ export function PilotOperationsPage({
                 {(workspace?.recommendations ?? []).slice(0, 5).map((rec) => (
                   <div
                     key={rec.candidateKey}
-                    className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                    className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                   >
                     <div className="space-y-1 flex-1 min-w-0">
-                      <div className="font-medium text-[#E6EDF7]">{rec.title}</div>
-                      <div className="text-[#94A3B8]">{rec.rationale}</div>
-                      <div className="text-[11px] font-mono text-[#64748B]">
+                      <div className="font-medium text-[var(--uf-text-primary)]">{rec.title}</div>
+                      <div className="text-[var(--uf-text-secondary)]">{rec.rationale}</div>
+                      <div className="text-[11px] font-mono text-[var(--uf-text-muted)]">
                         Source: {rec.sourceModule} · Confidence: {Math.round(rec.confidence * 100)}% · {rec.dataProvenance}
                       </div>
                     </div>
@@ -496,7 +496,7 @@ export function PilotOperationsPage({
                           type="button"
                           disabled={busy === `rev-${rec.candidateKey}`}
                           onClick={() => void handleReviewCandidate(rec, 'approved_shadow_mode')}
-                          className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#22C55E]/20 hover:bg-[#22C55E]/30 border border-[#22C55E]/40 text-[#22C55E] text-xs font-medium transition-colors duration-150 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#22C55E]/20 hover:bg-[#22C55E]/30 border border-[#22C55E]/40 text-[var(--uf-good-fg)] text-xs font-medium transition-colors duration-150 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
                         >
                           Approve Shadow
                         </button>
@@ -523,7 +523,7 @@ export function PilotOperationsPage({
         <div className="space-y-6">
           {!user ? (
             <SectionCard>
-              <p className="text-xs text-[#94A3B8]">
+              <p className="text-xs text-[var(--uf-text-secondary)]">
                 Sign in via Firebase Authentication to create, assign, investigate, and resolve operational traffic incidents.
               </p>
             </SectionCard>
@@ -532,7 +532,7 @@ export function PilotOperationsPage({
               <SectionCard
                 title={
                   <span className="inline-flex items-center gap-2">
-                    <Plus className="w-4 h-4 text-[#22D3EE]" />
+                    <Plus className="w-4 h-4 text-[var(--uf-accent-bright)]" />
                     <span>Log Operational Traffic Incident</span>
                   </span>
                 }
@@ -615,7 +615,7 @@ export function PilotOperationsPage({
               <SectionCard
                 title={
                   <span className="inline-flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-[#F59E0B]" />
+                    <ShieldAlert className="w-4 h-4 text-[var(--uf-warning-fg)]" />
                     <span>Tracked Operational Incidents ({filteredIncidents.length})</span>
                   </span>
                 }
@@ -634,7 +634,7 @@ export function PilotOperationsPage({
                 }
               >
                 {filteredIncidents.length === 0 ? (
-                  <p className="text-xs text-[#94A3B8]">
+                  <p className="text-xs text-[var(--uf-text-secondary)]">
                     {incidents.length === 0
                       ? 'No traffic incidents logged yet.'
                       : `No ${incidentFilter} incidents found.`}
@@ -687,7 +687,7 @@ export function PilotOperationsPage({
                               type="button"
                               disabled={busy === `inc-${inc.id}`}
                               onClick={() => void handleTransitionIncident(inc.id, 'resolved')}
-                              className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg border border-[#22C55E]/40 bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[#22C55E] text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
+                              className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg border border-[#22C55E]/40 bg-[#22C55E]/15 hover:bg-[#22C55E]/25 text-[var(--uf-good-fg)] text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
                             >
                               Resolve
                             </button>
@@ -714,12 +714,12 @@ export function PilotOperationsPage({
               {(workspace?.recommendations ?? []).map((rec) => (
                 <div
                   key={rec.candidateKey}
-                  className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
                 >
                   <div className="space-y-1 flex-1 min-w-0">
-                    <div className="font-medium text-[#E6EDF7]">{rec.title}</div>
-                    <div className="text-[#94A3B8]">{rec.rationale}</div>
-                    <div className="text-[11px] font-mono text-[#64748B]">
+                    <div className="font-medium text-[var(--uf-text-primary)]">{rec.title}</div>
+                    <div className="text-[var(--uf-text-secondary)]">{rec.rationale}</div>
+                    <div className="text-[11px] font-mono text-[var(--uf-text-muted)]">
                       Expected: {rec.expectedOutcome}
                     </div>
                   </div>
@@ -728,14 +728,14 @@ export function PilotOperationsPage({
                       <button
                         type="button"
                         onClick={() => void handleReviewCandidate(rec, 'approved_shadow_mode')}
-                        className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#22C55E]/20 hover:bg-[#22C55E]/30 border border-[#22C55E]/40 text-[#22C55E] text-xs font-medium transition-colors duration-150 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#22C55E]/20 hover:bg-[#22C55E]/30 border border-[#22C55E]/40 text-[var(--uf-good-fg)] text-xs font-medium transition-colors duration-150 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22C55E]"
                       >
                         Approve Shadow
                       </button>
                       <button
                         type="button"
                         onClick={() => void handleReviewCandidate(rec, 'approved_simulation')}
-                        className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#3B82F6]/20 hover:bg-[#3B82F6]/30 border border-[#3B82F6]/40 text-[#3B82F6] text-xs font-medium transition-colors duration-150 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg bg-[#3B82F6]/20 hover:bg-[#3B82F6]/30 border border-[#3B82F6]/40 text-[var(--uf-info-fg)] text-xs font-medium transition-colors duration-150 whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3B82F6]"
                       >
                         Approve Sim
                       </button>
@@ -755,7 +755,7 @@ export function PilotOperationsPage({
                       </button>
                     </div>
                   ) : (
-                    <span className="text-[11px] text-[#64748B]">Sign in to review</span>
+                    <span className="text-[11px] text-[var(--uf-text-muted)]">Sign in to review</span>
                   )}
                 </div>
               ))}
@@ -765,22 +765,22 @@ export function PilotOperationsPage({
           {user && (
             <SectionCard title="Persisted Operator Review Log">
               {reviews.length === 0 ? (
-                <p className="text-xs text-[#94A3B8]">No operator review decisions recorded yet.</p>
+                <p className="text-xs text-[var(--uf-text-secondary)]">No operator review decisions recorded yet.</p>
               ) : (
                 <div className="space-y-2 text-xs">
                   {reviews.map((rev) => (
                     <div
                       key={rev.id}
-                      className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 flex flex-wrap items-center justify-between gap-2"
+                      className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 flex flex-wrap items-center justify-between gap-2"
                     >
                       <div>
-                        <div className="text-[#E6EDF7] font-medium">{rev.recommendationTitle}</div>
-                        <div className="text-[11px] text-[#94A3B8] font-mono">
+                        <div className="text-[var(--uf-text-primary)] font-medium">{rev.recommendationTitle}</div>
+                        <div className="text-[11px] text-[var(--uf-text-secondary)] font-mono">
                           {rev.reviewerEmail} · {rev.decision} · Hardware Locked:{' '}
                           {String(rev.physicalControlBlocked)}
                         </div>
                       </div>
-                      <span className="text-[11px] font-mono text-[#64748B]">
+                      <span className="text-[11px] font-mono text-[var(--uf-text-muted)]">
                         {new Date(rev.createdAt).toLocaleString()}
                       </span>
                     </div>
@@ -797,7 +797,7 @@ export function PilotOperationsPage({
         <div className="space-y-6">
           {!user ? (
             <SectionCard>
-              <p className="text-xs text-[#94A3B8]">
+              <p className="text-xs text-[var(--uf-text-secondary)]">
                 Sign in via Firebase Authentication to configure pilot scope and generate provenance-separated evaluation reports.
               </p>
             </SectionCard>
@@ -806,12 +806,12 @@ export function PilotOperationsPage({
               <SectionCard
                 title={
                   <span className="inline-flex items-center gap-2">
-                    <Shield className="w-4 h-4 text-[#22C55E]" />
+                    <Shield className="w-4 h-4 text-[var(--uf-good-fg)]" />
                     <span>Pilot Scope Configuration (Admin Governed)</span>
                   </span>
                 }
                 right={
-                  <span className="text-[11px] text-[#94A3B8]">
+                  <span className="text-[11px] text-[var(--uf-text-secondary)]">
                     {userRole === 'admin' ? 'Admin edit enabled' : 'Read-only (admin role required)'}
                   </span>
                 }
@@ -851,7 +851,7 @@ export function PilotOperationsPage({
               <SectionCard
                 title={
                   <span className="inline-flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-[#22D3EE]" />
+                    <FileText className="w-4 h-4 text-[var(--uf-accent-bright)]" />
                     <span>Generate Automated Provenance-Separated Pilot Report</span>
                   </span>
                 }
@@ -949,24 +949,24 @@ export function PilotOperationsPage({
           <SectionCard
             title={
               <span className="inline-flex items-center gap-2">
-                <ClipboardCheck className="w-4 h-4 text-[#22C55E]" />
+                <ClipboardCheck className="w-4 h-4 text-[var(--uf-good-fg)]" />
                 <span>Evidence-Based Pilot Readiness Checklist</span>
               </span>
             }
             right={
-              <span className="text-[11px] font-mono tabular-nums text-[#22D3EE]">
+              <span className="text-[11px] font-mono tabular-nums text-[var(--uf-accent-bright)]">
                 {verifiedCount}/{totalChecklist} VERIFIED ({readinessPct}%)
               </span>
             }
           >
             <div className="space-y-1.5">
-              <div className="h-2.5 w-full rounded-full bg-[#0B1220] border border-[#22304D] overflow-hidden">
+              <div className="h-2.5 w-full rounded-full bg-[var(--uf-bg)] border border-[var(--uf-border)] overflow-hidden">
                 <div
                   className="h-full bg-[#22C55E] transition-all duration-300"
                   style={{ width: `${readinessPct}%` }}
                 />
               </div>
-              <div className="text-[11px] text-[#94A3B8]">
+              <div className="text-[11px] text-[var(--uf-text-secondary)]">
                 Controlled Bhopal shadow-mode readiness based on live runtime probes, safety blocks, and persistence evidence.
               </div>
             </div>
@@ -1011,23 +1011,23 @@ export function PilotOperationsPage({
                   return (
                     <div
                       key={step.id}
-                      className="rounded-lg bg-[#0B1220] border border-[#22304D] overflow-hidden"
+                      className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] overflow-hidden"
                     >
                       <button
                         type="button"
                         aria-expanded={open}
                         onClick={() => setExpandedRunbookId(open ? null : step.id)}
-                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-medium text-[#E6EDF7] hover:bg-[#16213A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#22D3EE]"
+                        className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-xs font-medium text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--uf-focus)]"
                       >
                         <span>{step.title}</span>
                         {open ? (
-                          <ChevronDown className="w-4 h-4 text-[#22D3EE] shrink-0" />
+                          <ChevronDown className="w-4 h-4 text-[var(--uf-accent-bright)] shrink-0" />
                         ) : (
-                          <ChevronRight className="w-4 h-4 text-[#64748B] shrink-0" />
+                          <ChevronRight className="w-4 h-4 text-[var(--uf-text-muted)] shrink-0" />
                         )}
                       </button>
                       {open && (
-                        <div className="px-3.5 pb-3 pt-1 text-xs text-[#94A3B8] border-t border-[#22304D]/60">
+                        <div className="px-3.5 pb-3 pt-1 text-xs text-[var(--uf-text-secondary)] border-t border-[var(--uf-border)]/60">
                           {step.detail}
                         </div>
                       )}
@@ -1040,7 +1040,7 @@ export function PilotOperationsPage({
             <SectionCard
               title={
                 <span className="inline-flex items-center gap-2">
-                  <Building2 className="w-4 h-4 text-[#22D3EE]" />
+                  <Building2 className="w-4 h-4 text-[var(--uf-accent-bright)]" />
                   <span>Per-City Multi-City Expansion Readiness</span>
                 </span>
               }
@@ -1050,31 +1050,31 @@ export function PilotOperationsPage({
                 {expansionCities.map(({ city, stage, readyPct, isOperational, note }) => (
                   <div
                     key={city.cityId}
-                    className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-2 text-xs"
+                    className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 space-y-2 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="font-semibold text-[#E6EDF7]">
+                      <div className="font-semibold text-[var(--uf-text-primary)]">
                         {city.displayName}{' '}
-                        <span className="font-mono text-[11px] text-[#64748B]">({city.cityId})</span>
+                        <span className="font-mono text-[11px] text-[var(--uf-text-muted)]">({city.cityId})</span>
                       </div>
                       <ProvenanceChip
                         kind={isOperational ? 'OSM' : 'TEST_FIXTURE'}
                         labelOverride={stage}
                       />
                     </div>
-                    <div className="h-1.5 w-full rounded-full bg-[#111A2E] overflow-hidden">
+                    <div className="h-1.5 w-full rounded-full bg-[var(--uf-card)] overflow-hidden">
                       <div
                         className={`h-full ${isOperational ? 'bg-[#22C55E]' : 'bg-[#F59E0B]'}`}
                         style={{ width: `${readyPct}%` }}
                       />
                     </div>
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#94A3B8]">
+                    <div className="flex items-center justify-between text-[11px] font-mono text-[var(--uf-text-secondary)]">
                       <span>
                         {city.intersections.length} junctions · {city.segments.length} segments · {city.corridors.length} corridors
                       </span>
                       <span>{readyPct}% gate</span>
                     </div>
-                    <p className="text-[11px] text-[#94A3B8]">{note}</p>
+                    <p className="text-[11px] text-[var(--uf-text-secondary)]">{note}</p>
                   </div>
                 ))}
               </div>

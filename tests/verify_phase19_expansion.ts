@@ -198,12 +198,13 @@ async function run() {
       'OVERVIEW',
       'TRAFFIC NETWORK',
       'AI INTELLIGENCE',
-      'SIMULATION',
-      'ANALYTICS',
-      'SYSTEM',
+      'SIMULATION & TWIN',
+      'ANALYTICS & REPORTS',
+      'SYSTEM & OPERATIONS',
     ]) {
       assert.ok(shellSrc.includes(`'${grp}'`), `Missing group ${grp}`);
     }
+    assert.ok(shellSrc.includes('PORTAL_THEME_BY_SECTION'), 'Missing hybrid theme map');
     const routeIds = [
       'overview', 'map', 'intersections', 'cameras', 'signals', 'coordination',
       'network_intel', 'emergency', 'routes', 'analytics', 'digital_twin',

@@ -64,7 +64,7 @@ export function TrajectoryAnalyticsPanel({
     <SectionCard
       title={
         <span className="flex items-center gap-2">
-          <GitCommitHorizontal className="w-4 h-4 text-[#22D3EE]" />
+          <GitCommitHorizontal className="w-4 h-4 text-[var(--uf-accent-bright)]" />
           <span>Vehicle Trajectory &amp; Turning Patterns</span>
         </span>
       }
@@ -95,7 +95,7 @@ export function TrajectoryAnalyticsPanel({
                 Movement Density Grid (Observed Track Points)
               </div>
               <div
-                className="grid gap-1 rounded-lg border border-[var(--uf-border)] bg-[#0B1220] p-2.5"
+                className="grid gap-1 rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg)] p-2.5"
                 style={{
                   gridTemplateColumns: `repeat(${analytics.densityGrid.cols}, minmax(0, 1fr))`,
                 }}
@@ -104,7 +104,7 @@ export function TrajectoryAnalyticsPanel({
                   <div
                     key={`${cell.row}-${cell.col}`}
                     title={`Cell (${cell.col + 1},${cell.row + 1}): ${cell.count} track points`}
-                    className="aspect-[4/3] rounded border border-white/5 flex items-center justify-center font-mono text-[9px] text-[var(--uf-text-primary)]"
+                    className="aspect-[4/3] rounded border border-[var(--uf-border)]/60 flex items-center justify-center font-mono text-[9px] text-[var(--uf-text-primary)]"
                     style={{
                       backgroundColor:
                         cell.count === 0
@@ -158,7 +158,7 @@ export function TrajectoryAnalyticsPanel({
                   <tbody>
                     {analytics.tracks.slice(0, 12).map((tr) => (
                       <tr key={tr.trackId} className={TABLE_TR_CLS}>
-                        <td className={`${TABLE_TD_CLS} font-mono text-[#22D3EE]`}>{tr.trackId}</td>
+                        <td className={`${TABLE_TD_CLS} font-mono text-[var(--uf-accent-bright)]`}>{tr.trackId}</td>
                         <td className={`${TABLE_TD_CLS} capitalize`}>
                           {tr.rawLabel && tr.rawLabel !== tr.vehicleClass ? tr.rawLabel : tr.vehicleClass}
                         </td>

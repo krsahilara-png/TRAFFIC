@@ -20,6 +20,7 @@ import {
   Compass,
   Gauge,
   Map as MapIcon,
+  Megaphone,
   Pause,
   Play,
   Radio,
@@ -75,10 +76,10 @@ interface OverviewPageProps {
 }
 
 const STATUS_BADGE: Record<ModuleStatusItem['status'], { label: string; cls: string }> = {
-  implemented: { label: 'Implemented', cls: 'text-[#4ADE80]' },
-  partial: { label: 'Partial / Exp.', cls: 'text-[#FBBF24]' },
-  test_mode: { label: 'Test Mode', cls: 'text-[#FBBF24]' },
-  planned: { label: 'Planned', cls: 'text-[#94A3B8]' },
+  implemented: { label: 'Implemented', cls: 'text-[var(--uf-good-fg)]' },
+  partial: { label: 'Partial / Exp.', cls: 'text-[var(--uf-warning-fg)]' },
+  test_mode: { label: 'Test Mode', cls: 'text-[var(--uf-warning-fg)]' },
+  planned: { label: 'Planned', cls: 'text-[var(--uf-text-secondary)]' },
 };
 
 export function OverviewPage({
@@ -132,7 +133,7 @@ export function OverviewPage({
     try {
       const updated = await updateSimulationControl(payload);
       onSnapshotUpdate(updated);
-      pushToast({ tone: 'success', title: label, detail: `Tick ${updated.tick}` });
+      pushToast({ tone: 'success', title: label, detail: `Step ${updated.tick}` });
     } catch (err) {
       pushToast({
         tone: 'error',
@@ -165,34 +166,34 @@ export function OverviewPage({
   const activeCameraCount = snapshot.predictiveControl?.activeCameraIntersections.length ?? 0;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader
-        title="Bhopal Network Overview"
-        description="Simulated traffic flow, adaptive signal state, and corridor pressure across 14 monitored intersections and 20 road segments."
+        title="Bhopal Overview Command Center"
+        description="Real-time simulated traffic speed, wait times, and congestion hotspots across 14 monitored intersections and 20 road segments."
         meta={
           <>
             <span
               className={`font-mono font-semibold ${
-                snapshot.running ? 'text-[#4ADE80]' : 'text-[#FBBF24]'
+                snapshot.running ? 'text-[var(--uf-good-fg)]' : 'text-[var(--uf-warning-fg)]'
               }`}
             >
               {snapshot.running ? 'SIM RUNNING' : 'SIM PAUSED'}
             </span>
             <span aria-hidden="true">·</span>
             <span
-              className={`font-mono ${isTelemetryStale ? 'text-[#FCA5A5]' : 'text-[#4ADE80]'}`}
+              className={`font-mono ${isTelemetryStale ? 'text-[var(--uf-error-fg)]' : 'text-[var(--uf-good-fg)]'}`}
               title={isTelemetryStale ? 'Telemetry updates delayed or paused' : 'Receiving live updates'}
             >
               {isTelemetryStale ? 'DATA NOT UPDATING' : 'UPDATING LIVE'}
             </span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[#FBBF24]">SIMULATED TRAFFIC</span>
+            <span className="font-mono text-[var(--uf-warning-fg)]">SIMULATED TRAFFIC</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[#94A3B8]">OSM MAP</span>
+            <span className="font-mono text-[var(--uf-text-secondary)]">OSM MAP</span>
             {activeCameraCount > 0 && (
               <>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono text-[#22D3EE]">
+                <span className="font-mono text-[var(--uf-secondary)]">
                   CAMERA CV ({activeCameraCount})
                 </span>
               </>
@@ -207,107 +208,110 @@ export function OverviewPage({
                 onClick={onStartTour}
                 className={BUTTON_SECONDARY}
               >
-                <Compass className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <Compass className="w-3.5 h-3.5 text-[var(--uf-secondary)]" />
                 <span>Take the tour</span>
               </button>
             )}
             <div
               role="group"
               aria-label="Simulation playback controls"
-              className="inline-flex flex-wrap items-center gap-2 rounded-xl border border-[var(--uf-border)] bg-[var(--uf-card)] p-1.5"
+              className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-[var(--uf-border)] bg-[var(--uf-card)] p-1"
             >
-            <span className="inline-flex items-center gap-1.5 px-2.5 text-[11px] font-mono text-[var(--uf-text-secondary)] tabular-nums">
-              <span
-                aria-hidden="true"
-                className={`w-2 h-2 rounded-full ${
-                  snapshot.running ? 'bg-[#22C55E]' : 'bg-[#F59E0B]'
-                }`}
-              />
-              <span>{snapshot.running ? 'Running' : 'Paused'}</span>
-              <span className="text-[var(--uf-text-muted)]" aria-hidden="true">
-                ·
+              <span className="inline-flex items-center gap-1.5 px-2.5 text-[12px] font-mono text-[var(--uf-text-secondary)] tabular-nums">
+                <span
+                  aria-hidden="true"
+                  className={`w-2 h-2 rounded-full ${
+                    snapshot.running ? 'bg-[var(--uf-good)]' : 'bg-[var(--uf-warning)]'
+                  }`}
+                />
+                <span>{snapshot.running ? 'Running' : 'Paused'}</span>
+                <span className="opacity-50" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-[var(--uf-text-primary)]">Tick #{snapshot.tick}</span>
               </span>
-              <span className="text-[var(--uf-text-primary)]">Tick #{snapshot.tick}</span>
-            </span>
 
-            <button
-              type="button"
-              disabled={simBusy}
-              onClick={() =>
-                void handleSimAction(
-                  { running: !snapshot.running },
-                  snapshot.running ? 'Simulation paused' : 'Simulation resumed',
-                )
-              }
-              className={BUTTON_PRIMARY}
-            >
-              {snapshot.running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-              <span>{snapshot.running ? 'Pause' : 'Resume'}</span>
-            </button>
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={() =>
+                  void handleSimAction(
+                    { running: !snapshot.running },
+                    snapshot.running ? 'Simulation paused' : 'Simulation resumed',
+                  )
+                }
+                className={BUTTON_PRIMARY}
+              >
+                {snapshot.running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                <span>{snapshot.running ? 'Pause Simulation' : 'Resume Simulation'}</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={simBusy}
-              onClick={() => void handleSimAction({ action: 'step' }, 'Stepped +1s')}
-              className={BUTTON_SECONDARY}
-            >
-              <SkipForward className="w-3.5 h-3.5" />
-              <span>Step +1s</span>
-            </button>
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={() => void handleSimAction({ action: 'step' }, 'Stepped +1s')}
+                className={BUTTON_SECONDARY}
+              >
+                <SkipForward className="w-3.5 h-3.5" />
+                <span>Step +1s</span>
+              </button>
 
-            <button
-              type="button"
-              disabled={simBusy}
-              onClick={() =>
-                void handleSimAction(
-                  { action: 'reset', seed: 202604 },
-                  'Simulation reset (Seed 202604)',
-                )
-              }
-              className={BUTTON_SECONDARY}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset</span>
-            </button>
+              <button
+                type="button"
+                disabled={simBusy}
+                onClick={() =>
+                  void handleSimAction(
+                    { action: 'reset', seed: 202604 },
+                    'Simulation reset (Seed 202604)',
+                  )
+                }
+                className={BUTTON_SECONDARY}
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset</span>
+              </button>
             </div>
           </div>
         }
       />
 
-      {/* 1-Line AI Network Advisory Banner */}
+      {/* Stitch Government Portal Warning-Container Advisory Banner */}
       {topCongested[0] && (
-        <div className="rounded-xl border border-[#22D3EE]/30 bg-[#0B1220] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-block w-2 h-2 rounded-full bg-[#22D3EE] shrink-0" aria-hidden="true" />
-            <span className="text-[var(--uf-text-primary)] truncate">
-              <strong>Network Advisory:</strong> Highest pressure at{' '}
-              <span className="text-[#22D3EE] font-medium">{topCongested[0].node.name}</span>{' '}
+        <section
+          aria-label="Network advisory"
+          className="rounded-md border border-[var(--uf-advisory-border)]/40 bg-[var(--uf-advisory-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-[13px] text-[var(--uf-advisory-fg)]"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Megaphone className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <p className="min-w-0 leading-snug">
+              <strong>Network Advisory:</strong> Shadow Mode is active — recommendations do not operate roadside lights. Highest pressure at{' '}
+              <strong>{topCongested[0].node.name}</strong>{' '}
               ({topCongested[0].occ}% occupancy, {topCongested[0].queue} queued vehicles).{' '}
               {topCongested[0].occ >= 75
                 ? 'Review adaptive green split or corridor wave.'
                 : 'Flow remains within nominal bounds.'}
-            </span>
+            </p>
           </div>
           <div className="flex items-center gap-3 shrink-0">
-            <span className="font-mono text-[10px] text-[#FBBF24]">SIMULATED</span>
+            <span className="font-mono text-[11px] font-semibold uppercase">Simulated</span>
             <button
               type="button"
               onClick={() => onNavigate('network_intel')}
-              className="text-[#22D3EE] hover:underline font-medium whitespace-nowrap"
+              className="font-semibold underline hover:opacity-80 whitespace-nowrap"
             >
-              Open Forecasts →
+              Open Forecasts
             </button>
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Simplified 4-Card High-Signal KPI Grid */}
+      {/* 4 Executive KPI Cards */}
       <section
         aria-label="Network KPIs"
-        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
       >
         <KpiCard
-          label="Traffic Speed & Flow"
+          label="Average Traffic Speed"
           value={snapshot.summary.avgSpeedKmh}
           unit="km/h"
           tone={avgCongestionPct >= 75 ? 'critical' : avgCongestionPct >= 50 ? 'warning' : 'good'}
@@ -319,7 +323,7 @@ export function OverviewPage({
           label="Average Delay"
           value={snapshot.summary.avgWaitSec}
           unit="sec"
-          tone={snapshot.summary.avgWaitSec >= 35 ? 'warning' : 'accent'}
+          tone={snapshot.summary.avgWaitSec >= 35 ? 'warning' : 'default'}
           icon={<Clock className="w-4 h-4" />}
           subtext={
             waitDelta === 0
@@ -356,8 +360,8 @@ export function OverviewPage({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         <div className="xl:col-span-7 flex flex-col">
           <SectionCard
-            title="Network Map Preview"
-            subtitle="OSM Basemap with simulated junction queues — click any node to inspect or open full GIS map."
+            title="Live Network Map Preview"
+            subtitle="OSM Basemap with simulated junction queues — click any junction to inspect or open full map."
             right={
               <div className="flex items-center gap-2">
                 <ProvenanceChip kind="SIMULATED" />
@@ -366,8 +370,8 @@ export function OverviewPage({
                   onClick={() => onNavigate('map')}
                   className={BUTTON_SECONDARY}
                 >
-                  <MapIcon className="w-3.5 h-3.5 text-[#22D3EE]" />
-                  <span>Full Map</span>
+                  <MapIcon className="w-3.5 h-3.5 text-[var(--uf-secondary)]" />
+                  <span>Open Full Map</span>
                 </button>
               </div>
             }
@@ -385,21 +389,21 @@ export function OverviewPage({
 
         <div className="xl:col-span-5 flex flex-col">
           <SectionCard
-            title="Top Congested Intersections"
+            title="Busy Junctions"
             subtitle="Ranked by simulated occupancy % and queued vehicles"
             right={
               <button
                 type="button"
                 onClick={() => onNavigate('intersections')}
-                className="text-xs font-medium text-[#22D3EE] hover:text-[#06B6D4] inline-flex items-center gap-1 whitespace-nowrap"
+                className="text-[13px] font-semibold text-[var(--uf-accent-bright)] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
               >
-                <span>All {network.intersections.length}</span>
+                <span>View All {network.intersections.length}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             }
             className="flex-1 flex flex-col"
           >
-            <div className="flex items-center justify-between gap-3 px-2.5 pb-2 border-b border-[var(--uf-border)] text-[11px] font-medium uppercase tracking-wider text-[var(--uf-text-muted)]">
+            <div className="flex items-center justify-between gap-3 px-2.5 pb-2 border-b border-[var(--uf-border)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--uf-text-secondary)]">
               <span>Junction / Signal State</span>
               <div className="flex items-center gap-3 shrink-0">
                 <span className="w-16 text-right">Queue</span>
@@ -407,10 +411,16 @@ export function OverviewPage({
               </div>
             </div>
 
-            <div className="divide-y divide-[var(--uf-border)]/60">
+            <div className="divide-y divide-[var(--uf-border)]/70">
               {topCongested.map(({ node, sig, queue, occ }) => {
                 const isSelected = selectedMapNodeId === node.id;
                 const tone = occ >= 75 ? 'critical' : occ >= 50 ? 'warning' : 'good';
+                const barColor =
+                  occ >= 75
+                    ? 'bg-[var(--uf-critical)]'
+                    : occ >= 50
+                      ? 'bg-[var(--uf-warning)]'
+                      : 'bg-[var(--uf-secondary)]';
 
                 return (
                   <button
@@ -418,64 +428,72 @@ export function OverviewPage({
                     type="button"
                     aria-pressed={isSelected}
                     onClick={() => setSelectedMapNodeId(node.id)}
-                    className={`w-full py-2.5 px-2.5 rounded-lg flex items-center justify-between gap-3 text-left transition-colors duration-150 ${
+                    className={`w-full py-2.5 px-2.5 rounded-md flex flex-col gap-1.5 text-left transition-colors duration-[120ms] ${
                       isSelected
-                        ? 'bg-[var(--uf-raised)] ring-1 ring-[#22D3EE]/45'
-                        : 'hover:bg-[var(--uf-raised)]/50'
+                        ? 'bg-[var(--uf-raised)] ring-1 ring-[var(--uf-primary)]'
+                        : 'hover:bg-[var(--uf-raised)]/60'
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="text-xs font-medium text-[var(--uf-text-primary)] truncate">
-                        {node.name}
+                    <div className="w-full flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-[13px] font-semibold text-[var(--uf-text-primary)] truncate">
+                          {node.name}
+                        </div>
+                        <div className="text-[11px] text-[var(--uf-text-secondary)] truncate font-mono">
+                          {node.corridor} ·{' '}
+                          {sig ? `${sig.activeAxis} ${sig.phase} (${sig.remainingSeconds}s)` : '—'}
+                        </div>
                       </div>
-                      <div className="text-[11px] text-[var(--uf-text-secondary)] truncate font-mono">
-                        {node.corridor} ·{' '}
-                        {sig ? `${sig.activeAxis} ${sig.phase} (${sig.remainingSeconds}s)` : '—'}
+
+                      <div className="flex items-center gap-3 shrink-0 font-mono text-xs tabular-nums">
+                        <span className="w-16 text-right text-[var(--uf-text-primary)]">
+                          {queue} veh
+                        </span>
+                        <StatusBadge tone={tone} className="w-14 justify-center font-mono font-semibold">
+                          {occ}%
+                        </StatusBadge>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-3 shrink-0 font-mono text-xs tabular-nums">
-                      <span className="w-16 text-right text-[var(--uf-text-primary)]">
-                        {queue} veh
-                      </span>
-                      <StatusBadge tone={tone} className="w-14 justify-center font-mono font-semibold">
-                        {occ}%
-                      </StatusBadge>
+                    <div className="w-full h-1.5 rounded-full bg-[var(--uf-bg)] overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${barColor}`}
+                        style={{ width: `${Math.min(100, Math.max(4, occ))}%` }}
+                      />
                     </div>
                   </button>
                 );
               })}
             </div>
 
-            <div className="mt-auto pt-3 border-t border-[var(--uf-border)]/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--uf-text-secondary)]">
+            <div className="mt-auto pt-3 border-t border-[var(--uf-border)]/70 flex flex-wrap items-center justify-between gap-2 text-[12px] text-[var(--uf-text-secondary)]">
               <span>Select any junction to highlight on map</span>
               <button
                 type="button"
                 onClick={() => onNavigate('signals')}
-                className="text-[#22D3EE] hover:underline font-medium whitespace-nowrap"
+                className="text-[var(--uf-accent-bright)] hover:underline font-semibold whitespace-nowrap"
               >
-                Inspect in Signal Control →
+                Inspect in Signal Control
               </button>
             </div>
           </SectionCard>
         </div>
       </div>
 
-      {/* Bottom: Simulated Delay & Queue Trend + Closures, Emergencies & Shortcuts */}
+      {/* Bottom: Simulated Delay & Queue Trend + Closures & Emergencies */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
         <div className="xl:col-span-7">
           <SectionCard
-            title="Delay & Queue Trend Over Time"
-            subtitle="Recent simulation ticks (simulated delay and queued vehicle volume)"
+            title="Wait Time & Queue Trend"
+            subtitle="Recent simulation steps (simulated wait time and queued vehicle count)"
             right={
               <div className="flex items-center gap-2">
                 <ProvenanceChip kind="SIMULATED" />
                 <button
                   type="button"
                   onClick={() => onNavigate('analytics')}
-                  className="text-xs font-medium text-[#22D3EE] hover:text-[#06B6D4] inline-flex items-center gap-1 whitespace-nowrap"
+                  className="text-[13px] font-semibold text-[var(--uf-accent-bright)] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
                 >
-                  <span>Benchmarks</span>
+                  <span>Executive Analytics</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -494,13 +512,13 @@ export function OverviewPage({
                     <XAxis dataKey="tick" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                     <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                     <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                    <Legend wrapperStyle={{ fontSize: '11px', color: '#94A3B8' }} />
+                    <Legend wrapperStyle={{ fontSize: '12px' }} />
                     <Area
                       type="monotone"
                       dataKey="avgWaitSec"
-                      name="Avg Delay (s, Sim)"
-                      stroke={CHART_THEME.colors.cyan}
-                      fill={CHART_THEME.colors.cyan}
+                      name="Wait Time (s, Sim)"
+                      stroke={CHART_THEME.colors.blue}
+                      fill={CHART_THEME.colors.blue}
                       fillOpacity={0.14}
                       strokeWidth={2}
                     />
@@ -508,9 +526,9 @@ export function OverviewPage({
                       type="monotone"
                       dataKey="totalQueued"
                       name="Queued Vehicles (Sim)"
-                      stroke={CHART_THEME.colors.amber}
-                      fill={CHART_THEME.colors.amber}
-                      fillOpacity={0.1}
+                      stroke={CHART_THEME.colors.cyan}
+                      fill={CHART_THEME.colors.cyan}
+                      fillOpacity={0.12}
                       strokeWidth={2}
                     />
                   </AreaChart>
@@ -522,29 +540,29 @@ export function OverviewPage({
 
         <div className="xl:col-span-5">
           <SectionCard
-            title="Active Road Closures & Emergencies"
-            subtitle={`Signal mode: ${snapshot.networkControlMode.replace('_', ' ')} · Spillback protection: ${
+            title="Road Status & Active Alerts"
+            subtitle={`Signal mode: ${snapshot.networkControlMode.replace(/_/g, ' ')} · Spillback protection: ${
               snapshot.spillbackGuardEnabled ? 'ON' : 'OFF'
             }`}
             className="h-full"
           >
-            <div className="space-y-3 text-xs">
+            <div className="space-y-3 text-[13px]">
               {snapshot.activeClosures.length === 0 && snapshot.activeEmergencies.length === 0 ? (
-                <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3 text-[var(--uf-text-secondary)] flex items-center gap-2.5">
-                  <Activity className="w-4 h-4 text-[#22C55E] shrink-0" />
+                <div className="rounded-md bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3.5 text-[var(--uf-text-secondary)] flex items-center gap-2.5">
+                  <Activity className="w-4 h-4 text-[var(--uf-good)] shrink-0" />
                   <span>All 20 Bhopal road segments open · 0 active simulated emergencies.</span>
                 </div>
               ) : (
-                <div className="divide-y divide-[var(--uf-border)] rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)]">
+                <div className="divide-y divide-[var(--uf-border)] rounded-md border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)]">
                   {snapshot.activeClosures.map((c) => (
                     <div
                       key={c.segmentId}
                       className="p-2.5 flex items-center justify-between gap-2"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <AlertTriangle className="w-4 h-4 text-[#F59E0B] shrink-0" />
+                        <AlertTriangle className="w-4 h-4 text-[var(--uf-warning)] shrink-0" />
                         <div className="truncate">
-                          <span className="font-medium text-[var(--uf-text-primary)]">
+                          <span className="font-semibold text-[var(--uf-text-primary)]">
                             {c.segmentId}
                           </span>
                           <span className="text-[var(--uf-text-secondary)]"> · {c.severity}</span>
@@ -553,7 +571,7 @@ export function OverviewPage({
                       <button
                         type="button"
                         onClick={() => onNavigate('routes')}
-                        className="text-[#22D3EE] hover:underline shrink-0"
+                        className="text-[var(--uf-accent-bright)] hover:underline font-semibold shrink-0"
                       >
                         Manage
                       </button>
@@ -565,7 +583,7 @@ export function OverviewPage({
                       className="p-2.5 flex items-center justify-between gap-2"
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <Siren className="w-4 h-4 text-[#EF4444] shrink-0" />
+                        <Siren className="w-4 h-4 text-[var(--uf-critical)] shrink-0" />
                         <div className="truncate font-mono text-[var(--uf-text-primary)]">
                           {emg.unitCode} · ETA {emg.etaSeconds}s (Sim)
                         </div>
@@ -573,7 +591,7 @@ export function OverviewPage({
                       <button
                         type="button"
                         onClick={() => onNavigate('emergency')}
-                        className="text-[#22D3EE] hover:underline shrink-0"
+                        className="text-[var(--uf-accent-bright)] hover:underline font-semibold shrink-0"
                       >
                         Inspect
                       </button>
@@ -582,14 +600,14 @@ export function OverviewPage({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--uf-border)]/70 text-[11px] text-[var(--uf-text-muted)]">
-                <span>Need video analysis or scenarios? Use the sidebar or jump directly:</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--uf-border)]/70 text-[12px] text-[var(--uf-text-secondary)]">
+                <span>Check camera feeds or uploaded traffic video:</span>
                 <button
                   type="button"
                   onClick={() => onNavigate('cameras')}
-                  className="text-[#22D3EE] hover:underline font-medium whitespace-nowrap"
+                  className="text-[var(--uf-accent-bright)] hover:underline font-semibold whitespace-nowrap"
                 >
-                  Open Video &amp; Cameras →
+                  Check Cameras
                 </button>
               </div>
             </div>
@@ -632,7 +650,7 @@ export function OverviewPage({
                       <td className={`${TABLE_TD_CLS} font-mono text-[var(--uf-text-muted)]`}>
                         {String(mod.number).padStart(2, '0')}
                       </td>
-                      <td className={`${TABLE_TD_CLS} font-medium`}>{mod.title}</td>
+                      <td className={`${TABLE_TD_CLS} font-semibold`}>{mod.title}</td>
                       <td className={`${TABLE_TD_CLS} font-mono whitespace-nowrap ${st.cls}`}>
                         {st.label}
                       </td>

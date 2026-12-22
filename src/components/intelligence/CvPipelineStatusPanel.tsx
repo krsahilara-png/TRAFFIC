@@ -232,10 +232,10 @@ function stageTone(status: PipelineStageStatus): 'good' | 'info' | 'critical' | 
 }
 
 function StageIcon({ status }: { status: PipelineStageStatus }) {
-  if (status === 'completed') return <CheckCircle2 className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />;
-  if (status === 'running') return <Loader2 className="w-3.5 h-3.5 text-[#22D3EE] animate-spin shrink-0" />;
-  if (status === 'failed') return <AlertTriangle className="w-3.5 h-3.5 text-[#EF4444] shrink-0" />;
-  return <Clock className="w-3.5 h-3.5 text-[#64748B] shrink-0" />;
+  if (status === 'completed') return <CheckCircle2 className="w-3.5 h-3.5 text-[var(--uf-good-fg)] shrink-0" />;
+  if (status === 'running') return <Loader2 className="w-3.5 h-3.5 text-[var(--uf-accent-bright)] animate-spin shrink-0" />;
+  if (status === 'failed') return <AlertTriangle className="w-3.5 h-3.5 text-[var(--uf-error-fg)] shrink-0" />;
+  return <Clock className="w-3.5 h-3.5 text-[var(--uf-text-muted)] shrink-0" />;
 }
 
 export function CvPipelineStatusPanel({
@@ -253,7 +253,7 @@ export function CvPipelineStatusPanel({
     <SectionCard
       title={
         <span className="flex items-center gap-2">
-          <Activity className="w-4 h-4 text-[#22D3EE]" />
+          <Activity className="w-4 h-4 text-[var(--uf-accent-bright)]" />
           <span>End-to-End Video ML Pipeline Status</span>
         </span>
       }
@@ -276,12 +276,12 @@ export function CvPipelineStatusPanel({
             <div
               className={`flex-1 min-w-0 rounded-lg border p-2.5 flex flex-col justify-between gap-1.5 text-[11px] ${
                 stage.status === 'completed'
-                  ? 'border-[#22C55E]/40 bg-[#0D1E1B]'
+                  ? 'border-[var(--uf-good-border)] bg-[var(--uf-good-bg)]'
                   : stage.status === 'running'
-                    ? 'border-[#22D3EE]/45 bg-[#0F1B33]'
+                    ? 'border-[var(--uf-accent-bright)]/45 bg-[var(--uf-raised)]'
                     : stage.status === 'failed'
-                      ? 'border-[#EF4444]/45 bg-[#241317]'
-                      : 'border-[var(--uf-border)] bg-[#0B1220]'
+                      ? 'border-[var(--uf-error-border)] bg-[var(--uf-error-bg)]'
+                      : 'border-[var(--uf-border)] bg-[var(--uf-bg)]'
               }`}
             >
               <div className="flex items-center justify-between gap-1">
@@ -301,7 +301,7 @@ export function CvPipelineStatusPanel({
               </div>
               {stage.errorDetail && (
                 <div
-                  className="text-[10px] text-[#FCA5A5] leading-tight line-clamp-2"
+                  className="text-[10px] text-[var(--uf-error-fg)] leading-tight line-clamp-2"
                   title={stage.errorDetail}
                 >
                   {stage.errorDetail}

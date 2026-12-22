@@ -51,9 +51,9 @@ function levelTone(lvl: CongestionLevel): 'good' | 'warning' | 'critical' | 'neu
 }
 
 function TrendIcon({ trend }: { trend: 'increasing' | 'decreasing' | 'stable' }) {
-  if (trend === 'increasing') return <ArrowUpRight className="w-3.5 h-3.5 text-[#EF4444]" />;
-  if (trend === 'decreasing') return <ArrowDownRight className="w-3.5 h-3.5 text-[#22C55E]" />;
-  return <Minus className="w-3.5 h-3.5 text-[#94A3B8]" />;
+  if (trend === 'increasing') return <ArrowUpRight className="w-3.5 h-3.5 text-[var(--uf-error-fg)]" />;
+  if (trend === 'decreasing') return <ArrowDownRight className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />;
+  return <Minus className="w-3.5 h-3.5 text-[var(--uf-text-secondary)]" />;
 }
 
 export function CongestionForecastPanel({
@@ -143,10 +143,10 @@ export function CongestionForecastPanel({
           subtext={`Delta: ${report.networkDeltaPts >= 0 ? '+' : ''}${report.networkDeltaPts} pts (${report.networkTrend})`}
         />
         <KpiCard
-          label="Model Confidence"
+          label="Heuristic Confidence"
           value={`${report.overallConfidencePct}%`}
           tone="accent"
-          subtext="Decays with forecast horizon"
+          subtext={`Horizon decay (${report.referenceHourLocal}h → ${report.predictedHourLocal}h IST, n=${historySeries.length} hist) · not empirical accuracy`}
         />
         <KpiCard
           label="Rising Segments"
@@ -174,7 +174,7 @@ export function CongestionForecastPanel({
                   tick={CHART_THEME.axisTick}
                 />
                 <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '11px', color: '#94A3B8' }} />
+                <Legend wrapperStyle={{ fontSize: '11px', color: 'var(--uf-text-secondary)' }} />
                 <Area
                   type="monotone"
                   dataKey="networkScore"
@@ -212,7 +212,7 @@ export function CongestionForecastPanel({
                   tick={CHART_THEME.axisTick}
                 />
                 <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '11px', color: '#94A3B8' }} />
+                <Legend wrapperStyle={{ fontSize: '11px', color: 'var(--uf-text-secondary)' }} />
                 <Bar dataKey="Current" name="Current (Sim)" fill={CHART_THEME.colors.blue} radius={[4, 4, 0, 0]} />
                 <Bar dataKey="Predicted" name={`Predicted (+${report.horizonMinutes}m)`} fill={CHART_THEME.colors.amber} radius={[4, 4, 0, 0]} />
               </BarChart>
@@ -226,7 +226,7 @@ export function CongestionForecastPanel({
         <SectionCard
           title={
             <span className="flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-[#EF4444]" />
+              <TrendingUp className="w-4 h-4 text-[var(--uf-error-fg)]" />
               <span>Projected Congestion Increases (+{report.horizonMinutes}m)</span>
             </span>
           }
@@ -242,7 +242,7 @@ export function CongestionForecastPanel({
               {report.risingHotspots.map((s) => (
                 <div
                   key={s.segmentId}
-                  className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 flex items-start justify-between gap-3"
+                  className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 flex items-start justify-between gap-3"
                 >
                   <div className="min-w-0 space-y-1">
                     <div className="font-semibold text-[var(--uf-text-primary)] truncate">
@@ -253,7 +253,7 @@ export function CongestionForecastPanel({
                     </div>
                   </div>
                   <div className="text-right font-mono shrink-0">
-                    <div className="text-[#FCA5A5] font-semibold">+{s.deltaPts} pts</div>
+                    <div className="text-[var(--uf-error-fg)] font-semibold">+{s.deltaPts} pts</div>
                     <div className="text-[11px] text-[var(--uf-text-muted)]">
                       {s.currentScore} → {s.predictedScore} ({s.confidencePct}% conf)
                     </div>

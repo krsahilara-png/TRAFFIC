@@ -152,6 +152,15 @@ export interface PredictionAccuracyReport {
   comparisonSummary: string;
   evaluatedAtIso: string;
   dataProvenance: 'OBSERVED_VS_PREDICTED_MATCHED';
+  evaluationWindow?: {
+    fromIso: string | null;
+    toIso: string | null;
+    totalMatchedPairs: number;
+    sourceBreakdown: {
+      cameraMatched: number;
+      simulationMatched: number;
+    };
+  };
 }
 
 export type CongestionFactorCategory =

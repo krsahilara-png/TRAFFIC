@@ -461,7 +461,7 @@ export function BhopalNetworkTour({
           <div className="max-w-5xl mx-auto py-4 sm:py-8 space-y-6">
             <SectionCard className="p-6 sm:p-8 lg:p-10 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="font-mono text-xs font-semibold tracking-wider text-[#22D3EE]">
+                <span className="font-mono text-xs font-semibold tracking-wider text-[var(--uf-accent-bright)]">
                   BHOPAL OPERATIONAL TWIN · SHADOW MODE
                 </span>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -512,7 +512,7 @@ export function BhopalNetworkTour({
                 />
               </div>
 
-              <div className="rounded-lg border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#FBBF24]">
+              <div className="rounded-lg border border-[#F59E0B]/35 bg-[#F59E0B]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--uf-warning-fg)]">
                 <span className="inline-flex items-center gap-2">
                   <Lock className="w-3.5 h-3.5 shrink-0" />
                   <span>
@@ -520,7 +520,7 @@ export function BhopalNetworkTour({
                     Physical actuation is disabled by <span className="font-mono font-semibold">SAFETY_BLOCK</span>.
                   </span>
                 </span>
-                <span className="font-mono text-[11px] text-[#E6EDF7]">
+                <span className="font-mono text-[11px] text-[var(--uf-text-primary)]">
                   {snapshot ? `Live Tick #${snapshot.tick}` : 'Awaiting simulation tick'}
                 </span>
               </div>
@@ -560,9 +560,9 @@ export function BhopalNetworkTour({
                     type="button"
                     aria-pressed={selected}
                     onClick={() => handleSelectCorridor(corr.id)}
-                    className={`w-full text-left rounded-lg border p-3 ${transitionClass} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] ${
+                    className={`w-full text-left rounded-lg border p-3 ${transitionClass} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)] ${
                       selected
-                        ? 'border-[#22D3EE]/60 bg-[var(--uf-raised)]'
+                        ? 'border-[var(--uf-accent-bright)]/60 bg-[var(--uf-raised)]'
                         : 'border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] hover:border-[#3B82F6]/50'
                     }`}
                   >
@@ -643,7 +643,7 @@ export function BhopalNetworkTour({
                           onClick={() => setSelectedIntersectionId(id)}
                           className={`px-2.5 py-1 rounded-md border text-[11px] font-medium transition-colors ${
                             isCurr
-                              ? 'border-[#22D3EE] bg-[#22D3EE]/15 text-[#22D3EE]'
+                              ? 'border-[var(--uf-accent-bright)] bg-[var(--uf-primary)]/15 text-[var(--uf-accent-bright)]'
                               : 'border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)]'
                           }`}
                         >
@@ -669,7 +669,7 @@ export function BhopalNetworkTour({
 
                   <div className="rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] p-3 space-y-1">
                     <div className="text-[11px] text-[var(--uf-text-secondary)]">Signal Phase</div>
-                    <div className="text-lg font-mono font-semibold text-[#22D3EE]">
+                    <div className="text-lg font-mono font-semibold text-[var(--uf-accent-bright)]">
                       {activeSignal.activeAxis} {activeSignal.phase}
                     </div>
                     <div className="text-[11px] font-mono text-[var(--uf-text-muted)] tabular-nums">
@@ -706,7 +706,7 @@ export function BhopalNetworkTour({
                     />
                   </div>
                   <div className="flex items-center justify-between text-[10px] font-mono text-[var(--uf-text-muted)]">
-                    <span className="text-[#22C55E]">Free &lt;40%</span>
+                    <span className="text-[var(--uf-good-fg)]">Free &lt;40%</span>
                     <span className="text-[#EAB308]">Moderate 40–64%</span>
                     <span className="text-[#F97316]">Heavy 65–84%</span>
                     <span className="text-[#DC2626]">Severe ≥85%</span>
@@ -733,7 +733,7 @@ export function BhopalNetworkTour({
             ) : (
               <div className="space-y-3.5">
                 {/* Non-actuating shadow lock notice */}
-                <div className="rounded-lg border border-[#F59E0B]/45 bg-[#F59E0B]/10 p-3 flex items-start gap-2.5 text-xs text-[#FBBF24]">
+                <div className="rounded-lg border border-[#F59E0B]/45 bg-[#F59E0B]/10 p-3 flex items-start gap-2.5 text-xs text-[var(--uf-warning-fg)]">
                   <Lock className="w-4 h-4 shrink-0 mt-0.5" />
                   <div className="leading-relaxed font-medium">
                     Shadow Mode — physical actuation is disabled by{' '}
@@ -767,7 +767,7 @@ export function BhopalNetworkTour({
                 <div className="rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] p-3 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--uf-text-secondary)]">Control Mode / Source</span>
-                    <span className="font-mono text-[#22D3EE] uppercase">
+                    <span className="font-mono text-[var(--uf-accent-bright)] uppercase">
                       {activeSignal.controlMode} · {activeSignal.activeControlSource ?? 'SIMULATION'}
                     </span>
                   </div>
@@ -823,7 +823,7 @@ export function BhopalNetworkTour({
                       onClick={() => handleSelectCorridor(corr.id)}
                       className={`px-2 py-1 rounded-md border text-[11px] font-medium transition-colors ${
                         corr.id === activeCorridor?.id
-                          ? 'border-[#22D3EE] bg-[#22D3EE]/15 text-[#22D3EE]'
+                          ? 'border-[var(--uf-accent-bright)] bg-[var(--uf-primary)]/15 text-[var(--uf-accent-bright)]'
                           : 'border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)]'
                       }`}
                     >
@@ -838,7 +838,7 @@ export function BhopalNetworkTour({
                     <div className="text-[11px] text-[var(--uf-text-secondary)]">
                       Before · Uncoordinated
                     </div>
-                    <div className="text-xl font-mono font-semibold tabular-nums text-[#FBBF24]">
+                    <div className="text-xl font-mono font-semibold tabular-nums text-[var(--uf-warning-fg)]">
                       {corridorEtaComparison.uncoordinatedSec}s
                     </div>
                     <div className="text-[10px] font-mono text-[var(--uf-text-muted)]">
@@ -846,11 +846,11 @@ export function BhopalNetworkTour({
                     </div>
                   </div>
                   <div className="rounded-lg border border-[#22C55E]/40 bg-[#22C55E]/10 p-3 space-y-1">
-                    <div className="text-[11px] text-[#4ADE80]">After · Green-Wave Sync</div>
+                    <div className="text-[11px] text-[var(--uf-good-fg)]">After · Green-Wave Sync</div>
                     <div className="text-xl font-mono font-semibold tabular-nums text-[var(--uf-text-primary)]">
                       {corridorEtaComparison.coordinatedSec}s
                     </div>
-                    <div className="text-[10px] font-mono text-[#4ADE80]">
+                    <div className="text-[10px] font-mono text-[var(--uf-good-fg)]">
                       -{corridorEtaComparison.savedSec}s (-{corridorEtaComparison.savedPct}%)
                     </div>
                   </div>
@@ -860,7 +860,7 @@ export function BhopalNetworkTour({
                 <div className="rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] p-3 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-[var(--uf-text-secondary)]">Progression Index</span>
-                    <span className="font-mono font-semibold text-[#22D3EE] tabular-nums">
+                    <span className="font-mono font-semibold text-[var(--uf-accent-bright)] tabular-nums">
                       {Math.round(activeCorridorPlan.effectiveness.progressionIndexPct)}% · Cycle{' '}
                       {activeCorridorPlan.sharedCycleSec}s
                     </span>
@@ -909,10 +909,10 @@ export function BhopalNetworkTour({
                     aria-label="Select emergency corridor scenario"
                     value={selectedScenarioId}
                     onChange={(e) => setSelectedScenarioId(e.target.value)}
-                    className="w-full min-h-[34px] rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] px-2.5 py-1 text-xs text-[var(--uf-text-primary)] focus:outline-none focus:border-[#22D3EE]"
+                    className="w-full min-h-[34px] rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] px-2.5 py-1 text-xs text-[var(--uf-text-primary)] focus:outline-none focus:border-[var(--uf-accent-bright)]"
                   >
                     {EMERGENCY_SCENARIOS.map((sc) => (
-                      <option key={sc.id} value={sc.id} className="bg-[#111A2E] text-[#E6EDF7]">
+                      <option key={sc.id} value={sc.id} className="bg-[var(--uf-card)] text-[var(--uf-text-primary)]">
                         {sc.label}
                       </option>
                     ))}
@@ -933,7 +933,7 @@ export function BhopalNetworkTour({
                         onClick={() => setRouteAlgorithm(alg)}
                         className={`px-2.5 py-1 rounded-md text-[11px] font-mono uppercase transition-colors ${
                           routeAlgorithm === alg
-                            ? 'bg-[#22D3EE] text-[#0B1220] font-semibold'
+                            ? 'bg-[var(--uf-primary)] text-[var(--uf-on-primary)] font-semibold'
                             : 'text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)]'
                         }`}
                       >
@@ -947,7 +947,7 @@ export function BhopalNetworkTour({
                 <div className="grid grid-cols-2 gap-3">
                   <div className="rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] p-3">
                     <div className="text-[11px] text-[var(--uf-text-secondary)]">Predicted ETA</div>
-                    <div className="mt-1 text-xl font-mono font-semibold tabular-nums text-[#22D3EE]">
+                    <div className="mt-1 text-xl font-mono font-semibold tabular-nums text-[var(--uf-accent-bright)]">
                       {Math.round(emergencyRoute.predictedEtaSeconds)}s
                     </div>
                     <div className="text-[10px] font-mono text-[var(--uf-text-muted)]">
@@ -973,7 +973,7 @@ export function BhopalNetworkTour({
                 <div className="rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] p-3 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="inline-flex items-center gap-1.5 font-medium text-[var(--uf-text-primary)]">
-                      <Siren className="w-3.5 h-3.5 text-[#EF4444]" />
+                      <Siren className="w-3.5 h-3.5 text-[var(--uf-error-fg)]" />
                       <span>Active Dispatches in Snapshot</span>
                     </span>
                     <span className="font-mono text-[var(--uf-text-secondary)]">
@@ -1006,7 +1006,7 @@ export function BhopalNetworkTour({
           <div className="max-w-4xl mx-auto py-4 sm:py-8 space-y-6">
             <SectionCard className="p-6 sm:p-8 lg:p-10 space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="font-mono text-xs font-semibold tracking-wider text-[#22D3EE]">
+                <span className="font-mono text-xs font-semibold tracking-wider text-[var(--uf-accent-bright)]">
                   TOUR COMPLETE · BHOPAL COMMAND WORKSPACE
                 </span>
                 <ProvenanceChip kind="SHADOW" />
@@ -1036,7 +1036,7 @@ export function BhopalNetworkTour({
                   onClick={() => onComplete('map')}
                   className={`${BUTTON_SECONDARY} w-full min-h-[44px] justify-center`}
                 >
-                  <MapIcon className="w-4 h-4 text-[#22D3EE]" />
+                  <MapIcon className="w-4 h-4 text-[var(--uf-accent-bright)]" />
                   <span>Open Bhopal Map</span>
                 </button>
                 <button
@@ -1044,7 +1044,7 @@ export function BhopalNetworkTour({
                   onClick={() => onComplete('command_shell')}
                   className={`${BUTTON_SECONDARY} w-full min-h-[44px] justify-center`}
                 >
-                  <Terminal className="w-4 h-4 text-[#22D3EE]" />
+                  <Terminal className="w-4 h-4 text-[var(--uf-accent-bright)]" />
                   <span>Enter Command Shell</span>
                 </button>
               </div>
@@ -1072,7 +1072,7 @@ export function BhopalNetworkTour({
       <div className="rounded-xl border border-[var(--uf-border)] bg-[var(--uf-card)] overflow-hidden">
         <div className="h-[3px] w-full bg-[var(--uf-bg)]">
           <div
-            className={`h-full bg-[#22D3EE] ${
+            className={`h-full bg-[var(--uf-primary)] ${
               prefersReducedMotion ? '' : 'transition-[width] duration-500 ease-out'
             }`}
             style={{ width: `${progressPct}%` }}
@@ -1081,7 +1081,7 @@ export function BhopalNetworkTour({
 
         <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#22D3EE] whitespace-nowrap">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--uf-accent-bright)] whitespace-nowrap">
               {currentMeta.kicker}
             </span>
             <span className="hidden sm:inline text-xs text-[var(--uf-text-secondary)] truncate">
@@ -1103,7 +1103,7 @@ export function BhopalNetworkTour({
                   onClick={() => goToStep(st.index)}
                   className={`px-2 py-1 rounded-md text-[11px] font-mono transition-colors ${
                     active
-                      ? 'bg-[#22D3EE]/15 text-[#22D3EE] border border-[#22D3EE]/45'
+                      ? 'bg-[var(--uf-primary)]/15 text-[var(--uf-accent-bright)] border border-[var(--uf-accent-bright)]/45'
                       : 'text-[var(--uf-text-muted)] hover:text-[var(--uf-text-primary)] border border-transparent'
                   }`}
                 >
@@ -1202,13 +1202,13 @@ export function BhopalNetworkTour({
       {/* Compact mobile step summary icon legend (only visible < md) */}
       <div className="md:hidden flex items-center justify-center gap-3 text-[11px] font-mono text-[var(--uf-text-muted)]">
         <span className="inline-flex items-center gap-1">
-          <GitBranch className="w-3 h-3 text-[#22D3EE]" /> 14 Nodes
+          <GitBranch className="w-3 h-3 text-[var(--uf-accent-bright)]" /> 14 Nodes
         </span>
         <span className="inline-flex items-center gap-1">
-          <Network className="w-3 h-3 text-[#22D3EE]" /> 5 Corridors
+          <Network className="w-3 h-3 text-[var(--uf-accent-bright)]" /> 5 Corridors
         </span>
         <span className="inline-flex items-center gap-1">
-          <Route className="w-3 h-3 text-[#22D3EE]" /> Shadow Mode
+          <Route className="w-3 h-3 text-[var(--uf-accent-bright)]" /> Shadow Mode
         </span>
       </div>
     </section>

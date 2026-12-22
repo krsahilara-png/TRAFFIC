@@ -454,9 +454,9 @@ export function DigitalTwinPage({
                   className={BUTTON_SECONDARY}
                 >
                   {snapshot.running ? (
-                    <Pause className="w-3.5 h-3.5 text-[#22D3EE]" />
+                    <Pause className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
                   ) : (
-                    <Play className="w-3.5 h-3.5 text-[#22C55E]" />
+                    <Play className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                   )}
                   <span>{snapshot.running ? 'Pause Twin' : 'Play Twin'}</span>
                 </button>
@@ -514,26 +514,26 @@ export function DigitalTwinPage({
             return (
               <div
                 key={node.id}
-                className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5 space-y-1"
+                className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-2.5 space-y-1"
               >
-                <div className="font-medium text-[#E6EDF7] truncate" title={node.name}>
+                <div className="font-medium text-[var(--uf-text-primary)] truncate" title={node.name}>
                   {node.name}
                 </div>
-                <div className="font-mono flex items-center justify-between text-[#94A3B8]">
+                <div className="font-mono flex items-center justify-between text-[var(--uf-text-secondary)]">
                   <span>Sim {simQ}q</span>
                   <span
                     className={
                       occ >= 75
-                        ? 'text-[#EF4444]'
+                        ? 'text-[var(--uf-error-fg)]'
                         : occ >= 50
-                          ? 'text-[#F59E0B]'
-                          : 'text-[#22C55E]'
+                          ? 'text-[var(--uf-warning-fg)]'
+                          : 'text-[var(--uf-good-fg)]'
                     }
                   >
                     {occ}%
                   </span>
                 </div>
-                <div className="font-mono text-[10px] text-[#22D3EE] truncate">
+                <div className="font-mono text-[10px] text-[var(--uf-accent-bright)] truncate">
                   {matchedObs
                     ? `Obs ${matchedObs.observedQueueMean}q (MAE ${matchedObs.maeQueue})`
                     : 'No CSV match'}
@@ -568,7 +568,7 @@ export function DigitalTwinPage({
           >
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
               <div>
-                <label className="block text-[#94A3B8] mb-1">Dataset Name</label>
+                <label className="block text-[var(--uf-text-secondary)] mb-1">Dataset Name</label>
                 <input
                   value={datasetName}
                   onChange={(e) => setDatasetName(e.target.value)}
@@ -587,7 +587,7 @@ export function DigitalTwinPage({
                 </select>
               </div>
               <div>
-                <label className="block text-[#94A3B8] mb-1">Source Attribution</label>
+                <label className="block text-[var(--uf-text-secondary)] mb-1">Source Attribution</label>
                 <input
                   value={sourceAttribution}
                   onChange={(e) => setSourceAttribution(e.target.value)}
@@ -595,7 +595,7 @@ export function DigitalTwinPage({
                 />
               </div>
               <div>
-                <label className="block text-[#94A3B8] mb-1">Dataset Version</label>
+                <label className="block text-[var(--uf-text-secondary)] mb-1">Dataset Version</label>
                 <input
                   value={versionLabel}
                   onChange={(e) => setVersionLabel(e.target.value)}
@@ -605,7 +605,7 @@ export function DigitalTwinPage({
             </div>
 
             <div>
-              <label className="block text-xs text-[#94A3B8] mb-1">
+              <label className="block text-xs text-[var(--uf-text-secondary)] mb-1">
                 Dataset Content (CSV or GeoJSON)
               </label>
               <textarea
@@ -642,7 +642,7 @@ export function DigitalTwinPage({
                 disabled={busy !== null || rawContent.trim().length < 10}
                 className={BUTTON_SECONDARY}
               >
-                <Play className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <Play className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
                 <span>Run Bounded Calibration</span>
               </button>
               <button
@@ -651,7 +651,7 @@ export function DigitalTwinPage({
                 disabled={busy !== null || rawContent.trim().length < 10}
                 className={BUTTON_SECONDARY}
               >
-                <ShieldCheck className="w-3.5 h-3.5 text-[#F59E0B]" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--uf-warning-fg)]" />
                 <span>Evaluate Shadow Mode</span>
               </button>
               {user && (
@@ -661,7 +661,7 @@ export function DigitalTwinPage({
                   disabled={busy !== null || rawContent.trim().length < 10}
                   className={BUTTON_SECONDARY}
                 >
-                  <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+                  <Save className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                   <span>Save Dataset to Cloud SQL</span>
                 </button>
               )}
@@ -672,39 +672,39 @@ export function DigitalTwinPage({
             <SectionCard
               title="Data Quality & Validation Summary"
               right={
-                <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+                <span className="text-xs font-mono tabular-nums text-[var(--uf-text-secondary)]">
                   {parsedDataset.sourceAttribution} · {parsedDataset.versionLabel}
                 </span>
               }
             >
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-mono tabular-nums">
-                <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                  <div className="font-sans text-[#94A3B8]">Accepted</div>
-                  <div className="mt-1 text-lg text-[#22C55E]">
+                <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                  <div className="font-sans text-[var(--uf-text-secondary)]">Accepted</div>
+                  <div className="mt-1 text-lg text-[var(--uf-good-fg)]">
                     {parsedDataset.validationSummary.acceptedCount}
                   </div>
                 </div>
-                <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                  <div className="font-sans text-[#94A3B8]">Rejected</div>
-                  <div className="mt-1 text-lg text-[#EF4444]">
+                <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                  <div className="font-sans text-[var(--uf-text-secondary)]">Rejected</div>
+                  <div className="mt-1 text-lg text-[var(--uf-error-fg)]">
                     {parsedDataset.validationSummary.rejectedCount}
                   </div>
                 </div>
-                <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                  <div className="font-sans text-[#94A3B8]">Duplicates</div>
-                  <div className="mt-1 text-lg text-[#F59E0B]">
+                <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                  <div className="font-sans text-[var(--uf-text-secondary)]">Duplicates</div>
+                  <div className="mt-1 text-lg text-[var(--uf-warning-fg)]">
                     {parsedDataset.validationSummary.duplicateCount}
                   </div>
                 </div>
-                <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                  <div className="font-sans text-[#94A3B8]">Uncalibrated Speed</div>
-                  <div className="mt-1 text-lg text-[#E6EDF7]">
+                <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                  <div className="font-sans text-[var(--uf-text-secondary)]">Uncalibrated Speed</div>
+                  <div className="mt-1 text-lg text-[var(--uf-text-primary)]">
                     {parsedDataset.validationSummary.uncalibratedCount}
                   </div>
                 </div>
-                <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                  <div className="font-sans text-[#94A3B8]">Quality Score</div>
-                  <div className="mt-1 text-lg text-[#22D3EE]">
+                <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                  <div className="font-sans text-[var(--uf-text-secondary)]">Quality Score</div>
+                  <div className="mt-1 text-lg text-[var(--uf-accent-bright)]">
                     {parsedDataset.validationSummary.qualityScore}/100
                   </div>
                 </div>
@@ -767,7 +767,7 @@ export function DigitalTwinPage({
           <SectionCard
             title={
               <span className="flex items-center gap-2">
-                <Database className="w-4 h-4 text-[#22D3EE]" />
+                <Database className="w-4 h-4 text-[var(--uf-accent-bright)]" />
                 <span>Saved Validation Datasets (Cloud SQL PostgreSQL)</span>
               </span>
             }
@@ -810,7 +810,7 @@ export function DigitalTwinPage({
                         <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums`}>
                           {ds.recordCount}
                         </td>
-                        <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums text-[#22C55E]`}>
+                        <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums text-[var(--uf-good-fg)]`}>
                           {ds.qualityScore}/100
                         </td>
                         <td className={`${TABLE_TD_CLS} font-mono text-[var(--uf-text-secondary)]`}>
@@ -821,7 +821,7 @@ export function DigitalTwinPage({
                             type="button"
                             disabled={busy !== null}
                             onClick={() => setConfirmDeleteId(ds.id)}
-                            className={`${BUTTON_GHOST} hover:text-[#EF4444]`}
+                            className={`${BUTTON_GHOST} hover:text-[var(--uf-error-fg)]`}
                             title="Delete dataset"
                             aria-label={`Delete dataset ${ds.name}`}
                           >
@@ -851,51 +851,51 @@ export function DigitalTwinPage({
           ) : (
             <>
               <section className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-xs">
-                <div className="rounded-lg bg-[#111A2E] border border-[#22304D] p-4">
-                  <div className="text-[#94A3B8]">Queue MAE / RMSE</div>
-                  <div className="mt-1 text-lg font-mono tabular-nums text-[#E6EDF7]">
+                <div className="rounded-lg bg-[var(--uf-card)] border border-[var(--uf-border)] p-4">
+                  <div className="text-[var(--uf-text-secondary)]">Queue MAE / RMSE</div>
+                  <div className="mt-1 text-lg font-mono tabular-nums text-[var(--uf-text-primary)]">
                     {comparison.overallMetrics.queueMetrics.mae ?? '—'} /{' '}
                     {comparison.overallMetrics.queueMetrics.rmse ?? '—'}
                   </div>
-                  <div className="mt-1 text-[#64748B]">
+                  <div className="mt-1 text-[var(--uf-text-muted)]">
                     Bias: {comparison.overallMetrics.queueMetrics.bias ?? '—'}
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#111A2E] border border-[#22304D] p-4">
-                  <div className="text-[#94A3B8]">Density MAE</div>
-                  <div className="mt-1 text-lg font-mono tabular-nums text-[#E6EDF7]">
+                <div className="rounded-lg bg-[var(--uf-card)] border border-[var(--uf-border)] p-4">
+                  <div className="text-[var(--uf-text-secondary)]">Density MAE</div>
+                  <div className="mt-1 text-lg font-mono tabular-nums text-[var(--uf-text-primary)]">
                     {comparison.overallMetrics.densityMae ?? '—'} veh/km
                   </div>
-                  <div className="mt-1 text-[#64748B]">
+                  <div className="mt-1 text-[var(--uf-text-muted)]">
                     Count MAE: {comparison.overallMetrics.vehicleCountMae ?? '—'}
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#111A2E] border border-[#22304D] p-4">
-                  <div className="text-[#94A3B8]">Calibrated Speed MAE</div>
-                  <div className="mt-1 text-lg font-mono tabular-nums text-[#E6EDF7]">
+                <div className="rounded-lg bg-[var(--uf-card)] border border-[var(--uf-border)] p-4">
+                  <div className="text-[var(--uf-text-secondary)]">Calibrated Speed MAE</div>
+                  <div className="mt-1 text-lg font-mono tabular-nums text-[var(--uf-text-primary)]">
                     {comparison.overallMetrics.calibratedSpeedMaeKmh !== null
                       ? `${comparison.overallMetrics.calibratedSpeedMaeKmh} km/h`
                       : 'Unavailable'}
                   </div>
-                  <div className="mt-1 text-[#64748B]">
+                  <div className="mt-1 text-[var(--uf-text-muted)]">
                     Excluded uncalibrated:{' '}
                     {comparison.overallMetrics.uncalibratedObservationsExcludedFromSpeed}
                   </div>
                 </div>
-                <div className="rounded-lg bg-[#111A2E] border border-[#22304D] p-4">
-                  <div className="text-[#94A3B8]">Model Drift Indicator</div>
+                <div className="rounded-lg bg-[var(--uf-card)] border border-[var(--uf-border)] p-4">
+                  <div className="text-[var(--uf-text-secondary)]">Model Drift Indicator</div>
                   <div
                     className={`mt-1 text-lg font-mono uppercase ${
                       comparison.driftIndicator.driftStatus === 'drift_detected'
-                        ? 'text-[#EF4444]'
+                        ? 'text-[var(--uf-error-fg)]'
                         : comparison.driftIndicator.driftStatus === 'watch'
-                          ? 'text-[#F59E0B]'
-                          : 'text-[#22C55E]'
+                          ? 'text-[var(--uf-warning-fg)]'
+                          : 'text-[var(--uf-good-fg)]'
                     }`}
                   >
                     {comparison.driftIndicator.driftStatus.replace('_', ' ')}
                   </div>
-                  <div className="mt-1 text-[#64748B] truncate" title={comparison.driftIndicator.summary}>
+                  <div className="mt-1 text-[var(--uf-text-muted)] truncate" title={comparison.driftIndicator.summary}>
                     {comparison.driftIndicator.summary}
                   </div>
                 </div>
@@ -984,16 +984,16 @@ export function DigitalTwinPage({
                   </table>
                 </DataTableContainer>
 
-                <div className="pt-3 border-t border-[#22304D] grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div className="pt-3 border-t border-[var(--uf-border)] grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   {comparison.horizonValidation.map((h) => (
-                    <div key={h.horizonSec} className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                      <div className="flex justify-between text-[#94A3B8]">
+                    <div key={h.horizonSec} className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                      <div className="flex justify-between text-[var(--uf-text-secondary)]">
                         <span>Horizon {h.horizonSec}s</span>
-                        <span className="uppercase font-mono text-[#E6EDF7]">
+                        <span className="uppercase font-mono text-[var(--uf-text-primary)]">
                           conf: {h.confidenceLabel}
                         </span>
                       </div>
-                      <div className="mt-1 font-mono tabular-nums text-[#22D3EE]">
+                      <div className="mt-1 font-mono tabular-nums text-[var(--uf-accent-bright)]">
                         MAE {h.metrics.mae ?? '—'} · RMSE {h.metrics.rmse ?? '—'} · Bias{' '}
                         {h.metrics.bias ?? '—'}
                       </div>
@@ -1028,23 +1028,23 @@ export function DigitalTwinPage({
               }
             >
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                  <div className="text-[#94A3B8]">Baseline vs Calibrated Queue MAE</div>
-                  <div className="mt-1 font-mono tabular-nums text-base text-[#E6EDF7]">
+                <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                  <div className="text-[var(--uf-text-secondary)]">Baseline vs Calibrated Queue MAE</div>
+                  <div className="mt-1 font-mono tabular-nums text-base text-[var(--uf-text-primary)]">
                     {calibration.baselineMetrics.queueMae} →{' '}
-                    <span className="text-[#22C55E]">{calibration.calibratedMetrics.queueMae}</span>
+                    <span className="text-[var(--uf-good-fg)]">{calibration.calibratedMetrics.queueMae}</span>
                   </div>
                 </div>
-                <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                  <div className="text-[#94A3B8]">Demand / BPR Scale Factors</div>
-                  <div className="mt-1 font-mono tabular-nums text-base text-[#E6EDF7]">
+                <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                  <div className="text-[var(--uf-text-secondary)]">Demand / BPR Scale Factors</div>
+                  <div className="mt-1 font-mono tabular-nums text-base text-[var(--uf-text-primary)]">
                     {calibration.calibratedParameters.demandScaleFactor}x ·{' '}
                     {calibration.calibratedParameters.bprCongestionScale}x
                   </div>
                 </div>
-                <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                  <div className="text-[#94A3B8]">Signal Safety Verification</div>
-                  <div className="mt-1 font-mono text-base text-[#22C55E]">
+                <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                  <div className="text-[var(--uf-text-secondary)]">Signal Safety Verification</div>
+                  <div className="mt-1 font-mono text-base text-[var(--uf-good-fg)]">
                     {calibration.safetyViolations} violations (15s–55s intact)
                   </div>
                 </div>
@@ -1187,7 +1187,7 @@ export function DigitalTwinPage({
                     {shadowResult.recommendations.slice(0, 15).map((rec, idx) => (
                       <tr key={idx} className={TABLE_TR_CLS}>
                         <td className={TABLE_TD_CLS}>{rec.intersectionName}</td>
-                        <td className={`${TABLE_TD_CLS} text-[#F59E0B]`}>{rec.recommendedAction}</td>
+                        <td className={`${TABLE_TD_CLS} text-[var(--uf-warning-fg)]`}>{rec.recommendedAction}</td>
                         <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums`}>
                           {rec.observedQueueEstimate} / {rec.simulatedQueueEstimate}
                         </td>

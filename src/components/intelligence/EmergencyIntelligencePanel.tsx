@@ -170,7 +170,7 @@ export function EmergencyIntelligencePanel({
       ) : (
         <div className="space-y-3">
           {result.estimatedTimeSavedVsSlowestSec > 0 && (
-            <div className="text-xs font-mono text-[#4ADE80]">
+            <div className="text-xs font-mono text-[var(--uf-good-fg)]">
               Estimated simulated ETA advantage vs. slowest backup route: -
               {result.estimatedTimeSavedVsSlowestSec}s (SIMULATED ESTIMATE)
             </div>
@@ -182,7 +182,7 @@ export function EmergencyIntelligencePanel({
                 key={cand.id}
                 className={`rounded-xl border p-4 space-y-3 text-xs flex flex-col justify-between ${
                   cand.recommended
-                    ? 'bg-[#0B1220] border-[#22D3EE]/55'
+                    ? 'bg-[var(--uf-bg)] border-[var(--uf-accent-bright)]/55'
                     : 'bg-[var(--uf-card)] border-[var(--uf-border)]'
                 }`}
               >
@@ -199,7 +199,7 @@ export function EmergencyIntelligencePanel({
                   <div className="grid grid-cols-2 gap-2 font-mono tabular-nums">
                     <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-2">
                       <div className="text-[10px] text-[var(--uf-text-muted)]">Est. ETA</div>
-                      <div className="text-sm font-semibold text-[#22D3EE]">
+                      <div className="text-sm font-semibold text-[var(--uf-accent-bright)]">
                         {Math.floor(cand.route.predictedEtaSeconds / 60)}m{' '}
                         {cand.route.predictedEtaSeconds % 60}s
                       </div>
@@ -209,10 +209,10 @@ export function EmergencyIntelligencePanel({
                       <div
                         className={`text-sm font-semibold ${
                           cand.riskScore >= 55
-                            ? 'text-[#EF4444]'
+                            ? 'text-[var(--uf-error-fg)]'
                             : cand.riskScore >= 25
-                              ? 'text-[#F59E0B]'
-                              : 'text-[#22C55E]'
+                              ? 'text-[var(--uf-warning-fg)]'
+                              : 'text-[var(--uf-good-fg)]'
                         }`}
                       >
                         {cand.riskScore}/100
@@ -234,14 +234,14 @@ export function EmergencyIntelligencePanel({
                   </p>
 
                   {cand.congestedSegmentNames.length > 0 && (
-                    <div className="flex items-start gap-1.5 text-[11px] text-[#FBBF24]">
+                    <div className="flex items-start gap-1.5 text-[11px] text-[var(--uf-warning-fg)]">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       <span>Heavy congestion: {cand.congestedSegmentNames.join(', ')}</span>
                     </div>
                   )}
 
                   {cand.avoidedClosureSegmentNames.length > 0 && (
-                    <div className="flex items-start gap-1.5 text-[11px] text-[#4ADE80]">
+                    <div className="flex items-start gap-1.5 text-[11px] text-[var(--uf-good-fg)]">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       <span>Avoids closure: {cand.avoidedClosureSegmentNames.join(', ')}</span>
                     </div>
@@ -257,7 +257,7 @@ export function EmergencyIntelligencePanel({
                     }}
                     className={`${BUTTON_SECONDARY} w-full`}
                   >
-                    <MapIcon className="w-3.5 h-3.5 text-[#22D3EE]" />
+                    <MapIcon className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
                     <span>Show on Bhopal Map</span>
                   </button>
                 )}
@@ -285,7 +285,7 @@ export function EmergencyIntelligencePanel({
                     <div className="text-[10px] font-sans text-[var(--uf-text-muted)]">
                       With Green Wave (Simulated)
                     </div>
-                    <div className="text-base font-semibold text-[#22D3EE] mt-0.5">
+                    <div className="text-base font-semibold text-[var(--uf-accent-bright)] mt-0.5">
                       {result.corridorCoordination.simulatedPreemptedTravelTimeSec}s
                     </div>
                   </div>
@@ -293,7 +293,7 @@ export function EmergencyIntelligencePanel({
                     <div className="text-[10px] font-sans text-[var(--uf-text-muted)]">
                       Est. Time Saving (Sim)
                     </div>
-                    <div className="text-base font-semibold text-[#4ADE80] mt-0.5">
+                    <div className="text-base font-semibold text-[var(--uf-good-fg)] mt-0.5">
                       -{result.corridorCoordination.estimatedSavingSec}s
                     </div>
                   </div>
@@ -315,7 +315,7 @@ export function EmergencyIntelligencePanel({
                             {j.currentOccPct}% occ
                           </span>
                         </div>
-                        <span className="text-[11px] text-[#22D3EE]">{j.recommendation}</span>
+                        <span className="text-[11px] text-[var(--uf-accent-bright)]">{j.recommendation}</span>
                       </div>
                     ))}
                   </div>

@@ -123,14 +123,14 @@ export function CitiesPage({
       <div
         key={city.cityId}
         className={`rounded-xl bg-[var(--uf-card)] border p-5 space-y-4 flex flex-col justify-between ${
-          isActiveInTopbar ? 'border-[#22D3EE]' : 'border-[var(--uf-border)]'
+          isActiveInTopbar ? 'border-[var(--uf-accent-bright)]' : 'border-[var(--uf-border)]'
         }`}
       >
         <div className="space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
-                <Building2 className={`w-4 h-4 ${operational ? 'text-[#22C55E]' : 'text-[#F59E0B]'}`} />
+                <Building2 className={`w-4 h-4 ${operational ? 'text-[var(--uf-good-fg)]' : 'text-[var(--uf-warning-fg)]'}`} />
                 <h3 className="text-[15px] font-semibold text-[var(--uf-text-primary)]">{city.displayName}</h3>
               </div>
               <div className="text-[11px] font-mono text-[var(--uf-text-muted)] mt-0.5">
@@ -174,7 +174,7 @@ export function CitiesPage({
 
           <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] px-3 py-2 text-[11px] font-mono text-[var(--uf-text-secondary)] flex flex-wrap items-center justify-between gap-2 tabular-nums">
             <span className="inline-flex items-center gap-1.5">
-              <MapPin className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <MapPin className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
               Center [{city.center[0].toFixed(4)}, {city.center[1].toFixed(4)}]
             </span>
             <span>Source: {city.metadata.dataSource}</span>
@@ -247,7 +247,7 @@ export function CitiesPage({
       <SectionCard
         title={
           <span className="inline-flex items-center gap-2">
-            <FlaskConical className="w-4 h-4 text-[#22D3EE]" />
+            <FlaskConical className="w-4 h-4 text-[var(--uf-accent-bright)]" />
             <span>Runtime City Isolation Verification</span>
           </span>
         }
@@ -293,7 +293,7 @@ export function CitiesPage({
           </div>
         ) : (
           <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 text-xs text-[var(--uf-text-secondary)] flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#22D3EE] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[var(--uf-accent-bright)] shrink-0" />
             <span>
               Click &quot;Verify /api/v1/cities Isolation&quot; to test runtime city separation against the live backend.
             </span>
@@ -305,7 +305,7 @@ export function CitiesPage({
       <SectionCard
         title={
           <span className="inline-flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#22C55E]" />
+            <ShieldCheck className="w-4 h-4 text-[var(--uf-good-fg)]" />
             <span>Active Session &amp; Infrastructure Summary</span>
           </span>
         }

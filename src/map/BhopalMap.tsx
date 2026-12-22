@@ -126,7 +126,7 @@ function buildSegmentPopupElement(
   root.appendChild(metaEl);
 
   const statusEl = document.createElement('div');
-  statusEl.style.color = color === '#7F1D1D' ? '#FCA5A5' : color;
+  statusEl.style.color = color === '#7F1D1D' ? '#93000A' : color;
   statusEl.style.fontWeight = '600';
   statusEl.style.marginBottom = '3px';
   const staleSuffix = isStale ? ' · STALE' : '';
@@ -1089,8 +1089,8 @@ export function BhopalMap({
 
         {/* Compact Selected-Area Indicator (top-left beside Leaflet zoom controls, never overlapping roads) */}
         {selectedAreaLabel && (
-          <div className="absolute top-2.5 left-12 z-[800] max-w-[calc(100%-280px)] hidden sm:inline-flex items-center gap-2 rounded-lg bg-[var(--uf-card)]/95 backdrop-blur border border-[#22D3EE]/50 px-3 py-1 text-[11px] text-[var(--uf-text-primary)] shadow-lg">
-            <span className="w-2 h-2 rounded-full bg-[#22D3EE] shrink-0" aria-hidden="true" />
+          <div className="absolute top-2.5 left-12 z-[800] max-w-[calc(100%-280px)] hidden sm:inline-flex items-center gap-2 rounded-lg bg-[var(--uf-card)]/95 backdrop-blur border border-[var(--uf-accent-bright)]/50 px-3 py-1 text-[11px] text-[var(--uf-text-primary)] shadow-md">
+            <span className="w-2 h-2 rounded-full bg-[var(--uf-primary)] shrink-0" aria-hidden="true" />
             <span className="truncate font-medium">{selectedAreaLabel}</span>
             {onClearSelectedArea && (
               <button
@@ -1109,7 +1109,7 @@ export function BhopalMap({
         {/* Top-right keyless basemap, reset view & fullscreen controls */}
         <div className="absolute top-2.5 right-2.5 z-[800] max-w-[calc(100%-54px)] flex flex-wrap items-center justify-end gap-1.5">
           <label className="inline-flex items-center gap-1.5 min-h-[32px] rounded-lg bg-[var(--uf-card)]/95 backdrop-blur border border-[var(--uf-border)] px-2.5 py-1 text-[11px] text-[var(--uf-text-primary)] shadow-lg">
-            <Layers className="w-3.5 h-3.5 text-[#22D3EE] shrink-0" />
+            <Layers className="w-3.5 h-3.5 text-[var(--uf-accent-bright)] shrink-0" />
             <select
               aria-label="Map tile layer"
               value={providerId}
@@ -1120,7 +1120,7 @@ export function BhopalMap({
               className="bg-transparent text-[var(--uf-text-primary)] focus:outline-none cursor-pointer"
             >
               {TILE_PROVIDER_FALLBACK_ORDER.map((id) => (
-                <option key={id} value={id} className="bg-[#111A2E] text-[#E6EDF7]">
+                <option key={id} value={id} className="bg-[var(--uf-card)] text-[var(--uf-text-primary)]">
                   {MAP_TILE_PROVIDERS[id].shortLabel}
                 </option>
               ))}
@@ -1134,7 +1134,7 @@ export function BhopalMap({
             aria-label="Reset map view"
             className="inline-flex items-center gap-1.5 min-h-[32px] rounded-lg bg-[var(--uf-card)]/95 backdrop-blur hover:bg-[var(--uf-raised)] border border-[var(--uf-border)] px-2.5 py-1 text-[11px] text-[var(--uf-text-primary)] shadow-lg transition-colors"
           >
-            <Compass className="w-3.5 h-3.5 text-[#22D3EE]" />
+            <Compass className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
             <span className="hidden sm:inline whitespace-nowrap">Reset View</span>
           </button>
 
@@ -1143,10 +1143,10 @@ export function BhopalMap({
             onClick={() => void handleToggleFullscreen()}
             title="Toggle map fullscreen"
             aria-label="Toggle map fullscreen"
-            className="inline-flex items-center justify-center min-h-[32px] min-w-[32px] rounded-lg bg-[var(--uf-card)]/95 backdrop-blur hover:bg-[var(--uf-raised)] border border-[var(--uf-border)] p-1.5 text-[var(--uf-text-primary)] shadow-lg transition-colors"
+            className="inline-flex items-center justify-center min-h-[32px] min-w-[32px] rounded-lg bg-[var(--uf-card)]/95 backdrop-blur hover:bg-[var(--uf-raised)] border border-[var(--uf-border)] p-1.5 text-[var(--uf-text-primary)] shadow-md transition-colors"
           >
             {isFullscreen ? (
-              <Minimize2 className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <Minimize2 className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
             ) : (
               <Maximize2 className="w-3.5 h-3.5 text-[var(--uf-text-secondary)]" />
             )}
@@ -1156,7 +1156,7 @@ export function BhopalMap({
             <button
               type="button"
               onClick={handleRetryTiles}
-              className="inline-flex items-center gap-1 min-h-[32px] rounded-lg bg-[var(--uf-card)]/95 hover:bg-[var(--uf-raised)] border border-[#F59E0B]/60 px-2.5 py-1 text-[11px] text-[#F59E0B] shadow-lg transition-colors"
+              className="inline-flex items-center gap-1 min-h-[32px] rounded-lg bg-[var(--uf-card)]/95 hover:bg-[var(--uf-raised)] border border-[var(--uf-warning-border)] px-2.5 py-1 text-[11px] text-[var(--uf-warning-fg)] shadow-md transition-colors"
             >
               <RefreshCw className="w-3 h-3" />
               <span>Retry Tiles</span>
@@ -1173,7 +1173,7 @@ export function BhopalMap({
           )}
 
           {tileNotice && (
-            <div className="pointer-events-auto max-w-sm rounded-md bg-[var(--uf-card)]/95 border border-[#F59E0B]/60 px-2.5 py-1 text-[11px] text-[#F59E0B] shadow-lg">
+            <div className="pointer-events-auto max-w-sm rounded-md bg-[var(--uf-warning-bg)] border border-[var(--uf-warning-border)] px-2.5 py-1 text-[11px] text-[var(--uf-warning-fg)] shadow-md">
               {tileNotice}
             </div>
           )}
@@ -1181,14 +1181,14 @@ export function BhopalMap({
           {isTelemetryStale && (
             <div
               role="status"
-              className="w-fit rounded-md bg-[#7F1D1D]/95 border border-[#EF4444]/70 px-2.5 py-0.5 text-[11px] font-mono font-semibold text-[#FECACA] shadow-lg"
+              className="w-fit rounded-md bg-[var(--uf-error-bg)] border border-[var(--uf-error-border)] px-2.5 py-0.5 text-[11px] font-mono font-semibold text-[var(--uf-error-fg)] shadow-md"
             >
               STALE TELEMETRY ({telemetryAgeSec}s old) — Not live
             </div>
           )}
 
           {snapshot && (
-            <div className="inline-flex w-fit flex-wrap items-center gap-1.5 rounded-md bg-[var(--uf-card)]/95 backdrop-blur border border-[#F59E0B]/40 px-2.5 py-0.5 text-[11px] font-mono text-[#F59E0B] shadow">
+            <div className="inline-flex w-fit flex-wrap items-center gap-1.5 rounded-md bg-[var(--uf-card)]/95 backdrop-blur border border-[var(--uf-warning-border)]/70 px-2.5 py-0.5 text-[11px] font-mono text-[var(--uf-warning-fg)] shadow">
               <span className="font-semibold">SIMULATED</span>
               <span className="text-[var(--uf-text-secondary)] tabular-nums">
                 · Tick {snapshot.tick}
@@ -1199,11 +1199,11 @@ export function BhopalMap({
               <span
                 className={
                   isTelemetryStale
-                    ? 'text-[#FCA5A5]'
+                    ? 'text-[var(--uf-error-fg)]'
                     : wsConnected
-                      ? 'text-[#4ADE80]'
+                      ? 'text-[var(--uf-good-fg)]'
                       : wsReconnectCount > 0
-                        ? 'text-[#FBBF24]'
+                        ? 'text-[var(--uf-warning-fg)]'
                         : 'text-[var(--uf-text-secondary)]'
                 }
               >
@@ -1241,7 +1241,7 @@ export function BhopalMap({
             <span>Severe / Jammed</span>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#22D3EE] border border-white inline-block" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[var(--uf-primary)] border border-white inline-block" />
             <span>Selected</span>
           </span>
           <span className="text-[var(--uf-text-muted)]">

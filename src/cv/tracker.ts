@@ -127,12 +127,19 @@ export class AnonymousVehicleTracker {
   }): AnonymousVehicleTrack[] {
     const { detections, frameWidth, frameHeight, timestampSec, calibration } = params;
     const frameDiag = Math.max(1, Math.hypot(frameWidth, frameHeight));
-    const maxCentroidDist = frameDiag * this.cfg.maxCentroidDistanceRatio;
 
     const rawDt =
       this.lastTimestampSec !== null ? timestampSec - this.lastTimestampSec : 0.2;
     const dtSec = rawDt > 0.005 && rawDt < 5.0 ? rawDt : 0.2;
     this.lastTimestampSec = timestampSec;
+
+    // Gently widen centroid matching radius when frames are skipped (e.g., 0.5-2 FPS inference)
+    // so moving vehicles retain their anonymous track IDs without duplicate crossings.
+    const dtScale = Math.max(1, Math.min(1.85, dtSec / 0.25));
+    const maxCentroidDist = Math.min(
+      frameDiag * 0.26,
+      frameDiag * this.cfg.maxCentroidDistanceRatio * dtScale,
+    );
 
     // 1. Predict next bounding box positions via constant-velocity model
     const predictedBoxes = new Map<number, { bbox: BoundingBox; cx: number; cy: number }>();

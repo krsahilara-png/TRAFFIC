@@ -69,14 +69,26 @@ export function computeLetterboxTransform(
 }
 
 /**
+ * Precomputed 0..255 -> [0..1] lookup table eliminates 1.23M floating-point divisions per frame.
+ */
+export const INV_255_LUT = new Float32Array(256);
+for (let i = 0; i < 256; i++) {
+  INV_255_LUT[i] = i / 255;
+}
+
+const YOLO_PAD_NORMALIZED = 114 / 255;
+
+/**
  * Converts raw RGBA frame pixels into an NCHW Float32Array [1, 3, 640, 640] normalized to [0, 1]
  * with standard YOLO 114-gray letterbox padding. Pure TypeScript (works in both Browser & Node tests).
+ * Pass `outBuffer` to reuse a pre-allocated Float32Array and avoid 4.91 MB/frame GC churn.
  */
 export function preprocessRgbaToYoloTensor(
   rgba: Uint8ClampedArray,
   srcWidth: number,
   srcHeight: number,
   inputSize = YOLO_INPUT_SIZE,
+  outBuffer?: Float32Array,
 ): { tensorData: Float32Array; transform: LetterboxTransform } {
   if (rgba.length < srcWidth * srcHeight * 4) {
     throw new Error(
@@ -86,12 +98,18 @@ export function preprocessRgbaToYoloTensor(
 
   const transform = computeLetterboxTransform(srcWidth, srcHeight, inputSize);
   const planeSize = inputSize * inputSize;
-  const tensorData = new Float32Array(3 * planeSize);
+  const requiredLen = 3 * planeSize;
+  const tensorData =
+    outBuffer && outBuffer.length === requiredLen
+      ? outBuffer
+      : new Float32Array(requiredLen);
   // Standard Ultralytics letterbox fill value = 114 / 255
-  tensorData.fill(114 / 255);
+  tensorData.fill(YOLO_PAD_NORMALIZED);
 
   const resizedW = Math.round(srcWidth * transform.scale);
   const resizedH = Math.round(srcHeight * transform.scale);
+  const plane1 = planeSize;
+  const plane2 = 2 * planeSize;
 
   for (let dy = 0; dy < resizedH; dy++) {
     const sy = Math.min(srcHeight - 1, Math.floor(dy / transform.scale));
@@ -104,13 +122,48 @@ export function preprocessRgbaToYoloTensor(
       const srcIdx = (srcRowOffset + sx) * 4;
       const dstPixel = dstRowOffset + dx + transform.padX;
 
-      tensorData[dstPixel] = rgba[srcIdx] / 255;
-      tensorData[planeSize + dstPixel] = rgba[srcIdx + 1] / 255;
-      tensorData[2 * planeSize + dstPixel] = rgba[srcIdx + 2] / 255;
+      tensorData[dstPixel] = INV_255_LUT[rgba[srcIdx]];
+      tensorData[plane1 + dstPixel] = INV_255_LUT[rgba[srcIdx + 1]];
+      tensorData[plane2 + dstPixel] = INV_255_LUT[rgba[srcIdx + 2]];
     }
   }
 
   return { tensorData, transform };
+}
+
+/**
+ * Fast linear pass converting pre-letterboxed `inputSize x inputSize` RGBA pixels (e.g., from
+ * GPU-accelerated Canvas2D drawImage) into an NCHW Float32Array [1, 3, inputSize, inputSize].
+ * Eliminates nearest-neighbor resize math and fill passes, and reuses `outBuffer` when provided.
+ */
+export function preprocessLetterboxedRgbaToYoloTensor(
+  rgba: Uint8ClampedArray,
+  inputSize = YOLO_INPUT_SIZE,
+  outBuffer?: Float32Array,
+): Float32Array {
+  const planeSize = inputSize * inputSize;
+  const expectedRgba = planeSize * 4;
+  if (rgba.length < expectedRgba) {
+    throw new Error(
+      `Letterboxed RGBA buffer length (${rgba.length}) is smaller than expected ${expectedRgba}.`,
+    );
+  }
+
+  const requiredLen = 3 * planeSize;
+  const tensorData =
+    outBuffer && outBuffer.length === requiredLen
+      ? outBuffer
+      : new Float32Array(requiredLen);
+  const plane1 = planeSize;
+  const plane2 = 2 * planeSize;
+
+  for (let i = 0, j = 0; i < planeSize; i++, j += 4) {
+    tensorData[i] = INV_255_LUT[rgba[j]];
+    tensorData[plane1 + i] = INV_255_LUT[rgba[j + 1]];
+    tensorData[plane2 + i] = INV_255_LUT[rgba[j + 2]];
+  }
+
+  return tensorData;
 }
 
 export function computeBoxIoU(a: BoundingBox, b: BoundingBox): number {
@@ -296,6 +349,7 @@ export class OnnxYoloVehicleDetector {
   private outputName = 'output0';
   private modelInfo: CvModelInfo | null = null;
   private activeProfile: ModelClassProfile = getModelClassProfile('coco80_yolov8n');
+  private reusableTensorData: Float32Array | null = null;
 
   public isReady(): boolean {
     return this.session !== null && this.modelInfo !== null;
@@ -318,6 +372,7 @@ export class OnnxYoloVehicleDetector {
       }
       this.session = null;
     }
+    this.reusableTensorData = null;
     this.modelInfo = null;
   }
 
@@ -329,6 +384,7 @@ export class OnnxYoloVehicleDetector {
     modelBuffer?: ArrayBuffer;
     modelLabel?: string;
     profileId?: ModelClassProfile['id'];
+    preferredProvider?: 'auto' | 'webgpu' | 'wasm';
     onProgress?: (progressPct: number, detail: string) => void;
   }): Promise<CvModelInfo> {
     await this.dispose();
@@ -337,6 +393,7 @@ export class OnnxYoloVehicleDetector {
     this.activeProfile = profile;
     const modelUrl = options?.modelUrl ?? DEFAULT_YOLOV8N_ONNX_URL;
     const onProgress = options?.onProgress;
+    const preferredProvider = options?.preferredProvider ?? 'auto';
 
     // Point ONNX Runtime Web to locally hosted /ort/ WASM runtime assets
     ort.env.wasm.wasmPaths = '/ort/';
@@ -409,11 +466,11 @@ export class OnnxYoloVehicleDetector {
       }
     }
 
-    onProgress?.(85, 'Initializing ONNX Runtime Web inference session...');
+    onProgress?.(85, `Initializing ONNX Runtime Web (${preferredProvider.toUpperCase()})...`);
 
     let executionProvider: 'webgpu' | 'wasm' = 'wasm';
     let hasWebGpuAdapter = false;
-    if (typeof navigator !== 'undefined' && 'gpu' in navigator) {
+    if (preferredProvider !== 'wasm' && typeof navigator !== 'undefined' && 'gpu' in navigator) {
       try {
         const gpuApi = (navigator as Navigator & { gpu?: { requestAdapter?: () => Promise<unknown> } }).gpu;
         const adapter = await gpuApi?.requestAdapter?.();
@@ -423,7 +480,8 @@ export class OnnxYoloVehicleDetector {
       }
     }
 
-    if (hasWebGpuAdapter) {
+    const initStartMs = performance.now();
+    if (preferredProvider !== 'wasm' && hasWebGpuAdapter) {
       try {
         this.session = await ort.InferenceSession.create(bytes, {
           executionProviders: ['webgpu', 'wasm'],
@@ -445,6 +503,7 @@ export class OnnxYoloVehicleDetector {
       });
       executionProvider = 'wasm';
     }
+    const initMs = Number((performance.now() - initStartMs).toFixed(1));
 
     this.inputName = this.session.inputNames[0] ?? 'images';
     this.outputName = this.session.outputNames[0] ?? 'output0';
@@ -461,39 +520,45 @@ export class OnnxYoloVehicleDetector {
       supportsAutoRickshaw: profile.supportsAutoRickshaw,
       privacyGuarantee: profile.privacyNote,
       limitations: profile.limitations,
+      initMs,
     };
 
-    onProgress?.(100, `Model ready (${executionProvider.toUpperCase()})`);
+    onProgress?.(100, `Model ready (${executionProvider.toUpperCase()}, ${Math.round(initMs)} ms init)`);
     return this.modelInfo;
   }
 
+  private getReusableTensorBuffer(inputSize = YOLO_INPUT_SIZE): Float32Array {
+    const required = 3 * inputSize * inputSize;
+    if (!this.reusableTensorData || this.reusableTensorData.length !== required) {
+      this.reusableTensorData = new Float32Array(required);
+    }
+    return this.reusableTensorData;
+  }
+
   /**
-   * Runs real neural network inference on extracted RGBA frame pixels.
-   * Throws an explicit error if the model is not loaded.
+   * Runs ONNX Runtime Web inference using an already normalized NCHW Float32 tensor
+   * (e.g., returned from the dedicated preprocessing Web Worker).
    */
-  public async detectFrame(
-    imageData: { data: Uint8ClampedArray; width: number; height: number },
-    confidenceThreshold = 0.35,
-  ): Promise<{ detections: VehicleDetection[]; inferenceMs: number }> {
+  public async detectPreprocessedTensor(params: {
+    tensorData: Float32Array;
+    transform: LetterboxTransform;
+    confidenceThreshold?: number;
+    preprocessMs?: number;
+  }): Promise<{ detections: VehicleDetection[]; inferenceMs: number; preprocessMs: number }> {
     if (!this.session || !this.modelInfo) {
       throw new Error(
         'Vehicle detection model is not loaded. Load YOLOv8n ONNX weights before running inference.',
       );
     }
 
+    const { tensorData, transform, confidenceThreshold = 0.35, preprocessMs = 0 } = params;
     const t0 = performance.now();
-    const { tensorData, transform } = preprocessRgbaToYoloTensor(
-      imageData.data,
-      imageData.width,
-      imageData.height,
-      YOLO_INPUT_SIZE,
-    );
-
+    const inputSize = transform.inputSize;
     const inputTensor = new ort.Tensor('float32', tensorData, [
       1,
       3,
-      YOLO_INPUT_SIZE,
-      YOLO_INPUT_SIZE,
+      inputSize,
+      inputSize,
     ]);
 
     const feeds: Record<string, ort.Tensor> = {
@@ -516,8 +581,9 @@ export class OnnxYoloVehicleDetector {
         classProfile: this.activeProfile,
       });
 
-      const inferenceMs = Number((performance.now() - t0).toFixed(1));
-      return { detections, inferenceMs };
+      const runMs = performance.now() - t0;
+      const inferenceMs = Number((runMs + preprocessMs).toFixed(1));
+      return { detections, inferenceMs, preprocessMs: Number(preprocessMs.toFixed(1)) };
     } finally {
       inputTensor.dispose?.();
       if (results) {
@@ -526,5 +592,71 @@ export class OnnxYoloVehicleDetector {
         }
       }
     }
+  }
+
+  /**
+   * Fast path for GPU-letterboxed 640x640 RGBA buffers using the reused NCHW tensor buffer
+   * and INV_255 lookup table. Zero per-frame Float32Array allocation on the main thread.
+   */
+  public async detectLetterboxedFrame(params: {
+    rgba: Uint8ClampedArray;
+    transform: LetterboxTransform;
+    confidenceThreshold?: number;
+  }): Promise<{ detections: VehicleDetection[]; inferenceMs: number; preprocessMs: number }> {
+    if (!this.session || !this.modelInfo) {
+      throw new Error(
+        'Vehicle detection model is not loaded. Load YOLOv8n ONNX weights before running inference.',
+      );
+    }
+
+    const prepStart = performance.now();
+    const outBuffer = this.getReusableTensorBuffer(params.transform.inputSize);
+    const tensorData = preprocessLetterboxedRgbaToYoloTensor(
+      params.rgba,
+      params.transform.inputSize,
+      outBuffer,
+    );
+    const preprocessMs = performance.now() - prepStart;
+
+    return this.detectPreprocessedTensor({
+      tensorData,
+      transform: params.transform,
+      confidenceThreshold: params.confidenceThreshold,
+      preprocessMs,
+    });
+  }
+
+  /**
+   * Runs real neural network inference on extracted RGBA frame pixels.
+   * Throws an explicit error if the model is not loaded.
+   */
+  public async detectFrame(
+    imageData: { data: Uint8ClampedArray; width: number; height: number },
+    confidenceThreshold = 0.35,
+  ): Promise<{ detections: VehicleDetection[]; inferenceMs: number }> {
+    if (!this.session || !this.modelInfo) {
+      throw new Error(
+        'Vehicle detection model is not loaded. Load YOLOv8n ONNX weights before running inference.',
+      );
+    }
+
+    const prepStart = performance.now();
+    const outBuffer = this.getReusableTensorBuffer(YOLO_INPUT_SIZE);
+    const { tensorData, transform } = preprocessRgbaToYoloTensor(
+      imageData.data,
+      imageData.width,
+      imageData.height,
+      YOLO_INPUT_SIZE,
+      outBuffer,
+    );
+    const preprocessMs = performance.now() - prepStart;
+
+    const { detections, inferenceMs } = await this.detectPreprocessedTensor({
+      tensorData,
+      transform,
+      confidenceThreshold,
+      preprocessMs,
+    });
+    return { detections, inferenceMs };
   }
 }

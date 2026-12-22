@@ -321,16 +321,16 @@ export function CoordinationPage({
   };
 
   const riskColor = (level: string) => {
-    if (level === 'critical') return 'text-[#EF4444]';
-    if (level === 'high') return 'text-[#F59E0B]';
-    if (level === 'moderate') return 'text-[#3B82F6]';
-    return 'text-[#22C55E]';
+    if (level === 'critical') return 'text-[var(--uf-error-fg)]';
+    if (level === 'high') return 'text-[var(--uf-warning-fg)]';
+    if (level === 'moderate') return 'text-[var(--uf-info-fg)]';
+    return 'text-[var(--uf-good-fg)]';
   };
 
   const statusColor = (status: string) => {
-    if (status === 'coordinated_active') return 'text-[#22C55E]';
-    if (status === 'degraded_partial') return 'text-[#F59E0B]';
-    return 'text-[#EF4444]';
+    if (status === 'coordinated_active') return 'text-[var(--uf-good-fg)]';
+    if (status === 'degraded_partial') return 'text-[var(--uf-warning-fg)]';
+    return 'text-[var(--uf-error-fg)]';
   };
 
   if (!coord) {
@@ -372,8 +372,8 @@ export function CoordinationPage({
               onClick={handleToggleCooperative}
               className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap disabled:opacity-50 ${
                 coord.cooperativeModeEnabled
-                  ? 'border-[#22C55E]/40 bg-[#22C55E]/10 text-[#22C55E] hover:bg-[#22C55E]/15'
-                  : 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B] hover:bg-[#F59E0B]/15'
+                  ? 'border-[#22C55E]/40 bg-[#22C55E]/10 text-[var(--uf-good-fg)] hover:bg-[#22C55E]/15'
+                  : 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[var(--uf-warning-fg)] hover:bg-[#F59E0B]/15'
               }`}
             >
               <ShieldCheck className="w-4 h-4" />
@@ -389,7 +389,7 @@ export function CoordinationPage({
               onClick={() => onNavigate('emergency')}
               className={BUTTON_SECONDARY}
             >
-              <Siren className="w-3.5 h-3.5 text-[#EF4444]" />
+              <Siren className="w-3.5 h-3.5 text-[var(--uf-error-fg)]" />
               <span>Emergency Preemption</span>
             </button>
 
@@ -410,7 +410,7 @@ export function CoordinationPage({
                   onClick={handleSaveNetworkSnapshot}
                   className={BUTTON_SECONDARY}
                 >
-                  <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+                  <Save className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                   <span>{savingKey === 'snapshot' ? 'Saving...' : 'Save Snapshot'}</span>
                 </button>
               </>
@@ -476,7 +476,7 @@ export function CoordinationPage({
         <SectionCard
           title={
             <span className="flex items-center gap-2">
-              <Waves className="w-4 h-4 text-[#22D3EE]" />
+              <Waves className="w-4 h-4 text-[var(--uf-accent-bright)]" />
               <span>Corridor Green-Wave Progression Diagram ({coord.corridorPlans.length} Bhopal Arterials)</span>
             </span>
           }
@@ -489,7 +489,7 @@ export function CoordinationPage({
                 onClick={() => void handleSaveCorridorOpt(activeCorridorPlan)}
                 className={BUTTON_SECONDARY}
               >
-                <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+                <Save className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                 <span>Save Active Corridor</span>
               </button>
             )
@@ -507,12 +507,12 @@ export function CoordinationPage({
                   onClick={() => setSelectedCorridorId(plan.corridorId)}
                   className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                     selected
-                      ? 'border-[#22D3EE] bg-[#16213A] text-[#E6EDF7]'
-                      : 'border-[#22304D] bg-[#0B1220] text-[#94A3B8] hover:text-[#E6EDF7]'
+                      ? 'border-[var(--uf-accent-bright)] bg-[var(--uf-raised)] text-[var(--uf-text-primary)]'
+                      : 'border-[var(--uf-border)] bg-[var(--uf-bg)] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)]'
                   }`}
                 >
                   {plan.corridorName}{' '}
-                  <span className="font-mono text-[10px] text-[#22D3EE] ml-1">
+                  <span className="font-mono text-[10px] text-[var(--uf-accent-bright)] ml-1">
                     {plan.effectiveness.progressionIndexPct}%
                   </span>
                 </button>
@@ -521,12 +521,12 @@ export function CoordinationPage({
           </div>
 
           {/* Time-Space Progression Strip for Selected Corridor */}
-          <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-3">
+          <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="font-semibold text-[#E6EDF7]">{activeCorridorPlan.corridorName}</div>
-              <div className="font-mono text-[11px] text-[#94A3B8]">
+              <div className="font-semibold text-[var(--uf-text-primary)]">{activeCorridorPlan.corridorName}</div>
+              <div className="font-mono text-[11px] text-[var(--uf-text-secondary)]">
                 Cycle {activeCorridorPlan.sharedCycleSec}s · Dir:{' '}
-                <span className="text-[#22D3EE] uppercase">{activeCorridorPlan.dominantDirection}</span> ·{' '}
+                <span className="text-[var(--uf-accent-bright)] uppercase">{activeCorridorPlan.dominantDirection}</span> ·{' '}
                 Travel {activeCorridorPlan.effectiveness.corridorEstimatedTravelSec}s (Free{' '}
                 {activeCorridorPlan.effectiveness.corridorFreeFlowSec}s) · Conf{' '}
                 {Math.round(activeCorridorPlan.confidence * 100)}% (±{activeCorridorPlan.uncertaintyPct}%)
@@ -548,20 +548,20 @@ export function CoordinationPage({
                 );
                 return (
                   <div key={st.intersectionId} className="grid grid-cols-12 items-center gap-2 text-[11px]">
-                    <div className="col-span-4 sm:col-span-3 truncate text-[#E6EDF7] font-medium">
+                    <div className="col-span-4 sm:col-span-3 truncate text-[var(--uf-text-primary)] font-medium">
                       {st.intersectionName}
                     </div>
-                    <div className="col-span-6 sm:col-span-7 h-5 rounded bg-[#111A2E] border border-[#22304D] relative overflow-hidden">
+                    <div className="col-span-6 sm:col-span-7 h-5 rounded bg-[var(--uf-card)] border border-[var(--uf-border)] relative overflow-hidden">
                       <div
                         style={{ left: `${startPct}%`, width: `${widthPct}%` }}
-                        className="absolute top-0.5 bottom-0.5 rounded bg-[#22C55E]/35 border border-[#22C55E]/70 flex items-center justify-center font-mono text-[10px] text-[#E6EDF7]"
+                        className="absolute top-0.5 bottom-0.5 rounded bg-[#22C55E]/35 border border-[#22C55E]/70 flex items-center justify-center font-mono text-[10px] text-[var(--uf-text-primary)]"
                       >
                         +{st.offsetSeconds}s · {st.recommendedGreenSec}s
                       </div>
                     </div>
                     <div
                       className={`col-span-2 text-right font-mono tabular-nums ${
-                        st.downstreamCapacityPct <= 25 ? 'text-[#EF4444]' : 'text-[#94A3B8]'
+                        st.downstreamCapacityPct <= 25 ? 'text-[var(--uf-error-fg)]' : 'text-[var(--uf-text-secondary)]'
                       }`}
                     >
                       Cap {st.downstreamCapacityPct}%
@@ -577,14 +577,14 @@ export function CoordinationPage({
             {coord.corridorPlans.map((plan) => (
               <div
                 key={plan.corridorId}
-                className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-3 text-xs"
+                className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-3 text-xs"
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <div className="font-semibold text-[#E6EDF7]">{plan.corridorName}</div>
-                    <div className="mt-0.5 font-mono text-[11px] text-[#94A3B8]">
+                    <div className="font-semibold text-[var(--uf-text-primary)]">{plan.corridorName}</div>
+                    <div className="mt-0.5 font-mono text-[11px] text-[var(--uf-text-secondary)]">
                       Cycle {plan.sharedCycleSec}s · Dir:{' '}
-                      <span className="text-[#22D3EE] capitalize">{plan.dominantDirection}</span> ·{' '}
+                      <span className="text-[var(--uf-accent-bright)] capitalize">{plan.dominantDirection}</span> ·{' '}
                       <span className={statusColor(plan.status)}>
                         {plan.status.replace(/_/g, ' ')}
                       </span>
@@ -597,7 +597,7 @@ export function CoordinationPage({
                       onClick={() => void handleSaveCorridorOpt(plan)}
                       className={BUTTON_SECONDARY}
                     >
-                      <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+                      <Save className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                       <span>Save</span>
                     </button>
                   )}
@@ -610,22 +610,22 @@ export function CoordinationPage({
                 )}
 
                 <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
-                  <div className="rounded bg-[#111A2E] border border-[#22304D] p-2">
-                    <div className="font-sans text-[#94A3B8]">Progression</div>
-                    <div className="text-[#22C55E] font-semibold mt-0.5">
+                  <div className="rounded bg-[var(--uf-card)] border border-[var(--uf-border)] p-2">
+                    <div className="font-sans text-[var(--uf-text-secondary)]">Progression</div>
+                    <div className="text-[var(--uf-good-fg)] font-semibold mt-0.5">
                       {plan.effectiveness.progressionIndexPct}%
                     </div>
                   </div>
-                  <div className="rounded bg-[#111A2E] border border-[#22304D] p-2">
-                    <div className="font-sans text-[#94A3B8]">Travel / Free</div>
-                    <div className="text-[#E6EDF7] font-semibold mt-0.5">
+                  <div className="rounded bg-[var(--uf-card)] border border-[var(--uf-border)] p-2">
+                    <div className="font-sans text-[var(--uf-text-secondary)]">Travel / Free</div>
+                    <div className="text-[var(--uf-text-primary)] font-semibold mt-0.5">
                       {plan.effectiveness.corridorEstimatedTravelSec}s /{' '}
                       {plan.effectiveness.corridorFreeFlowSec}s
                     </div>
                   </div>
-                  <div className="rounded bg-[#111A2E] border border-[#22304D] p-2">
-                    <div className="font-sans text-[#94A3B8]">Confidence</div>
-                    <div className="text-[#22D3EE] font-semibold mt-0.5">
+                  <div className="rounded bg-[var(--uf-card)] border border-[var(--uf-border)] p-2">
+                    <div className="font-sans text-[var(--uf-text-secondary)]">Confidence</div>
+                    <div className="text-[var(--uf-accent-bright)] font-semibold mt-0.5">
                       {Math.round(plan.confidence * 100)}% (±{plan.uncertaintyPct}%)
                     </div>
                   </div>
@@ -654,14 +654,14 @@ export function CoordinationPage({
                           <td className={`${TABLE_TD_CLS} text-right tabular-nums`}>
                             {st.recommendedGreenSec}s ({st.corridorAxis})
                             {st.cappedBySafetyOrCapacity && (
-                              <span className="text-[#F59E0B] ml-1" title="Capacity/safety capped">
+                              <span className="text-[var(--uf-warning-fg)] ml-1" title="Capacity/safety capped">
                                 *
                               </span>
                             )}
                           </td>
                           <td
                             className={`${TABLE_TD_CLS} text-right tabular-nums ${
-                              st.downstreamCapacityPct <= 25 ? 'text-[#EF4444]' : 'text-[var(--uf-text-secondary)]'
+                              st.downstreamCapacityPct <= 25 ? 'text-[var(--uf-error-fg)]' : 'text-[var(--uf-text-secondary)]'
                             }`}
                           >
                             {st.downstreamCapacityPct}%
@@ -706,7 +706,7 @@ export function CoordinationPage({
       <SectionCard
         title={
           <span className="flex items-center gap-2">
-            <WifiOff className="w-4 h-4 text-[#F59E0B]" />
+            <WifiOff className="w-4 h-4 text-[var(--uf-warning-fg)]" />
             <span>Stale / Disconnected Network Fallback Test</span>
           </span>
         }
@@ -738,7 +738,7 @@ export function CoordinationPage({
             type="button"
             disabled={busyFault}
             onClick={handleInjectFault}
-            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#F59E0B] hover:bg-[#D97706] text-[#0B1220] text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
           >
             <AlertTriangle className="w-3.5 h-3.5" />
             <span>Inject Fault</span>
@@ -782,12 +782,12 @@ export function CoordinationPage({
               {coord.congestionPropagation.propagationEdges.slice(0, 6).map((edge) => (
                 <div
                   key={`${edge.segmentId}-${edge.direction}`}
-                  className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-2 text-xs"
+                  className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 space-y-2 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="font-medium text-[#E6EDF7]">
+                    <div className="font-medium text-[var(--uf-text-primary)]">
                       {edge.segmentName}{' '}
-                      <span className="text-[#64748B] font-normal">
+                      <span className="text-[var(--uf-text-muted)] font-normal">
                         ({nameOf(edge.fromIntersectionId)} → {nameOf(edge.toIntersectionId)})
                       </span>
                     </div>
@@ -797,27 +797,27 @@ export function CoordinationPage({
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[11px]">
-                    <div className="rounded bg-[#111A2E] border border-[#22304D] p-2 space-y-0.5">
-                      <div className="font-sans text-[#22D3EE] font-medium">
+                    <div className="rounded bg-[var(--uf-card)] border border-[var(--uf-border)] p-2 space-y-0.5">
+                      <div className="font-sans text-[var(--uf-accent-bright)] font-medium">
                         Measured ({edge.measuredValues.source})
                       </div>
-                      <div className="text-[#E6EDF7]">
+                      <div className="text-[var(--uf-text-primary)]">
                         Occ: {edge.measuredValues.linkOccupancyPct}% · Recv Cap:{' '}
                         {edge.measuredValues.downstreamReceivingCapacityPct}%
                       </div>
-                      <div className="text-[#94A3B8]">
+                      <div className="text-[var(--uf-text-secondary)]">
                         Q Up/Down: {edge.measuredValues.upstreamQueueVehicles} /{' '}
                         {edge.measuredValues.downstreamQueueVehicles} · {edge.measuredValues.avgSpeedKmh} km/h
                       </div>
                     </div>
 
-                    <div className="rounded bg-[#111A2E] border border-[#22304D] p-2 space-y-0.5">
-                      <div className="font-sans text-[#3B82F6] font-medium">Predicted (Next 30s)</div>
-                      <div className="text-[#E6EDF7]">
+                    <div className="rounded bg-[var(--uf-card)] border border-[var(--uf-border)] p-2 space-y-0.5">
+                      <div className="font-sans text-[var(--uf-info-fg)] font-medium">Predicted (Next 30s)</div>
+                      <div className="text-[var(--uf-text-primary)]">
                         Queue Growth: +{edge.predictedValues.expectedQueueGrowthNext30s} veh · Delay: +
                         {edge.predictedValues.predictedDelaySec}s
                       </div>
-                      <div className="text-[#94A3B8]">
+                      <div className="text-[var(--uf-text-secondary)]">
                         Spillback ETA:{' '}
                         {edge.predictedValues.estimatedSpillbackEtaSec !== null
                           ? `~${edge.predictedValues.estimatedSpillbackEtaSec}s`
@@ -828,14 +828,14 @@ export function CoordinationPage({
 
                   {edge.inferredContributingFactors.length > 0 && (
                     <div className="space-y-1 pt-1">
-                      <div className="text-[11px] font-medium text-[#F59E0B]">
+                      <div className="text-[11px] font-medium text-[var(--uf-warning-fg)]">
                         Inferred Contributing Factors (Non-Causal Evidence):
                       </div>
                       {edge.inferredContributingFactors.slice(0, 2).map((f) => (
-                        <div key={f.factor} className="text-[11px] text-[#94A3B8]">
-                          <span className="text-[#E6EDF7] font-medium">{f.factor}</span> (wt{' '}
+                        <div key={f.factor} className="text-[11px] text-[var(--uf-text-secondary)]">
+                          <span className="text-[var(--uf-text-primary)] font-medium">{f.factor}</span> (wt{' '}
                           {f.weight}): {f.evidence}{' '}
-                          <span className="text-[#64748B] italic">— {f.nonCausalNote}</span>
+                          <span className="text-[var(--uf-text-muted)] italic">— {f.nonCausalNote}</span>
                         </div>
                       ))}
                     </div>
@@ -851,12 +851,12 @@ export function CoordinationPage({
           className="xl:col-span-5"
           title={
             <span className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-[#22D3EE]" />
+              <Activity className="w-4 h-4 text-[var(--uf-accent-bright)]" />
               <span>Regional Demand Balancing (5 Bhopal Zones)</span>
             </span>
           }
           right={
-            <span className="font-mono text-xs text-[#22D3EE]">
+            <span className="font-mono text-xs text-[var(--uf-accent-bright)]">
               σ {coord.regionalBalance.spatialImbalanceIndexPct}%
             </span>
           }
@@ -865,15 +865,15 @@ export function CoordinationPage({
             {coord.regionalBalance.zones.map((z) => (
               <div
                 key={z.zoneId}
-                className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-1.5"
+                className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 space-y-1.5"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium text-[#E6EDF7]">{z.zoneName}</span>
+                  <span className="font-medium text-[var(--uf-text-primary)]">{z.zoneName}</span>
                   <span className={`font-mono text-[11px] uppercase font-semibold ${riskColor(z.congestionLevel)}`}>
                     {z.utilizationPct}% · {z.trend}
                   </span>
                 </div>
-                <div className="h-1.5 w-full bg-[#16213A] rounded overflow-hidden">
+                <div className="h-1.5 w-full bg-[var(--uf-raised)] rounded overflow-hidden">
                   <div
                     className={`h-full ${
                       z.utilizationPct >= 75
@@ -885,7 +885,7 @@ export function CoordinationPage({
                     style={{ width: `${Math.min(100, z.utilizationPct)}%` }}
                   />
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#94A3B8]">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[var(--uf-text-secondary)]">
                   <span>
                     {z.activeVehicles} veh · {z.totalQueuedVehicles} queued · {z.intersectionIds.length} nodes
                   </span>
@@ -895,7 +895,7 @@ export function CoordinationPage({
                   </span>
                 </div>
                 {z.availableReliefCorridors.length > 0 && (
-                  <div className="text-[11px] text-[#94A3B8]">
+                  <div className="text-[11px] text-[var(--uf-text-secondary)]">
                     Relief:{' '}
                     {z.availableReliefCorridors
                       .map((r) => `${r.corridorName} (${r.spareCapacityPct}% free)`)
@@ -907,17 +907,17 @@ export function CoordinationPage({
           </div>
 
           {coord.regionalBalance.recommendedRedistributionActions.length > 0 && (
-            <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-1 text-xs">
-              <div className="font-medium text-[#E6EDF7]">Recommended Load Redistribution</div>
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 space-y-1 text-xs">
+              <div className="font-medium text-[var(--uf-text-primary)]">Recommended Load Redistribution</div>
               {coord.regionalBalance.recommendedRedistributionActions.map((act, idx) => (
-                <div key={idx} className="text-[11px] text-[#94A3B8]">
+                <div key={idx} className="text-[11px] text-[var(--uf-text-secondary)]">
                   • {act}
                 </div>
               ))}
             </div>
           )}
 
-          <div className="text-[11px] text-[#64748B] leading-relaxed">
+          <div className="text-[11px] text-[var(--uf-text-muted)] leading-relaxed">
             {coord.regionalBalance.coverageDisclaimer}
           </div>
         </SectionCard>
@@ -929,7 +929,7 @@ export function CoordinationPage({
           className="xl:col-span-7"
           title={
             <span className="flex items-center gap-2">
-              <GitBranch className="w-4 h-4 text-[#22D3EE]" />
+              <GitBranch className="w-4 h-4 text-[var(--uf-accent-bright)]" />
               <span>Connected Intersection State Exchange ({coord.connectedIntersectionCount} Junctions)</span>
             </span>
           }
@@ -977,7 +977,7 @@ export function CoordinationPage({
                     </td>
                     <td
                       className={`${TABLE_TD_CLS} text-right font-mono tabular-nums ${
-                        ns.downstreamCapacityPct <= 25 ? 'text-[#EF4444]' : 'text-[var(--uf-text-secondary)]'
+                        ns.downstreamCapacityPct <= 25 ? 'text-[var(--uf-error-fg)]' : 'text-[var(--uf-text-secondary)]'
                       }`}
                     >
                       {ns.downstreamCapacityPct}%
@@ -993,7 +993,7 @@ export function CoordinationPage({
           className="xl:col-span-5"
           title={
             <span className="flex items-center gap-2">
-              <Siren className="w-4 h-4 text-[#EF4444]" />
+              <Siren className="w-4 h-4 text-[var(--uf-error-fg)]" />
               <span>Cooperative Emergency Corridors</span>
             </span>
           }
@@ -1001,7 +1001,7 @@ export function CoordinationPage({
             <button
               type="button"
               onClick={() => onNavigate('emergency')}
-              className="text-xs text-[#22D3EE] hover:underline font-medium"
+              className="text-xs text-[var(--uf-accent-bright)] hover:underline font-medium"
             >
               Dispatch Unit
             </button>
@@ -1026,10 +1026,10 @@ export function CoordinationPage({
               {coord.emergencyCorridorPlans.map((ep) => (
                 <div
                   key={ep.corridorId}
-                  className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-2"
+                  className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="font-mono font-semibold text-[#EF4444]">
+                    <div className="font-mono font-semibold text-[var(--uf-error-fg)]">
                       {ep.unitCode} · ETA ~{ep.totalRemainingEtaSec}s
                     </div>
                     {user && (
@@ -1039,28 +1039,28 @@ export function CoordinationPage({
                         onClick={() => void handleSaveEmergencyPlan(ep)}
                         className={BUTTON_SECONDARY}
                       >
-                        <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+                        <Save className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                         <span>Save</span>
                       </button>
                     )}
                   </div>
-                  <div className="text-[#E6EDF7]">
+                  <div className="text-[var(--uf-text-primary)]">
                     {nameOf(ep.originId)} → {nameOf(ep.destinationId)}
                     {ep.replannedDueToDisruption && (
-                      <span className="ml-2 text-[#F59E0B] font-medium">[Replanned]</span>
+                      <span className="ml-2 text-[var(--uf-warning-fg)] font-medium">[Replanned]</span>
                     )}
                   </div>
                   <div className="space-y-1 font-mono text-[11px]">
                     {ep.scheduleSteps.slice(0, 5).map((step) => (
-                      <div key={step.intersectionId} className="flex justify-between gap-2 text-[#94A3B8]">
-                        <span className="font-sans text-[#E6EDF7] truncate">
+                      <div key={step.intersectionId} className="flex justify-between gap-2 text-[var(--uf-text-secondary)]">
+                        <span className="font-sans text-[var(--uf-text-primary)] truncate">
                           {step.intersectionName} ({step.requiredAxis})
                         </span>
                         <span className="shrink-0">
                           {step.status === 'preempting_now' ? (
-                            <span className="text-[#EF4444]">PREEMPT NOW</span>
+                            <span className="text-[var(--uf-error-fg)]">PREEMPT NOW</span>
                           ) : step.status === 'conflict_deferred' ? (
-                            <span className="text-[#F59E0B]">DEFERRED</span>
+                            <span className="text-[var(--uf-warning-fg)]">DEFERRED</span>
                           ) : (
                             `t+${step.expectedArrivalSec}s [${step.earliestArrivalSec}-${step.latestArrivalSec}s]`
                           )}
@@ -1069,7 +1069,7 @@ export function CoordinationPage({
                     ))}
                   </div>
                   {ep.conflictsResolved.length > 0 && (
-                    <div className="rounded bg-[#F59E0B]/10 border border-[#F59E0B]/40 p-2 text-[11px] text-[#F59E0B]">
+                    <div className="rounded bg-[#F59E0B]/10 border border-[#F59E0B]/40 p-2 text-[11px] text-[var(--uf-warning-fg)]">
                       Conflict Resolution: {ep.conflictsResolved[0].reason}
                     </div>
                   )}
@@ -1085,7 +1085,7 @@ export function CoordinationPage({
         title="Explainable Multi-Intersection Coordination Decisions"
         subtitle="Participating junctions, selected offsets/timings, rejected alternatives, active safety constraints, and expected vs. observed outcomes."
         right={
-          <span className="font-mono text-xs text-[#94A3B8]">
+          <span className="font-mono text-xs text-[var(--uf-text-secondary)]">
             Cloud SQL: {savedPlans.length} plans · {savedCorridorOpts.length} corridors ·{' '}
             {savedNetworkSnapshots.length} snapshots · {savedEmergencyPlans.length} emergency
           </span>
@@ -1095,31 +1095,31 @@ export function CoordinationPage({
           {coord.latestExplanations.slice(0, 3).map((exp) => (
             <div
               key={exp.decisionId}
-              className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-3"
+              className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="font-semibold text-[#E6EDF7]">
+                <div className="font-semibold text-[var(--uf-text-primary)]">
                   Tick {exp.tick} · {exp.scope.replace(/_/g, ' ').toUpperCase()} ·{' '}
                   {exp.participatingIntersections.length} Junctions
                 </div>
-                <span className="font-mono text-[11px] text-[#22D3EE]">
+                <span className="font-mono text-[11px] text-[var(--uf-accent-bright)]">
                   Conf {Math.round(exp.confidence * 100)}% (±{exp.uncertaintyPct}%) ·{' '}
                   {exp.dataProvenance}
                 </span>
               </div>
 
-              <p className="text-[#E6EDF7] leading-relaxed">{exp.selectedPlanSummary}</p>
+              <p className="text-[var(--uf-text-primary)] leading-relaxed">{exp.selectedPlanSummary}</p>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                <div className="rounded-lg bg-[#111A2E] border border-[#22304D] p-3 space-y-1.5">
-                  <div className="font-medium text-[#E6EDF7]">Rejected Alternatives</div>
+                <div className="rounded-lg bg-[var(--uf-card)] border border-[var(--uf-border)] p-3 space-y-1.5">
+                  <div className="font-medium text-[var(--uf-text-primary)]">Rejected Alternatives</div>
                   {exp.rejectedAlternatives.map((alt) => (
                     <div
                       key={alt.optionId}
-                      className="rounded border border-[#22304D] bg-[#0B1220] p-2.5 space-y-0.5"
+                      className="rounded border border-[var(--uf-border)] bg-[var(--uf-bg)] p-2.5 space-y-0.5"
                     >
-                      <div className="text-[#E6EDF7] font-medium">{alt.label}</div>
-                      <div className="text-[11px] text-[#94A3B8]">{alt.reasonRejected}</div>
+                      <div className="text-[var(--uf-text-primary)] font-medium">{alt.label}</div>
+                      <div className="text-[11px] text-[var(--uf-text-secondary)]">{alt.reasonRejected}</div>
                     </div>
                   ))}
                 </div>
@@ -1128,7 +1128,7 @@ export function CoordinationPage({
                   <div className="font-medium text-[var(--uf-text-primary)]">
                     Active Safety Constraints &amp; Expected vs. Observed Outcome
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[#4ADE80]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[var(--uf-good-fg)]">
                     {exp.activeSafetyConstraints.map((c, idx) => (
                       <span key={c} className="inline-flex items-center gap-1.5">
                         {idx > 0 && <span aria-hidden="true" className="text-[var(--uf-text-muted)]">·</span>}
@@ -1136,12 +1136,12 @@ export function CoordinationPage({
                       </span>
                     ))}
                   </div>
-                  <div className="text-[11px] text-[#E6EDF7]">
-                    <span className="text-[#94A3B8]">Expected: </span>
+                  <div className="text-[11px] text-[var(--uf-text-primary)]">
+                    <span className="text-[var(--uf-text-secondary)]">Expected: </span>
                     {exp.expectedOutcome}
                   </div>
                   {exp.observedOutcome && (
-                    <div className="text-[11px] text-[#22C55E] flex items-start gap-1">
+                    <div className="text-[11px] text-[var(--uf-good-fg)] flex items-start gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                       <span>Observed: {exp.observedOutcome}</span>
                     </div>

@@ -108,6 +108,7 @@ export class TrafficVideoProcessor {
     countingLines: VirtualCountingLine[];
     calibration: CameraCalibration;
     confidenceThreshold?: number;
+    runInference?: () => Promise<{ detections: VehicleDetection[]; inferenceMs: number }>;
   }): Promise<CvFrameTelemetry> {
     const {
       detector,
@@ -116,11 +117,14 @@ export class TrafficVideoProcessor {
       countingLines,
       calibration,
       confidenceThreshold = 0.35,
+      runInference,
     } = params;
 
     const wallStart = performance.now();
     // Propagate detector errors authentically — never catch and fabricate synthetic boxes!
-    const { detections, inferenceMs } = await detector.detectFrame(frame, confidenceThreshold);
+    const { detections, inferenceMs } = runInference
+      ? await runInference()
+      : await detector.detectFrame(frame, confidenceThreshold);
 
     const calibrationStatus = evaluateCameraCalibration(calibration);
     const measuredAtIso = new Date().toISOString();

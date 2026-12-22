@@ -1,0 +1,776 @@
+<!DOCTYPE html><html lang="en" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Overview Command Center — UrbanFlow Government Portal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#001428',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0F2942',
+        'light-on-primary-container': '#E9F1FF',
+        'light-secondary': '#974800',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#FFEDE4',
+        'light-on-secondary-container': '#652E00',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FAF9FB',
+        'light-on-background': '#1B1C1E',
+        'light-surface': '#FAF9FB',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F5F3F5',
+        'light-surface-container': '#EFEDF0',
+        'light-surface-container-high': '#E9E8EA',
+        'light-surface-container-highest': '#E3E2E4',
+        'light-on-surface': '#1B1C1E',
+        'light-surface-variant': '#E0E2EA',
+        'light-on-surface-variant': '#43474D',
+        'light-outline': '#74777E',
+        'light-outline-variant': '#C3C6CE',
+        'dark-primary': '#1677FF',
+        'dark-on-primary': '#131313',
+        'dark-primary-container': '#1D4ED8',
+        'dark-on-primary-container': '#DBEAFE',
+        'dark-secondary': '#13B8A6',
+        'dark-on-secondary': '#042F2E',
+        'dark-secondary-container': '#11423E',
+        'dark-on-secondary-container': '#99F6E4',
+        'dark-error': '#F87171',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#7F1D1D',
+        'dark-on-error-container': '#FECACA',
+        'dark-background': '#101827',
+        'dark-on-background': '#F8FAFC',
+        'dark-surface': '#101827',
+        'dark-surface-container-lowest': '#182438',
+        'dark-surface-container-low': '#182438',
+        'dark-surface-container': '#182438',
+        'dark-surface-container-high': '#202F45',
+        'dark-surface-container-highest': '#202F45',
+        'dark-on-surface': '#F8FAFC',
+        'dark-surface-variant': '#202F45',
+        'dark-on-surface-variant': '#A7B4C8',
+        'dark-outline': '#3B4D6B',
+        'dark-outline-variant': '#2A3B55',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '6px',
+        'md': '8px',
+        'lg': '12px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '24px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Red Hat Text"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '19px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex bg-dark-surface text-dark-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Persistent Left Navigation Sidebar (17 Routes · 6 Groups) -->
+    <aside id="portal-sidebar" class="hidden lg:flex lg:flex-col w-64 shrink-0 min-h-[1024px] bg-dark-surface-container-lowest border-r border-dark-outline-variant" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="h-16 px-gutter-md border-b border-dark-outline-variant flex items-center gap-gutter-sm shrink-0">
+        <div class="w-9 h-9 rounded bg-dark-primary-container text-dark-on-primary-container flex items-center justify-center shrink-0">
+          <span class="material-symbols-outlined text-headline-md" aria-hidden="true">account_balance</span>
+        </div>
+        <div class="min-w-0">
+          <div class="font-headline text-title-md text-dark-on-surface leading-tight" data-design-text-token="title-md">UrbanFlow</div>
+          <div class="font-body text-label-sm text-dark-on-surface-variant" data-design-text-token="label-sm">Bhopal Traffic Portal</div>
+        </div>
+      </div>
+
+      <nav aria-label="Primary navigation" class="flex-1 overflow-y-auto px-gutter-sm py-gutter-md flex flex-col gap-gutter-md">
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Overview</div>
+          <a href="../overview/BhopalTrafficDashboard.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-sm rounded bg-dark-primary-container text-dark-on-primary-container">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">dashboard</span>
+            <span class="font-label text-label-lg" data-design-text-token="label-lg">Overview Command Center</span>
+          </a>
+        </div>
+
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Traffic Network</div>
+          <ul class="flex flex-col gap-gutter-xs">
+            <li><a href="../map/TrafficMap.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">map</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Traffic Map</span></a></li>
+            <li><a href="../junctions/Junctions.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">fork_right</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Intersections</span></a></li>
+            <li><a href="../cameras/TrafficCameras.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">videocam</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Traffic Cameras</span></a></li>
+            <li><a href="../signals/SignalTimings.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">traffic</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Signal Intelligence</span></a></li>
+            <li><a href="../corridors/CorridorFlow.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">hub</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Corridor Coordination</span></a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">AI Intelligence</div>
+          <ul class="flex flex-col gap-gutter-xs">
+            <li><a href="../forecasts/TrafficForecasts.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">trending_up</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Network Intelligence</span></a></li>
+            <li><a href="../emergency/EmergencyRoutes.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">emergency</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Emergency Intelligence</span></a></li>
+            <li><a href="../routes/RoutePlanner.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">alt_route</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Route Planner</span></a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Simulation &amp; Twin</div>
+          <ul class="flex flex-col gap-gutter-xs">
+            <li><a href="../digital-twin/DigitalTwin.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">view_in_ar</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Digital Twin</span></a></li>
+            <li><a href="../simulator/TrafficSimulator.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">tune</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Simulation</span></a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">Analytics &amp; Reports</div>
+          <ul class="flex flex-col gap-gutter-xs">
+            <li><a href="../reports/TrafficReports.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">bar_chart</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Executive Analytics</span></a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="px-gutter-sm pb-gutter-xs font-label text-label-sm text-dark-on-surface-variant uppercase" data-design-text-token="label-sm">System &amp; Operations</div>
+          <ul class="flex flex-col gap-gutter-xs">
+            <li><a href="../system/SystemStatus.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">dns</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Operations</span></a></li>
+            <li><a href="../pilot-operations/PilotOperations.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">verified_user</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Pilot Operations</span></a></li>
+            <li><a href="../command-shell/CommandShell.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">terminal</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Command Shell</span></a></li>
+            <li><a href="../cities/Cities.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">location_city</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Cities</span></a></li>
+            <li><a href="../settings/Settings.html" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors"><span class="material-symbols-outlined text-headline-md" aria-hidden="true">settings</span><span class="font-body text-body-sm" data-design-text-token="body-sm">Settings</span></a></li>
+          </ul>
+        </div>
+      </nav>
+
+      <div class="p-gutter-md border-t border-dark-outline-variant bg-dark-surface-variant">
+        <div class="font-label text-label-sm text-dark-on-surface" data-design-text-token="label-sm">Bhopal City Network</div>
+        <div class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">14 Intersections · 20 Segments · 5 Zones</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+
+      <!-- Clean Government Header Bar -->
+      <header class="sticky top-0 z-20 h-16 bg-dark-surface-container-lowest border-b border-dark-outline-variant px-gutter-md lg:px-gutter-lg flex items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <button type="button" onclick="document.getElementById(&#39;portal-sidebar&#39;).classList.toggle(&#39;hidden&#39;)" aria-label="Toggle navigation" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded border border-dark-outline-variant bg-dark-surface-variant text-dark-on-surface">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">menu</span>
+          </button>
+          <span class="font-body text-body-sm text-dark-on-surface-variant hidden md:inline" data-design-text-token="body-sm">Bhopal Smart City</span>
+          <span class="text-dark-outline-variant hidden md:inline" aria-hidden="true">/</span>
+          <span class="font-title text-title-md text-dark-on-surface truncate" data-design-text-token="title-md">Overview Command Center</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <label class="hidden sm:inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-dark-outline-variant bg-dark-surface-variant">
+            <span class="material-symbols-outlined text-body-md text-dark-secondary" aria-hidden="true">location_city</span>
+            <select aria-label="Select city" class="border-0 bg-transparent p-0 pr-6 font-label text-label-lg text-dark-on-surface focus:ring-0">
+              <option value="bhopal" class="bg-dark-surface-container-lowest">Bhopal (Operational)</option>
+              <option value="indore" class="bg-dark-surface-container-lowest">Indore (Test)</option>
+              <option value="jaipur" class="bg-dark-surface-container-lowest">Jaipur (Test)</option>
+            </select>
+          </label>
+
+          <span data-component-id="badge-advisory" data-component-type="badge" data-component-variant="status" role="status" title="Signal recommendations are in Shadow Mode (advisory only) and do not operate roadside traffic lights." class="hidden md:inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container">
+            <span class="material-symbols-outlined text-label-sm" aria-hidden="true">info</span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Shadow Mode</span>
+          </span>
+
+          <span data-component-id="badge-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-dark-secondary-container text-dark-on-secondary-container">
+            <span class="relative flex h-2 w-2" aria-hidden="true">
+              <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-dark-secondary opacity-75"></span>
+              <span class="relative inline-flex rounded-full h-2 w-2 bg-dark-secondary"></span>
+            </span>
+            <span class="font-label text-label-sm" data-design-text-token="label-sm">Live Telemetry</span>
+          </span>
+        </div>
+      </header>
+
+      <!-- Live City Pulse Strip -->
+      <div class="bg-dark-surface-variant border-b border-dark-outline-variant px-gutter-md lg:px-gutter-lg py-2 flex flex-wrap items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <span class="font-label text-label-sm text-dark-secondary uppercase tracking-wider shrink-0" data-design-text-token="label-sm">City Pulse</span>
+          <span class="text-dark-outline-variant shrink-0" aria-hidden="true">|</span>
+          <span class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">
+            <span class="font-semibold text-dark-on-surface">MP Nagar:</span> 22 km/h · <span class="font-semibold text-dark-secondary">VIP Road:</span> 44 km/h · <span class="font-semibold text-dark-on-surface">Board Office Sq.:</span> +12s green advised (Shadow Mode)
+          </span>
+        </div>
+        <span class="font-mono text-label-sm text-dark-on-surface-variant tabular-nums shrink-0" data-design-text-token="label-sm">Data: Simulation Data · 14 Intersections</span>
+      </div>
+
+      <!-- Main Dashboard Content -->
+      <main class="flex-1 p-gutter-md lg:p-gutter-lg max-w-7xl w-full mx-auto flex flex-col gap-gutter-lg">
+
+        <!-- Page Title & Segmented Simulation Controls -->
+        <section class="flex flex-col md:flex-row md:items-center md:justify-between gap-gutter-md">
+          <div>
+            <h1 class="font-headline text-headline-lg text-dark-on-surface" data-design-text-token="headline-lg">Bhopal Overview Command Center</h1>
+            <p class="font-body text-body-md text-dark-on-surface-variant max-w-prose" data-design-text-token="body-md">
+              Real-time traffic speed, wait times, and congestion hotspots across 14 monitored intersections and 20 road segments.
+            </p>
+          </div>
+
+          <div class="inline-flex items-center gap-gutter-xs p-gutter-xs rounded-md bg-dark-surface-container-lowest border border-dark-outline-variant shrink-0">
+            <button id="simToggleBtn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-dark-primary text-dark-on-primary hover:opacity-90 transition-opacity font-label text-label-lg">
+              <span id="simToggleIcon" class="material-symbols-outlined text-headline-md" aria-hidden="true">pause</span>
+              <span id="simToggleLabel" data-design-text-token="label-lg">Pause Simulation</span>
+            </button>
+
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded text-dark-on-surface-variant hover:bg-dark-surface-variant hover:text-dark-on-surface transition-colors font-label text-label-lg">
+              <span class="material-symbols-outlined text-headline-md" aria-hidden="true">refresh</span>
+              <span data-design-text-token="label-lg">Reset</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Shadow Mode Advisory Notice Banner -->
+        <section aria-label="Network advisory" class="rounded-md border border-dark-outline-variant bg-warning-container px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <span class="material-symbols-outlined text-headline-md text-on-warning-container shrink-0" aria-hidden="true">campaign</span>
+            <p class="font-body text-body-sm text-on-warning-container" data-design-text-token="body-sm">
+              <strong>Shadow Mode Active:</strong> Adaptive signal recommendations are advisory only and do not directly operate roadside traffic lights. Busiest intersection: <strong>Board Office Square</strong> (38 sec wait).
+            </p>
+          </div>
+          <a href="../junctions/Junctions.html" class="font-label text-label-lg text-on-warning-container underline shrink-0" data-design-text-token="label-lg">
+            Inspect Intersections
+          </a>
+        </section>
+
+        <!-- 4 Executive KPI Summary Cards -->
+        <section aria-label="Key traffic metrics" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter-md items-stretch">
+          <article class="h-full bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 class="font-label text-label-lg text-dark-on-surface-variant truncate" data-design-text-token="label-lg">Average Traffic Speed</h2>
+              <span class="w-9 h-9 rounded-md bg-dark-surface-variant text-dark-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">speed</span>
+              </span>
+            </header>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="font-headline text-display-lg text-dark-on-surface tabular-nums" data-design-text-token="display-lg">34</span>
+              <span class="font-body text-body-md text-dark-on-surface-variant" data-design-text-token="body-md">km/h</span>
+            </div>
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-dark-outline-variant">
+              <span class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">412 active vehicles</span>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-dark-secondary-container text-dark-on-secondary-container font-label text-label-sm whitespace-nowrap shrink-0" data-design-text-token="label-sm">Smooth Flow</span>
+            </div>
+          </article>
+
+          <article class="h-full bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 class="font-label text-label-lg text-dark-on-surface-variant truncate" data-design-text-token="label-lg">Average Delay</h2>
+              <span class="w-9 h-9 rounded-md bg-dark-surface-variant text-dark-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">schedule</span>
+              </span>
+            </header>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="font-headline text-display-lg text-dark-on-surface tabular-nums" data-design-text-token="display-lg">24</span>
+              <span class="font-body text-body-md text-dark-on-surface-variant" data-design-text-token="body-md">sec</span>
+            </div>
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-dark-outline-variant">
+              <span class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Target under 30s</span>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-dark-secondary-container text-dark-on-secondary-container font-label text-label-sm whitespace-nowrap shrink-0" data-design-text-token="label-sm">Normal</span>
+            </div>
+          </article>
+
+          <article class="h-full bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 class="font-label text-label-lg text-dark-on-surface-variant truncate" data-design-text-token="label-lg">Congested Intersections</h2>
+              <span class="w-9 h-9 rounded-md bg-warning-container text-on-warning-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">warning</span>
+              </span>
+            </header>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="font-headline text-display-lg text-dark-on-surface tabular-nums" data-design-text-token="display-lg">3</span>
+              <span class="font-body text-body-md text-dark-on-surface-variant" data-design-text-token="body-md">of 14</span>
+            </div>
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-dark-outline-variant">
+              <span class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Heavy queues</span>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm whitespace-nowrap shrink-0" data-design-text-token="label-sm">Needs Watch</span>
+            </div>
+          </article>
+
+          <article class="h-full bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <h2 class="font-label text-label-lg text-dark-on-surface-variant truncate" data-design-text-token="label-lg">System &amp; Vision Health</h2>
+              <span class="w-9 h-9 rounded-md bg-dark-secondary-container text-dark-on-secondary-container flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-headline-md" aria-hidden="true">check_circle</span>
+              </span>
+            </header>
+            <div class="flex items-center gap-gutter-xs">
+              <span class="font-headline text-display-lg text-dark-secondary" data-design-text-token="display-lg">Online</span>
+            </div>
+            <div class="flex items-center justify-between gap-gutter-xs pt-gutter-xs border-t border-dark-outline-variant">
+              <span class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">YOLOv8n · MP4 Pipeline</span>
+              <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-dark-secondary-container text-dark-on-secondary-container font-label text-label-sm whitespace-nowrap shrink-0" data-design-text-token="label-sm">Ready</span>
+            </div>
+          </article>
+        </section>
+
+        <!-- Core Workspace: Traffic Map Preview + Busiest Intersections -->
+        <section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-md items-stretch">
+
+          <!-- Left: Bhopal Traffic Map -->
+          <article class="xl:col-span-7 bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div>
+                <h2 class="font-headline text-headline-md text-dark-on-surface" data-design-text-token="headline-md">Bhopal Network Map</h2>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Click any intersection to inspect delay and congestion level.</p>
+              </div>
+              <a href="../map/TrafficMap.html" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-dark-surface-variant text-dark-on-surface border border-dark-outline-variant hover:bg-dark-surface-container-lowest transition-colors">
+                <span class="material-symbols-outlined text-headline-md text-dark-primary" aria-hidden="true">open_in_full</span>
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Open Full Map</span>
+              </a>
+            </header>
+
+            <!-- Refined Dark Civic GIS Map Preview -->
+            <div class="relative rounded-md border border-dark-outline-variant bg-dark-surface overflow-hidden flex-1 min-h-[360px] flex flex-col justify-between">
+              <svg viewBox="0 0 640 340" class="w-full h-full min-h-[310px]" role="img" aria-label="Bhopal traffic network map showing major intersections">
+                <defs>
+                  <pattern id="civicGridDark" width="32" height="32" patternUnits="userSpaceOnUse">
+                    <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#1E293B" stroke-width="0.75"></path>
+                  </pattern>
+                </defs>
+                <rect width="640" height="340" fill="url(#civicGridDark)"></rect>
+
+                <!-- Upper Lake (Bhojtal) & Van Vihar Green Belt -->
+                <path d="M 36 118 Q 108 82 182 122 Q 214 156 172 192 Q 98 202 48 168 Z" fill="#112B4A" stroke="#1D4ED8" stroke-width="1"></path>
+                <text x="92" y="150" fill="#93C5FD" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">Upper Lake</text>
+                <path d="M 60 198 Q 120 192 162 214 Q 145 244 80 236 Z" fill="#0E3B2E" stroke="#13B8A6" stroke-width="1"></path>
+                <text x="86" y="220" fill="#99F6E4" font-size="10" font-family="Instrument Sans, sans-serif" font-weight="600">Van Vihar</text>
+
+                <!-- Road Casing (Outer) -->
+                <g stroke="#0B1120" stroke-width="7" stroke-linecap="round" fill="none">
+                  <line x1="70" y1="68" x2="185" y2="108"></line>
+                  <line x1="185" y1="108" x2="310" y2="95"></line>
+                  <line x1="310" y1="95" x2="395" y2="82"></line>
+                  <line x1="185" y1="108" x2="210" y2="185"></line>
+                  <line x1="210" y1="185" x2="245" y2="230"></line>
+                  <line x1="245" y1="230" x2="380" y2="225"></line>
+                  <line x1="310" y1="95" x2="380" y2="225"></line>
+                  <line x1="380" y1="225" x2="440" y2="250"></line>
+                  <line x1="380" y1="225" x2="505" y2="210"></line>
+                  <line x1="440" y1="250" x2="455" y2="295"></line>
+                  <line x1="455" y1="295" x2="565" y2="300"></line>
+                  <line x1="455" y1="295" x2="375" y2="308"></line>
+                </g>
+
+                <!-- Major Arterial Corridors (Inner) -->
+                <g stroke="#3B4D6B" stroke-width="3.5" stroke-linecap="round" fill="none">
+                  <line x1="70" y1="68" x2="185" y2="108"></line>
+                  <line x1="185" y1="108" x2="310" y2="95"></line>
+                  <line x1="310" y1="95" x2="395" y2="82"></line>
+                  <line x1="185" y1="108" x2="210" y2="185"></line>
+                  <line x1="210" y1="185" x2="245" y2="230"></line>
+                  <line x1="245" y1="230" x2="380" y2="225" stroke="#F87171"></line>
+                  <line x1="310" y1="95" x2="380" y2="225" stroke="#F59E0B"></line>
+                  <line x1="380" y1="225" x2="440" y2="250" stroke="#F87171"></line>
+                  <line x1="380" y1="225" x2="505" y2="210" stroke="#F59E0B"></line>
+                  <line x1="440" y1="250" x2="455" y2="295"></line>
+                  <line x1="455" y1="295" x2="565" y2="300" stroke="#13B8A6"></line>
+                  <line x1="455" y1="295" x2="375" y2="308" stroke="#13B8A6"></line>
+                </g>
+
+                <!-- Junction Nodes -->
+                <g class="cursor-pointer" onclick="selectJunction(&#39;Lalghati Square&#39;, &#39;Western Gateway&#39;, &#39;12 sec&#39;, &#39;Smooth&#39;)">
+                  <circle cx="70" cy="68" r="8" fill="#13B8A6" stroke="#101827" stroke-width="2.5"></circle>
+                  <text x="84" y="72" fill="#F8FAFC" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">Lalghati</text>
+                </g>
+
+                <g class="cursor-pointer" onclick="selectJunction(&#39;VIP Road / Retghat&#39;, &#39;VIP Road Waterfront&#39;, &#39;15 sec&#39;, &#39;Smooth&#39;)">
+                  <circle cx="185" cy="108" r="8" fill="#13B8A6" stroke="#101827" stroke-width="2.5"></circle>
+                  <text x="148" y="94" fill="#F8FAFC" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">VIP Road</text>
+                </g>
+
+                <g class="cursor-pointer" onclick="selectJunction(&#39;Nadra Bus Stand&#39;, &#39;Hamidia Road&#39;, &#39;29 sec&#39;, &#39;Heavy&#39;)">
+                  <circle cx="310" cy="95" r="9" fill="#F87171" stroke="#101827" stroke-width="2.5"></circle>
+                  <text x="275" y="77" fill="#F8FAFC" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">Nadra Bus Stand</text>
+                </g>
+
+                <g class="cursor-pointer" onclick="selectJunction(&#39;Bhopal Junction Square&#39;, &#39;Railway Arterial&#39;, &#39;14 sec&#39;, &#39;Smooth&#39;)">
+                  <circle cx="395" cy="82" r="8" fill="#13B8A6" stroke="#101827" stroke-width="2.5"></circle>
+                  <text x="410" y="86" fill="#F8FAFC" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">Bhopal Jn</text>
+                </g>
+
+                <g class="cursor-pointer" onclick="selectJunction(&#39;Roshanpura Square&#39;, &#39;Central Arterial&#39;, &#39;21 sec&#39;, &#39;Moderate&#39;)">
+                  <circle cx="245" cy="230" r="9" fill="#F59E0B" stroke="#101827" stroke-width="2.5"></circle>
+                  <text x="155" y="236" fill="#F8FAFC" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">Roshanpura</text>
+                </g>
+
+                <g class="cursor-pointer" onclick="selectJunction(&#39;Board Office Square&#39;, &#39;Hoshangabad / Link Corridor&#39;, &#39;38 sec&#39;, &#39;Heavy&#39;)">
+                  <circle cx="380" cy="225" r="15" fill="rgba(248,113,113,0.2)" stroke="#F87171" stroke-width="2"></circle>
+                  <circle cx="380" cy="225" r="9" fill="#F87171" stroke="#101827" stroke-width="2.5"></circle>
+                  <text x="348" y="202" fill="#FECACA" font-size="12" font-family="Instrument Sans, sans-serif" font-weight="700">Board Office Sq.</text>
+                </g>
+
+                <g class="cursor-pointer" onclick="selectJunction(&#39;MP Nagar Zone-II (Jyoti)&#39;, &#39;Hoshangabad Road&#39;, &#39;32 sec&#39;, &#39;Heavy&#39;)">
+                  <circle cx="440" cy="250" r="9" fill="#F87171" stroke="#101827" stroke-width="2.5"></circle>
+                  <text x="454" y="254" fill="#F8FAFC" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">MP Nagar</text>
+                </g>
+
+                <g class="cursor-pointer" onclick="selectJunction(&#39;ISBT Bhopal&#39;, &#39;Chetak / BHEL Corridor&#39;, &#39;22 sec&#39;, &#39;Moderate&#39;)">
+                  <circle cx="505" cy="210" r="8" fill="#F59E0B" stroke="#101827" stroke-width="2.5"></circle>
+                  <text x="518" y="214" fill="#F8FAFC" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">ISBT</text>
+                </g>
+
+                <g class="cursor-pointer" onclick="selectJunction(&#39;Rani Kamlapati Station&#39;, &#39;Hoshangabad Road&#39;, &#39;19 sec&#39;, &#39;Moderate&#39;)">
+                  <circle cx="455" cy="295" r="8" fill="#F59E0B" stroke="#101827" stroke-width="2.5"></circle>
+                  <text x="468" y="292" fill="#F8FAFC" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">Rani Kamlapati</text>
+                </g>
+
+                <g class="cursor-pointer" onclick="selectJunction(&#39;AIIMS Bhopal Gate&#39;, &#39;Medical &amp; East Corridor&#39;, &#39;11 sec&#39;, &#39;Smooth&#39;)">
+                  <circle cx="565" cy="300" r="8" fill="#13B8A6" stroke="#101827" stroke-width="2.5"></circle>
+                  <text x="520" y="322" fill="#F8FAFC" font-size="11" font-family="Instrument Sans, sans-serif" font-weight="600">AIIMS Gate</text>
+                </g>
+              </svg>
+
+              <!-- Floating Selected Junction Info Card -->
+              <div class="bg-dark-surface-container-lowest border-t border-dark-outline-variant px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-md">
+                  <span class="inline-flex items-center gap-gutter-xs font-body text-body-sm text-dark-on-surface" data-design-text-token="body-sm">
+                    <span class="w-2.5 h-2.5 rounded-full bg-dark-secondary" aria-hidden="true"></span> Smooth
+                  </span>
+                  <span class="inline-flex items-center gap-gutter-xs font-body text-body-sm text-dark-on-surface" data-design-text-token="body-sm">
+                    <span class="w-2.5 h-2.5 rounded-full bg-warning" aria-hidden="true"></span> Moderate
+                  </span>
+                  <span class="inline-flex items-center gap-gutter-xs font-body text-body-sm text-dark-on-surface" data-design-text-token="body-sm">
+                    <span class="w-2.5 h-2.5 rounded-full bg-dark-error" aria-hidden="true"></span> Heavy
+                  </span>
+                </div>
+                <div class="flex items-center gap-gutter-sm">
+                  <span id="selectedMapLabel" class="font-label text-label-sm text-dark-secondary" data-design-text-token="label-sm">
+                    Board Office Square · 38 sec wait · Heavy
+                  </span>
+                  <a href="../signals/SignalTimings.html" class="font-label text-label-sm text-dark-on-primary-container underline" data-design-text-token="label-sm">
+                    Inspect
+                  </a>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- Right: Busiest Intersections Right Now -->
+          <article class="xl:col-span-5 bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <div>
+                <h2 class="font-headline text-headline-md text-dark-on-surface" data-design-text-token="headline-md">Busiest Intersections</h2>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Ranked by wait time and lane queue</p>
+              </div>
+              <a href="../junctions/Junctions.html" class="font-label text-label-lg text-dark-on-primary-container hover:underline shrink-0" data-design-text-token="label-lg">
+                All 14
+              </a>
+            </header>
+
+            <div class="divide-y divide-dark-outline-variant border-t border-b border-dark-outline-variant">
+              <button type="button" onclick="selectJunction(&#39;Board Office Square&#39;, &#39;Hoshangabad / Link Corridor&#39;, &#39;38 sec&#39;, &#39;Heavy&#39;)" class="w-full py-gutter-sm px-gutter-sm flex flex-col gap-gutter-xs text-left bg-dark-surface-variant rounded-sm">
+                <div class="w-full flex items-center justify-between gap-gutter-sm">
+                  <div class="min-w-0">
+                    <div class="font-label text-label-lg text-dark-on-surface truncate" data-design-text-token="label-lg">Board Office Square</div>
+                    <div class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Hoshangabad / Link Corridor</div>
+                  </div>
+                  <div class="flex items-center gap-gutter-sm shrink-0">
+                    <span class="font-mono text-mono-sm text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">38 sec</span>
+                    <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-dark-error-container text-dark-on-error-container font-label text-label-sm" data-design-text-token="label-sm">Heavy</span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-dark-surface overflow-hidden">
+                  <div class="h-full bg-dark-error rounded-full w-4/5"></div>
+                </div>
+              </button>
+
+              <button type="button" onclick="selectJunction(&#39;MP Nagar Zone-II (Jyoti)&#39;, &#39;Hoshangabad Road&#39;, &#39;32 sec&#39;, &#39;Heavy&#39;)" class="w-full py-gutter-sm px-gutter-sm flex flex-col gap-gutter-xs text-left hover:bg-dark-surface-variant transition-colors">
+                <div class="w-full flex items-center justify-between gap-gutter-sm">
+                  <div class="min-w-0">
+                    <div class="font-label text-label-lg text-dark-on-surface truncate" data-design-text-token="label-lg">MP Nagar Zone-II (Jyoti)</div>
+                    <div class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Hoshangabad Road</div>
+                  </div>
+                  <div class="flex items-center gap-gutter-sm shrink-0">
+                    <span class="font-mono text-mono-sm text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">32 sec</span>
+                    <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-dark-error-container text-dark-on-error-container font-label text-label-sm" data-design-text-token="label-sm">Heavy</span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-dark-surface overflow-hidden">
+                  <div class="h-full bg-dark-error rounded-full w-3/4"></div>
+                </div>
+              </button>
+
+              <button type="button" onclick="selectJunction(&#39;Nadra Bus Stand&#39;, &#39;Hamidia Road&#39;, &#39;29 sec&#39;, &#39;Heavy&#39;)" class="w-full py-gutter-sm px-gutter-sm flex flex-col gap-gutter-xs text-left hover:bg-dark-surface-variant transition-colors">
+                <div class="w-full flex items-center justify-between gap-gutter-sm">
+                  <div class="min-w-0">
+                    <div class="font-label text-label-lg text-dark-on-surface truncate" data-design-text-token="label-lg">Nadra Bus Stand</div>
+                    <div class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Hamidia Road</div>
+                  </div>
+                  <div class="flex items-center gap-gutter-sm shrink-0">
+                    <span class="font-mono text-mono-sm text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">29 sec</span>
+                    <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-dark-error-container text-dark-on-error-container font-label text-label-sm" data-design-text-token="label-sm">Heavy</span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-dark-surface overflow-hidden">
+                  <div class="h-full bg-dark-error rounded-full w-2/3"></div>
+                </div>
+              </button>
+
+              <button type="button" onclick="selectJunction(&#39;Roshanpura Square&#39;, &#39;Central Arterial&#39;, &#39;21 sec&#39;, &#39;Moderate&#39;)" class="w-full py-gutter-sm px-gutter-sm flex flex-col gap-gutter-xs text-left hover:bg-dark-surface-variant transition-colors">
+                <div class="w-full flex items-center justify-between gap-gutter-sm">
+                  <div class="min-w-0">
+                    <div class="font-label text-label-lg text-dark-on-surface truncate" data-design-text-token="label-lg">Roshanpura Square</div>
+                    <div class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Central Arterial</div>
+                  </div>
+                  <div class="flex items-center gap-gutter-sm shrink-0">
+                    <span class="font-mono text-mono-sm text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">21 sec</span>
+                    <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-warning-container text-on-warning-container font-label text-label-sm" data-design-text-token="label-sm">Moderate</span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-dark-surface overflow-hidden">
+                  <div class="h-full bg-warning rounded-full w-1/2"></div>
+                </div>
+              </button>
+
+              <button type="button" onclick="selectJunction(&#39;Bhopal Junction Square&#39;, &#39;Railway Arterial&#39;, &#39;14 sec&#39;, &#39;Smooth&#39;)" class="w-full py-gutter-sm px-gutter-sm flex flex-col gap-gutter-xs text-left hover:bg-dark-surface-variant transition-colors">
+                <div class="w-full flex items-center justify-between gap-gutter-sm">
+                  <div class="min-w-0">
+                    <div class="font-label text-label-lg text-dark-on-surface truncate" data-design-text-token="label-lg">Bhopal Junction Square</div>
+                    <div class="font-body text-body-sm text-dark-on-surface-variant truncate" data-design-text-token="body-sm">Railway Arterial</div>
+                  </div>
+                  <div class="flex items-center gap-gutter-sm shrink-0">
+                    <span class="font-mono text-mono-sm text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">14 sec</span>
+                    <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-dark-secondary-container text-dark-on-secondary-container font-label text-label-sm" data-design-text-token="label-sm">Smooth</span>
+                  </div>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-dark-surface overflow-hidden">
+                  <div class="h-full bg-dark-secondary rounded-full w-1/3"></div>
+                </div>
+              </button>
+            </div>
+
+            <footer class="mt-auto flex items-center justify-between gap-gutter-sm">
+              <span class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Click a row to highlight on map</span>
+              <a href="../signals/SignalTimings.html" class="font-label text-label-lg text-dark-on-primary-container hover:underline shrink-0" data-design-text-token="label-lg">
+                Signal Intelligence
+              </a>
+            </footer>
+          </article>
+        </section>
+
+        <!-- Bottom Row: Today's Traffic Trend + Road Status & Quick Actions -->
+        <section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-md items-stretch">
+
+          <article class="xl:col-span-7 bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <div>
+                <h2 class="font-headline text-headline-md text-dark-on-surface" data-design-text-token="headline-md">Today&#39;s Average Wait Time</h2>
+                <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Average delay in seconds across 14 Bhopal intersections (08:00 – 12:00)</p>
+              </div>
+              <a href="../reports/TrafficReports.html" class="font-label text-label-lg text-dark-on-primary-container hover:underline shrink-0" data-design-text-token="label-lg">
+                Executive Analytics
+              </a>
+            </header>
+
+            <div class="w-full">
+              <svg viewBox="0 0 600 185" class="w-full h-44" role="img" aria-label="Line chart of average wait time in seconds from 08:00 to 12:00">
+                <defs>
+                  <linearGradient id="waitGradientDark" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#1677FF" stop-opacity="0.30"></stop>
+                    <stop offset="100%" stop-color="#1677FF" stop-opacity="0.02"></stop>
+                  </linearGradient>
+                </defs>
+
+                <g stroke="#2A3B55" stroke-width="1">
+                  <line x1="45" y1="20" x2="580" y2="20"></line>
+                  <line x1="45" y1="60" x2="580" y2="60"></line>
+                  <line x1="45" y1="100" x2="580" y2="100"></line>
+                  <line x1="45" y1="140" x2="580" y2="140"></line>
+                </g>
+
+                <line x1="45" y1="60" x2="580" y2="60" stroke="#F59E0B" stroke-width="1.25" stroke-dasharray="4 4" opacity="0.85"></line>
+                <text x="576" y="54" fill="#FBBF24" font-size="10" font-family="Instrument Sans, sans-serif" font-weight="600" text-anchor="end">Target Limit (30s)</text>
+
+                <g fill="#A7B4C8" font-size="11" font-family="Red Hat Mono, monospace" text-anchor="end">
+                  <text x="38" y="24">45s</text>
+                  <text x="38" y="64">30s</text>
+                  <text x="38" y="104">15s</text>
+                  <text x="38" y="144">0s</text>
+                </g>
+
+                <path d="M 55 112 L 160 88 L 265 54 L 370 68 L 475 82 L 560 76 L 560 140 L 55 140 Z" fill="url(#waitGradientDark)"></path>
+                <polyline fill="none" stroke="#1677FF" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="55,112 160,88 265,54 370,68 475,82 560,76"></polyline>
+
+                <g fill="#1677FF" stroke="#101827" stroke-width="2">
+                  <circle cx="55" cy="112" r="4"></circle>
+                  <circle cx="160" cy="88" r="4"></circle>
+                  <circle cx="265" cy="54" r="4"></circle>
+                  <circle cx="370" cy="68" r="4"></circle>
+                  <circle cx="475" cy="82" r="4"></circle>
+                  <circle cx="560" cy="76" r="5" fill="#13B8A6"></circle>
+                </g>
+
+                <g transform="translate(534, 86)">
+                  <rect x="0" y="0" width="46" height="20" rx="10" fill="#1D4ED8"></rect>
+                  <text x="23" y="14" fill="#DBEAFE" font-size="11" font-family="Red Hat Mono, monospace" font-weight="600" text-anchor="middle">24s</text>
+                </g>
+
+                <g fill="#A7B4C8" font-size="11" font-family="Red Hat Mono, monospace" text-anchor="middle">
+                  <text x="55" y="168">08:00</text>
+                  <text x="160" y="168">09:00</text>
+                  <text x="265" y="168">10:00</text>
+                  <text x="370" y="168">10:30</text>
+                  <text x="475" y="168">11:00</text>
+                  <text x="560" y="168">12:00</text>
+                </g>
+              </svg>
+            </div>
+          </article>
+
+          <article class="xl:col-span-5 bg-dark-surface-container-lowest border border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <header>
+              <h2 class="font-headline text-headline-md text-dark-on-surface" data-design-text-token="headline-md">Road Status &amp; Quick Actions</h2>
+              <p class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Current closures, emergencies, and common tasks</p>
+            </header>
+
+            <div class="rounded bg-dark-secondary-container text-dark-on-secondary-container px-gutter-md py-gutter-sm flex items-center gap-gutter-sm">
+              <span class="material-symbols-outlined text-headline-md shrink-0" aria-hidden="true">verified</span>
+              <span class="font-body text-body-sm" data-design-text-token="body-sm">All 20 monitored Bhopal road segments open · 0 active emergencies.</span>
+            </div>
+
+            <div class="flex flex-col gap-gutter-sm">
+              <a href="../cameras/TrafficCameras.html" class="flex items-center justify-between gap-gutter-sm p-gutter-sm rounded border border-dark-outline-variant hover:bg-dark-surface-variant transition-colors">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-headline-md text-dark-primary" aria-hidden="true">videocam</span>
+                  <div>
+                    <div class="font-label text-label-lg text-dark-on-surface" data-design-text-token="label-lg">Analyze Traffic Cameras</div>
+                    <div class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Upload MP4 video for YOLOv8n vehicle detection</div>
+                  </div>
+                </div>
+                <span class="material-symbols-outlined text-headline-md text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
+              </a>
+
+              <a href="../emergency/EmergencyRoutes.html" class="flex items-center justify-between gap-gutter-sm p-gutter-sm rounded border border-dark-outline-variant hover:bg-dark-surface-variant transition-colors">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-headline-md text-dark-primary" aria-hidden="true">emergency</span>
+                  <div>
+                    <div class="font-label text-label-lg text-dark-on-surface" data-design-text-token="label-lg">Plan Emergency Corridor</div>
+                    <div class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Priority route coordination across 5 zones</div>
+                  </div>
+                </div>
+                <span class="material-symbols-outlined text-headline-md text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
+              </a>
+
+              <a href="../signals/SignalTimings.html" class="flex items-center justify-between gap-gutter-sm p-gutter-sm rounded border border-dark-outline-variant hover:bg-dark-surface-variant transition-colors">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="material-symbols-outlined text-headline-md text-dark-primary" aria-hidden="true">traffic</span>
+                  <div>
+                    <div class="font-label text-label-lg text-dark-on-surface" data-design-text-token="label-lg">Review Signal Intelligence</div>
+                    <div class="font-body text-body-sm text-dark-on-surface-variant" data-design-text-token="body-sm">Shadow Mode green-time recommendations</div>
+                  </div>
+                </div>
+                <span class="material-symbols-outlined text-headline-md text-dark-on-surface-variant" aria-hidden="true">chevron_right</span>
+              </a>
+            </div>
+          </article>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <script>
+    function selectJunction(name, corridor, wait, status) {
+      var label = document.getElementById('selectedMapLabel');
+      if (label) {
+        if (wait && status) {
+          label.textContent = name + ' · ' + wait + ' wait · ' + status;
+        } else {
+          label.textContent = name;
+        }
+      }
+    }
+
+    (function () {
+      var toggleBtn = document.getElementById('simToggleBtn');
+      var toggleIcon = document.getElementById('simToggleIcon');
+      var toggleLabel = document.getElementById('simToggleLabel');
+      var running = true;
+
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', function () {
+          running = !running;
+          if (toggleIcon) toggleIcon.textContent = running ? 'pause' : 'play_arrow';
+          if (toggleLabel) toggleLabel.textContent = running ? 'Pause Simulation' : 'Resume Simulation';
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

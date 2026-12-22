@@ -76,12 +76,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   : Info;
           const iconCls =
             toast.tone === 'loading'
-              ? 'text-[#22D3EE] animate-spin'
+              ? 'text-[var(--uf-accent-bright)] animate-spin'
               : toast.tone === 'success'
-                ? 'text-[#22C55E]'
+                ? 'text-[var(--uf-good-fg)]'
                 : toast.tone === 'error'
-                  ? 'text-[#EF4444]'
-                  : 'text-[#3B82F6]';
+                  ? 'text-[var(--uf-error-fg)]'
+                  : 'text-[var(--uf-info-fg)]';
 
           return (
             <div
@@ -102,7 +102,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 type="button"
                 onClick={() => dismissToast(toast.id)}
                 aria-label="Dismiss notification"
-                className="p-1 rounded-md text-[#64748B] hover:text-[#E6EDF7] hover:bg-[#16213A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]"
+                className="p-1 rounded-md text-[var(--uf-text-muted)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]"
               >
                 <X className="w-3.5 h-3.5" />
               </button>

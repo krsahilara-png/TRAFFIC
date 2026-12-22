@@ -71,15 +71,29 @@ export function NetworkIntelligencePage({
   const horizonChartData = useMemo(() => {
     if (!accuracyReport) return [];
     return accuracyReport.byHorizon.map((h) => ({
-      horizon: `${h.horizonSec}s`,
-      mae: h.metrics.mae ?? 0,
-      rmse: h.metrics.rmse ?? 0,
+      horizon: `${h.horizonSec}s (n=${h.metrics.matchedSamples})`,
+      mae: h.metrics.matchedSamples > 0 ? h.metrics.mae : null,
+      rmse: h.metrics.matchedSamples > 0 ? h.metrics.rmse : null,
       samples: h.metrics.matchedSamples,
     }));
   }, [accuracyReport]);
 
+  const selectedHorizonEntry = useMemo(
+    () => accuracyReport?.byHorizon.find((h) => h.horizonSec === selectedHorizon) ?? null,
+    [accuracyReport, selectedHorizon],
+  );
+  const canArchiveSelectedHorizon = Boolean(
+    user &&
+      accuracyReport &&
+      selectedHorizonEntry &&
+      selectedHorizonEntry.metrics.matchedSamples > 0,
+  );
+
   const handleSavePredictionEvaluation = async () => {
-    if (!accuracyReport || !user) return;
+    if (!accuracyReport || !user || !selectedHorizonEntry || selectedHorizonEntry.metrics.matchedSamples === 0) {
+      return;
+    }
+    const m = selectedHorizonEntry.metrics;
     setSavingEval(true);
     try {
       await persistPredictionEvaluation({
@@ -90,13 +104,12 @@ export function NetworkIntelligencePage({
           accuracyReport.cameraInformed.matchedSamples > 0
             ? 'CAMERA_AND_SIMULATION'
             : 'SIMULATION',
-        matchedSamples: horizonMetric?.matchedSamples ?? accuracyReport.overall.matchedSamples,
-        mae: horizonMetric?.mae ?? accuracyReport.overall.mae,
-        rmse: horizonMetric?.rmse ?? accuracyReport.overall.rmse,
-        mapePct: horizonMetric?.mapePct ?? accuracyReport.overall.mapePct,
-        bias: horizonMetric?.bias ?? accuracyReport.overall.bias,
-        excludedZeroActuals:
-          horizonMetric?.excludedZeroActuals ?? accuracyReport.overall.excludedZeroActuals,
+        matchedSamples: m.matchedSamples,
+        mae: m.mae,
+        rmse: m.rmse,
+        mapePct: m.mapePct,
+        bias: m.bias,
+        excludedZeroActuals: m.excludedZeroActuals,
         evaluatedAtIso: accuracyReport.evaluatedAtIso,
       });
       if (onRefreshDb) await onRefreshDb();
@@ -125,10 +138,12 @@ export function NetworkIntelligencePage({
         description="Observed-vs-predicted arrival accuracy across 15s / 30s / 60s horizons, confidence bounds, stale-telemetry fallback monitoring, and non-causal bottleneck root-cause scoring."
         meta={
           <>
-            <span className="font-mono text-[#FBBF24]">SIMULATED TRAFFIC</span>
+            <span className="font-mono text-[var(--uf-warning-fg)]">SIMULATED TRAFFIC</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[#22D3EE]">
-              CAMERA CV ({predictive?.activeCameraIntersections.length ?? 0} LIVE)
+            <span className="font-mono text-[var(--uf-accent-bright)]">
+              {(predictive?.activeCameraIntersections.length ?? 0) > 0
+                ? `CAMERA CV (${predictive?.activeCameraIntersections.length} ACTIVE)`
+                : 'CAMERA CV (0 CONNECTED)'}
             </span>
           </>
         }
@@ -156,20 +171,17 @@ export function NetworkIntelligencePage({
               />
             )}
 
-            {viewMode === 'accuracy' &&
-              user &&
-              accuracyReport &&
-              accuracyReport.overall.matchedSamples > 0 && (
-                <button
-                  type="button"
-                  disabled={savingEval}
-                  onClick={handleSavePredictionEvaluation}
-                  className={BUTTON_PRIMARY}
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>{savingEval ? 'Archiving...' : 'Archive Evaluation'}</span>
-                </button>
-              )}
+            {viewMode === 'accuracy' && canArchiveSelectedHorizon && (
+              <button
+                type="button"
+                disabled={savingEval}
+                onClick={handleSavePredictionEvaluation}
+                className={BUTTON_PRIMARY}
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{savingEval ? 'Archiving...' : `Archive ${selectedHorizon}s Eval`}</span>
+              </button>
+            )}
           </div>
         }
       />
@@ -237,7 +249,7 @@ export function NetworkIntelligencePage({
           title="Traffic Forecast Accuracy Center (15s / 30s / 60s)"
           subtitle={accuracyReport?.comparisonSummary ?? 'Strict timestamp matching across horizons. No historical accuracy is fabricated.'}
           right={
-            <span className="text-[10px] font-mono text-[#FBBF24]">
+            <span className="text-[10px] font-mono text-[var(--uf-warning-fg)]">
               {(accuracyReport?.cameraInformed.matchedSamples ?? 0) > 0
                 ? 'CAMERA_AND_SIMULATION'
                 : 'SIMULATED'}
@@ -257,12 +269,34 @@ export function NetworkIntelligencePage({
                     <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
                     <XAxis dataKey="horizon" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                     <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
-                    <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                    <Legend wrapperStyle={{ fontSize: '11px', color: '#94A3B8' }} />
+                    <Tooltip
+                      contentStyle={CHART_THEME.tooltipStyle}
+                      formatter={(val: unknown) =>
+                        val === null || val === undefined ? ['Unavailable (n=0)', ''] : [`${val} veh`, '']
+                      }
+                    />
+                    <Legend wrapperStyle={{ fontSize: '11px', color: 'var(--uf-text-secondary)' }} />
                     <Bar dataKey="mae" name="MAE (veh)" fill={CHART_THEME.colors.cyan} radius={[4, 4, 0, 0]} />
                     <Bar dataKey="rmse" name="RMSE (veh)" fill={CHART_THEME.colors.blue} radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
+              </div>
+              <div className="rounded border border-[var(--uf-border)] bg-[var(--uf-bg)] px-3 py-2 text-[11px] font-mono text-[var(--uf-text-secondary)] space-y-1">
+                <div>
+                  Window:{' '}
+                  {accuracyReport.evaluationWindow?.fromIso && accuracyReport.evaluationWindow?.toIso
+                    ? `${new Date(accuracyReport.evaluationWindow.fromIso).toLocaleTimeString('en-IN', { hour12: false })} → ${new Date(accuracyReport.evaluationWindow.toIso).toLocaleTimeString('en-IN', { hour12: false })}`
+                    : new Date(accuracyReport.evaluatedAtIso).toLocaleTimeString('en-IN', { hour12: false })}
+                  {' · '}Matched: {accuracyReport.overall.matchedSamples} (CV:{' '}
+                  {accuracyReport.cameraInformed.matchedSamples}, Sim:{' '}
+                  {accuracyReport.simulationOnly.matchedSamples}) · Expired:{' '}
+                  {accuracyReport.overall.unmatchedExpired}
+                </div>
+                {horizonMetric && horizonMetric.matchedSamples === 0 && (
+                  <div className="text-[var(--uf-warning-fg)] font-sans">
+                    {selectedHorizon}s horizon has no matched observations yet — MAE/RMSE bars are omitted rather than shown as 0.
+                  </div>
+                )}
               </div>
               {savedEvaluations.length > 0 && (
                 <div className="text-[11px] font-mono text-[var(--uf-text-secondary)]">
@@ -279,7 +313,7 @@ export function NetworkIntelligencePage({
           className="xl:col-span-6"
           title={
             <span className="flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-[#22D3EE]" />
+              <Cpu className="w-4 h-4 text-[var(--uf-accent-bright)]" />
               <span>Telemetry Source &amp; Fallback Matrix (14 Junctions)</span>
             </span>
           }
@@ -307,10 +341,10 @@ export function NetworkIntelligencePage({
                         <span
                           className={
                             est?.activeControlSource === 'REAL_CV_INFERENCE'
-                              ? 'text-[#22D3EE]'
+                              ? 'text-[var(--uf-accent-bright)]'
                               : est?.activeControlSource === 'MANUAL'
-                                ? 'text-[#60A5FA]'
-                                : 'text-[#FBBF24]'
+                                ? 'text-[var(--uf-info-fg)]'
+                                : 'text-[var(--uf-warning-fg)]'
                           }
                         >
                           {est?.activeControlSource ?? 'SIMULATION'}
@@ -321,9 +355,9 @@ export function NetworkIntelligencePage({
                       </td>
                       <td className={`${TABLE_TD_CLS} text-[11px] text-[var(--uf-text-secondary)]`}>
                         {est?.fallbackActive ? (
-                          <span className="text-[#FBBF24]">{est.fallbackReason ?? 'Fallback active'}</span>
+                          <span className="text-[var(--uf-warning-fg)]">{est.fallbackReason ?? 'Fallback active'}</span>
                         ) : (
-                          <span className="text-[#4ADE80] inline-flex items-center gap-1">
+                          <span className="text-[var(--uf-good-fg)] inline-flex items-center gap-1">
                             <CheckCircle2 className="w-3 h-3" /> Nominal
                           </span>
                         )}
@@ -367,7 +401,7 @@ export function NetworkIntelligencePage({
                       <td className={`${TABLE_TD_CLS} font-sans whitespace-nowrap`}>
                         {nameOf(f.fromIntersectionId)} → {nameOf(f.toIntersectionId)}
                       </td>
-                      <td className={`${TABLE_TD_CLS} text-right text-[#22D3EE]`}>
+                      <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-accent-bright)]`}>
                         {f.expectedVehiclesNext30s} veh
                       </td>
                       <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>
@@ -380,8 +414,8 @@ export function NetworkIntelligencePage({
                         <span
                           className={
                             f.speedSourceUsed === 'CALIBRATED_CV'
-                              ? 'text-[#22D3EE]'
-                              : 'text-[#FBBF24]'
+                              ? 'text-[var(--uf-accent-bright)]'
+                              : 'text-[var(--uf-warning-fg)]'
                           }
                         >
                           {f.speedSourceUsed === 'CALIBRATED_CV' ? 'CAMERA CV' : 'BPR FALLBACK'}
@@ -399,7 +433,7 @@ export function NetworkIntelligencePage({
           className="xl:col-span-5"
           title={
             <span className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-[#F59E0B]" />
+              <Activity className="w-4 h-4 text-[var(--uf-warning-fg)]" />
               <span>Top Congested Bottleneck Root Causes</span>
             </span>
           }
@@ -415,18 +449,18 @@ export function NetworkIntelligencePage({
               {rootCauses.slice(0, 4).map((rc) => (
                 <div
                   key={rc.intersectionId}
-                  className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-1.5"
+                  className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 space-y-1.5"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-[#E6EDF7]">{rc.intersectionName}</span>
-                    <span className="font-mono text-[11px] uppercase text-[#F59E0B]">
+                    <span className="font-semibold text-[var(--uf-text-primary)]">{rc.intersectionName}</span>
+                    <span className="font-mono text-[11px] uppercase text-[var(--uf-warning-fg)]">
                       {rc.congestionSeverity} · {rc.observedOccupancyPct}% occ
                     </span>
                   </div>
-                  <p className="text-[11px] text-[#94A3B8]">{rc.summary}</p>
+                  <p className="text-[11px] text-[var(--uf-text-secondary)]">{rc.summary}</p>
                   {rc.factors[0] && (
-                    <div className="text-[11px] text-[#E6EDF7] flex items-center gap-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
+                    <div className="text-[11px] text-[var(--uf-text-primary)] flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-[var(--uf-warning-fg)] shrink-0" />
                       <span>
                         Primary factor: {rc.factors[0].label} (score{' '}
                         {rc.factors[0].contributionScore})
@@ -478,7 +512,7 @@ export function NetworkIntelligencePage({
                       {avgConf !== null ? `${avgConf}%` : '—'}
                     </td>
                     <td className={`${TABLE_TD_CLS} font-mono text-[11px]`}>
-                      <span className={hasCamera ? 'text-[#22D3EE]' : 'text-[#FBBF24]'}>
+                      <span className={hasCamera ? 'text-[var(--uf-accent-bright)]' : 'text-[var(--uf-warning-fg)]'}>
                         {hasCamera ? 'CAMERA_AND_SIMULATION' : 'SIMULATED'}
                       </span>
                     </td>

@@ -111,9 +111,9 @@ export function IntersectionsPage({
         description="Searchable, sortable inventory across all 14 monitored junctions with live signal phase, queues, and neighbor links."
         meta={
           <>
-            <span className="font-mono text-[#94A3B8]">OSM BASEMAP</span>
+            <span className="font-mono text-[var(--uf-text-secondary)]">OSM BASEMAP</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[#FBBF24]">SIMULATED TELEMETRY</span>
+            <span className="font-mono text-[var(--uf-warning-fg)]">SIMULATED TELEMETRY</span>
           </>
         }
         actions={
@@ -231,7 +231,7 @@ export function IntersectionsPage({
                               setSelectedId(node.id);
                             }
                           }}
-                          className={`${TABLE_TR_CLS} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#22D3EE] ${
+                          className={`${TABLE_TR_CLS} cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--uf-focus)] ${
                             active ? 'bg-[var(--uf-raised)]' : ''
                           }`}
                         >
@@ -267,10 +267,10 @@ export function IntersectionsPage({
                             <span
                               className={
                                 src === 'REAL_CV_INFERENCE'
-                                  ? 'text-[#22D3EE]'
+                                  ? 'text-[var(--uf-accent-bright)]'
                                   : src === 'MANUAL'
-                                    ? 'text-[#60A5FA]'
-                                    : 'text-[#FBBF24]'
+                                    ? 'text-[var(--uf-info-fg)]'
+                                    : 'text-[var(--uf-warning-fg)]'
                               }
                             >
                               {src === 'REAL_CV_INFERENCE'
@@ -303,7 +303,7 @@ export function IntersectionsPage({
                     onClick={() => onNavigate('signals')}
                     className={BUTTON_SECONDARY}
                   >
-                    <ExternalLink className="w-3.5 h-3.5 text-[#22D3EE]" />
+                    <ExternalLink className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
                     <span>Signals</span>
                   </button>
                 )
@@ -334,7 +334,7 @@ export function IntersectionsPage({
                     </div>
                     <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3">
                       <div className="text-[var(--uf-text-secondary)]">Occupancy (Sim)</div>
-                      <div className="mt-1 font-mono tabular-nums text-base font-semibold text-[#22D3EE]">
+                      <div className="mt-1 font-mono tabular-nums text-base font-semibold text-[var(--uf-accent-bright)]">
                         {Math.round(selectedSignal?.occupancyPct ?? 0)}%
                       </div>
                     </div>
@@ -359,7 +359,7 @@ export function IntersectionsPage({
                   </div>
                   {selectedRootCause && (
                     <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3 space-y-1">
-                      <div className="text-[#22D3EE] font-medium">Root Cause Summary</div>
+                      <div className="text-[var(--uf-accent-bright)] font-medium">Root Cause Summary</div>
                       <p className="text-[var(--uf-text-secondary)] leading-relaxed">
                         {selectedRootCause.summary}
                       </p>
@@ -373,7 +373,7 @@ export function IntersectionsPage({
                   <div className="grid grid-cols-2 gap-3 font-mono tabular-nums">
                     <div className="rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] p-3">
                       <div className="font-sans text-[var(--uf-text-secondary)]">Active Phase</div>
-                      <div className="mt-1 text-base font-semibold text-[#4ADE80]">
+                      <div className="mt-1 text-base font-semibold text-[var(--uf-good-fg)]">
                         {selectedSignal.activeAxis} {selectedSignal.phase} ({selectedSignal.remainingSeconds}s)
                       </div>
                     </div>
@@ -411,7 +411,7 @@ export function IntersectionsPage({
                             key={nid}
                             type="button"
                             onClick={() => setSelectedId(nid)}
-                            className="px-2.5 py-1 rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] hover:border-[#22D3EE] text-[var(--uf-text-primary)] transition-colors"
+                            className="px-2.5 py-1 rounded-lg bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] hover:border-[var(--uf-accent-bright)] text-[var(--uf-text-primary)] transition-colors"
                           >
                             {n?.name ?? nid}
                           </button>
@@ -437,7 +437,7 @@ export function IntersectionsPage({
                             <span className="text-[var(--uf-text-primary)] font-sans">
                               → {fc.toIntersectionId}
                             </span>
-                            <span className="text-[#22D3EE]">
+                            <span className="text-[var(--uf-accent-bright)]">
                               ~{fc.expectedVehiclesNext30s} veh/30s ({fc.estimatedTravelTimeSec}s)
                             </span>
                           </div>
@@ -463,7 +463,7 @@ export function IntersectionsPage({
                     />
                   </div>
                   {selectedPredictive?.fallbackActive && (
-                    <div className="rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/35 p-2.5 text-[#FBBF24]">
+                    <div className="rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/35 p-2.5 text-[var(--uf-warning-fg)]">
                       {selectedPredictive.fallbackReason ?? 'Fallback to simulation active.'}
                     </div>
                   )}

@@ -93,10 +93,10 @@ export function FourWayJunctionPanel({
           <NoticeBanner tone="info">{intel.disclaimer}</NoticeBanner>
 
           {/* Explainable Adaptive Signal Recommendation Card */}
-          <div className="rounded-xl border border-[#22D3EE]/45 bg-[#0B1220] p-4 space-y-2.5 text-xs">
+          <div className="rounded-xl border border-[var(--uf-accent-bright)]/45 bg-[var(--uf-bg)] p-4 space-y-2.5 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-[#22D3EE] shrink-0" />
+                <Shield className="w-4 h-4 text-[var(--uf-accent-bright)] shrink-0" />
                 <span className="font-semibold text-[var(--uf-text-primary)]">
                   Recommended Next Phase: {rec.nextPhase}
                 </span>
@@ -105,7 +105,7 @@ export function FourWayJunctionPanel({
                 <StatusBadge tone={rec.spillbackRisk ? 'warning' : 'good'}>
                   {rec.recommendedApproach} Priority · {rec.recommendedGreenSec}s Green
                 </StatusBadge>
-                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[#FBBF24]">
+                <span className="inline-flex items-center gap-1 font-mono text-[10px] text-[var(--uf-warning-fg)]">
                   <Lock className="w-3 h-3" />
                   {rec.safetyLock}
                 </span>
@@ -132,7 +132,7 @@ export function FourWayJunctionPanel({
                   key={d}
                   className={`rounded-xl border p-3.5 space-y-2 ${
                     isRec
-                      ? 'bg-[#0F1B33] border-[#22D3EE]/50'
+                      ? 'bg-[var(--uf-raised)] border-[var(--uf-accent-bright)]/50'
                       : 'bg-[var(--uf-card)] border-[var(--uf-border)]'
                   }`}
                 >

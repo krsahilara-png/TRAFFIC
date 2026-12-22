@@ -167,7 +167,7 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
       className="fixed inset-0 z-[1200] flex justify-end"
     >
       <div
-        className="fixed inset-0 bg-black/65 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-[var(--uf-backdrop)] backdrop-blur-[1px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -176,8 +176,8 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
         {/* Header */}
         <div className="h-14 px-4 border-b border-[var(--uf-border)] flex items-center justify-between gap-2 shrink-0 bg-[var(--uf-card)]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-[#22D3EE]/15 border border-[#22D3EE]/40 flex items-center justify-center shrink-0">
-              <Sparkles className="w-4 h-4 text-[#22D3EE]" />
+            <span className="w-8 h-8 rounded-lg bg-[var(--uf-primary)]/15 border border-[var(--uf-accent-bright)]/40 flex items-center justify-center shrink-0">
+              <Sparkles className="w-4 h-4 text-[var(--uf-accent-bright)]" />
             </span>
             <div className="min-w-0">
               <div className="text-sm font-semibold text-[var(--uf-text-primary)] truncate">
@@ -212,7 +212,7 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
               type="button"
               onClick={onClose}
               aria-label="Close AI Copilot"
-              className="p-2 rounded-lg text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]"
+              className="p-2 rounded-lg text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]"
             >
               <X className="w-4 h-4" />
             </button>
@@ -220,8 +220,8 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
         </div>
 
         {/* Safety & Provenance Strip */}
-        <div className="px-4 py-2 border-b border-[var(--uf-border)] bg-[#0B1220] flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
-          <span className="inline-flex items-center gap-1.5 text-[#FBBF24] font-medium">
+        <div className="px-4 py-2 border-b border-[var(--uf-border)] bg-[var(--uf-bg)] flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+          <span className="inline-flex items-center gap-1.5 text-[var(--uf-warning-fg)] font-medium">
             <Lock className="w-3 h-3 shrink-0" />
             <span>Advisory only · SAFETY_BLOCK active</span>
           </span>
@@ -261,7 +261,7 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
                       type="button"
                       disabled={sending || (status !== null && !status.configured)}
                       onClick={() => void sendQuestion(q)}
-                      className="text-left px-3 py-2.5 rounded-lg border border-[var(--uf-border)] bg-[var(--uf-card)] hover:bg-[var(--uf-raised)] hover:border-[#22D3EE]/45 text-xs text-[var(--uf-text-primary)] transition-colors disabled:opacity-50"
+                      className="text-left px-3 py-2.5 rounded-lg border border-[var(--uf-border)] bg-[var(--uf-card)] hover:bg-[var(--uf-raised)] hover:border-[var(--uf-accent-bright)]/45 text-xs text-[var(--uf-text-primary)] transition-colors disabled:opacity-50"
                     >
                       {q}
                     </button>
@@ -278,14 +278,14 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
                 <div
                   className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed border ${
                     item.role === 'user'
-                      ? 'bg-[#22D3EE]/12 border-[#22D3EE]/40 text-[var(--uf-text-primary)]'
+                      ? 'bg-[var(--uf-primary)]/12 border-[var(--uf-accent-bright)]/40 text-[var(--uf-text-primary)]'
                       : item.error
-                        ? 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[#FCA5A5]'
+                        ? 'bg-[#EF4444]/10 border-[#EF4444]/40 text-[var(--uf-error-fg)]'
                         : 'bg-[var(--uf-card)] border-[var(--uf-border)] text-[var(--uf-text-primary)]'
                   }`}
                 >
                   {item.error && (
-                    <div className="flex items-center gap-1.5 font-semibold mb-1 text-[#FCA5A5]">
+                    <div className="flex items-center gap-1.5 font-semibold mb-1 text-[var(--uf-error-fg)]">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       <span>Copilot request failed</span>
                     </div>
@@ -308,7 +308,7 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
                                   onNavigate('map');
                                   onClose();
                                 }}
-                                className="px-2 py-0.5 rounded bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE]/50 font-mono text-[10px] text-[var(--uf-text-secondary)] hover:text-[#22D3EE] transition-colors"
+                                className="px-2 py-0.5 rounded bg-[var(--uf-bg)] border border-[var(--uf-border)] hover:border-[var(--uf-accent-bright)]/50 font-mono text-[10px] text-[var(--uf-text-secondary)] hover:text-[var(--uf-accent-bright)] transition-colors"
                               >
                                 {c.name.split(' ')[0]} {Math.round(c.currentScore)}→
                                 {Math.round(c.predicted30mScore)}
@@ -332,10 +332,10 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
                                   onNavigate('intersections');
                                   onClose();
                                 }}
-                                className={`px-2 py-0.5 rounded bg-[#0B1220] border font-mono text-[10px] transition-colors ${
+                                className={`px-2 py-0.5 rounded bg-[var(--uf-bg)] border font-mono text-[10px] transition-colors ${
                                   n.spillbackGated
-                                    ? 'border-[#F59E0B]/50 text-[#FBBF24]'
-                                    : 'border-[#22304D] text-[var(--uf-text-secondary)] hover:text-[#E6EDF7]'
+                                    ? 'border-[#F59E0B]/50 text-[var(--uf-warning-fg)]'
+                                    : 'border-[var(--uf-border)] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)]'
                                 }`}
                               >
                                 {n.name} · Q:{n.queue} ({Math.round(n.occupancyPct)}%)
@@ -367,7 +367,7 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
 
           {sending && (
             <div className="flex items-center gap-2 text-xs text-[var(--uf-text-secondary)] px-3 py-2 rounded-lg bg-[var(--uf-card)] border border-[var(--uf-border)] w-fit">
-              <RefreshCw className="w-3.5 h-3.5 text-[#22D3EE] animate-spin" />
+              <RefreshCw className="w-3.5 h-3.5 text-[var(--uf-accent-bright)] animate-spin" />
               <span>Analyzing live Bhopal network context...</span>
             </div>
           )}
@@ -376,7 +376,7 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
             <button
               type="button"
               onClick={() => void sendQuestion(lastQuestion)}
-              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#22D3EE] hover:underline"
+              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[var(--uf-accent-bright)] hover:underline"
             >
               <RefreshCw className="w-3 h-3" />
               <span>Retry last question</span>
@@ -408,7 +408,7 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
               placeholder="Ask about congestion, +30m forecast, closures, or emergency routes..."
               maxLength={1000}
               disabled={sending}
-              className="flex-1 resize-none rounded-lg bg-[#0B1220] border border-[#22304D] px-3 py-2 text-xs text-[#E6EDF7] placeholder:text-[#64748B] focus:outline-none focus:border-[#22D3EE] disabled:opacity-60"
+              className="flex-1 resize-none rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] px-3 py-2 text-xs text-[var(--uf-text-primary)] placeholder:text-[var(--uf-text-muted)] focus:outline-none focus:border-[var(--uf-focus)] disabled:opacity-60"
             />
             <button
               type="submit"

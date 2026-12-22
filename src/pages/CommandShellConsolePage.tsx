@@ -474,7 +474,7 @@ export function CommandShellConsolePage({
       <SectionCard
         title={
           <span className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-[#22D3EE]" />
+            <Terminal className="w-4 h-4 text-[var(--uf-accent-bright)]" />
             <span>Interactive Control Room Terminal</span>
           </span>
         }
@@ -488,7 +488,7 @@ export function CommandShellConsolePage({
               type="button"
               disabled={busy}
               onClick={() => void executeCommand(preset)}
-              className="px-2.5 py-1 rounded-md border border-[var(--uf-border)] bg-[var(--uf-bg)] hover:border-[#22D3EE] hover:text-[#22D3EE] font-mono text-[11px] text-[var(--uf-text-secondary)] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="px-2.5 py-1 rounded-md border border-[var(--uf-border)] bg-[var(--uf-bg)] hover:border-[var(--uf-accent-bright)] hover:text-[var(--uf-accent-bright)] font-mono text-[11px] text-[var(--uf-text-secondary)] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               {preset}
             </button>
@@ -507,17 +507,17 @@ export function CommandShellConsolePage({
               <div key={entry.id} className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
                   <span className="text-[var(--uf-text-muted)]">[{entry.ts}]</span>
-                  <span className="text-[#22D3EE]">urbanflow@{selectedCityId}:$</span>
+                  <span className="text-[var(--uf-accent-bright)]">urbanflow@{selectedCityId}:$</span>
                   <span className="text-[var(--uf-text-primary)] font-semibold">{entry.command}</span>
                 </div>
                 <div
                   className={`pl-3 sm:pl-4 space-y-0.5 whitespace-pre-wrap break-words ${
                     entry.tone === 'error'
-                      ? 'text-[#FCA5A5]'
+                      ? 'text-[var(--uf-error-fg)]'
                       : entry.tone === 'warn'
-                        ? 'text-[#F59E0B]'
+                        ? 'text-[var(--uf-warning-fg)]'
                         : entry.tone === 'success'
-                          ? 'text-[#22C55E]'
+                          ? 'text-[var(--uf-good-fg)]'
                           : 'text-[var(--uf-text-secondary)]'
                   }`}
                 >
@@ -538,8 +538,8 @@ export function CommandShellConsolePage({
           }}
           className="flex flex-col sm:flex-row sm:items-center gap-2"
         >
-          <div className="flex-1 min-h-[36px] flex items-center gap-2 rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] focus-within:border-[#22D3EE] px-3 py-1.5">
-            <span className="font-mono text-xs text-[#22D3EE] shrink-0">
+          <div className="flex-1 min-h-[36px] flex items-center gap-2 rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] focus-within:border-[var(--uf-accent-bright)] px-3 py-1.5">
+            <span className="font-mono text-xs text-[var(--uf-accent-bright)] shrink-0">
               {selectedCityId}&gt;
             </span>
             <input

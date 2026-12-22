@@ -54,6 +54,7 @@ export function useUrbanFlow(options: UseUrbanFlowOptions = {}) {
   const [modules, setModules] = useState<ModuleStatusItem[]>([]);
   const [snapshot, setSnapshot] = useState<SimulationSnapshot | null>(null);
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
   const [wsReconnectCount, setWsReconnectCount] = useState(0);
   const [lastTelemetryAtIso, setLastTelemetryAtIso] = useState<string | null>(null);
@@ -141,8 +142,9 @@ export function useUrbanFlow(options: UseUrbanFlowOptions = {}) {
     try {
       const h = await fetchHealth(probeDb);
       setHealth(h);
-    } catch {
-      // keep last known health state
+      setHealthError(null);
+    } catch (err) {
+      setHealthError(err instanceof Error ? err.message : 'Health probe failed.');
     }
   }, []);
 
@@ -301,6 +303,32 @@ export function useUrbanFlow(options: UseUrbanFlowOptions = {}) {
       }
     };
 
+    const tryImmediateReconnect = () => {
+      if (disposed) return;
+      const ws = wsRef.current;
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      reconnectAttempt = 0;
+      connectWs();
+    };
+
+    const onOnline = () => {
+      tryImmediateReconnect();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        tryImmediateReconnect();
+      }
+    };
+
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     connectWs();
 
     pollTimer = window.setInterval(() => {
@@ -317,6 +345,8 @@ export function useUrbanFlow(options: UseUrbanFlowOptions = {}) {
 
     return () => {
       disposed = true;
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       if (pollTimer !== null) window.clearInterval(pollTimer);
       wsBaseSnapshotRef.current = null;
@@ -355,6 +385,7 @@ export function useUrbanFlow(options: UseUrbanFlowOptions = {}) {
     snapshot,
     setSnapshot,
     health,
+    healthError,
     refreshHealth,
     wsConnected,
     wsReconnectCount,

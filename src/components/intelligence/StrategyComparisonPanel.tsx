@@ -84,7 +84,7 @@ export function StrategyComparisonPanel({ network }: StrategyComparisonPanelProp
       <SectionCard
         title={
           <span className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-[#22D3EE]" />
+            <Sliders className="w-4 h-4 text-[var(--uf-accent-bright)]" />
             <span>AI Traffic Strategy Comparison</span>
           </span>
         }
@@ -177,7 +177,7 @@ export function StrategyComparisonPanel({ network }: StrategyComparisonPanelProp
                   <XAxis dataKey="strategy" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                   <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                   <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                  <Legend wrapperStyle={{ fontSize: '11px', color: '#94A3B8' }} />
+                  <Legend wrapperStyle={{ fontSize: '11px', color: 'var(--uf-text-secondary)' }} />
                   <Bar dataKey="AvgWaitSec" name="Avg Wait (s)" fill={CHART_THEME.colors.cyan} radius={[4, 4, 0, 0]} />
                   <Bar dataKey="AvgQueue" name="Avg Queue (veh)" fill={CHART_THEME.colors.amber} radius={[4, 4, 0, 0]} />
                 </BarChart>
@@ -220,7 +220,7 @@ export function StrategyComparisonPanel({ network }: StrategyComparisonPanelProp
                           {s.mode !== 'fixed' && (
                             <span
                               className={
-                                s.deltaVsFixedWaitPct > 0 ? 'text-[#FCA5A5]' : 'text-[#4ADE80]'
+                                s.deltaVsFixedWaitPct > 0 ? 'text-[var(--uf-error-fg)]' : 'text-[var(--uf-good-fg)]'
                               }
                             >
                               ({s.deltaVsFixedWaitPct >= 0 ? '+' : ''}

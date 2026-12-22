@@ -116,7 +116,7 @@ export function TwinScenarioLab({ network }: TwinScenarioLabProps) {
       <SectionCard
         title={
           <span className="flex items-center gap-2">
-            <GitCompare className="w-4 h-4 text-[#22D3EE]" />
+            <GitCompare className="w-4 h-4 text-[var(--uf-accent-bright)]" />
             <span>Multi-Scenario Shadow Mode Lab</span>
           </span>
         }
@@ -178,8 +178,8 @@ export function TwinScenarioLab({ network }: TwinScenarioLabProps) {
                   aria-pressed={active}
                   className={`px-3 py-1.5 rounded-lg border text-[11px] font-medium transition-colors ${
                     active
-                      ? 'border-[#22D3EE]/55 bg-[#22D3EE]/12 text-[#22D3EE]'
-                      : 'border-[#22304D] bg-[#0B1220] text-[#94A3B8] hover:text-[#E6EDF7]'
+                      ? 'border-[var(--uf-accent-bright)]/55 bg-[var(--uf-primary)]/12 text-[var(--uf-accent-bright)]'
+                      : 'border-[var(--uf-border)] bg-[var(--uf-bg)] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)]'
                   }`}
                 >
                   {opt.label}
@@ -229,7 +229,7 @@ export function TwinScenarioLab({ network }: TwinScenarioLabProps) {
                     <XAxis dataKey="name" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                     <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
                     <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                    <Legend wrapperStyle={{ fontSize: '11px', color: '#94A3B8' }} />
+                    <Legend wrapperStyle={{ fontSize: '11px', color: 'var(--uf-text-secondary)' }} />
                     <Bar dataKey="TravelTimeSec" name="Avg Travel Time (s)" fill={CHART_THEME.colors.cyan} radius={[4, 4, 0, 0]} />
                     <Bar dataKey="AvgWaitSec" name="Avg Wait (s)" fill={CHART_THEME.colors.amber} radius={[4, 4, 0, 0]} />
                   </BarChart>
@@ -288,8 +288,8 @@ export function TwinScenarioLab({ network }: TwinScenarioLabProps) {
                             <span
                               className={
                                 s.travelTimeDeltaPctVsBaseline > 0
-                                  ? 'text-[#FCA5A5]'
-                                  : 'text-[#4ADE80]'
+                                  ? 'text-[var(--uf-error-fg)]'
+                                  : 'text-[var(--uf-good-fg)]'
                               }
                             >
                               ({s.travelTimeDeltaPctVsBaseline >= 0 ? '+' : ''}
@@ -302,7 +302,7 @@ export function TwinScenarioLab({ network }: TwinScenarioLabProps) {
                           {s.key !== report.baselineKey && (
                             <span
                               className={
-                                s.queueDeltaPctVsBaseline > 0 ? 'text-[#FBBF24]' : 'text-[#4ADE80]'
+                                s.queueDeltaPctVsBaseline > 0 ? 'text-[var(--uf-warning-fg)]' : 'text-[var(--uf-good-fg)]'
                               }
                             >
                               ({s.queueDeltaPctVsBaseline >= 0 ? '+' : ''}

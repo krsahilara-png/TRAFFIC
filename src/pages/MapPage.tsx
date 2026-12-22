@@ -608,7 +608,7 @@ export function MapPage({
                   onClick={() => void handleSpeedChange(spd)}
                   className={`px-2.5 py-1 rounded-md font-mono transition-colors ${
                     (snapshot?.speedMultiplier ?? 1) === spd
-                      ? 'bg-[#22D3EE] text-[#0B1220] font-semibold'
+                      ? 'bg-[var(--uf-primary)] text-[var(--uf-on-primary)] font-semibold'
                       : 'text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)]'
                   }`}
                 >
@@ -661,7 +661,7 @@ export function MapPage({
               Search Bhopal locality, road or junction
             </label>
             <div className="relative flex items-center">
-              <Search className="w-4 h-4 text-[#22D3EE] absolute left-3 pointer-events-none" />
+              <Search className="w-4 h-4 text-[var(--uf-accent-bright)] absolute left-3 pointer-events-none" />
               <input
                 id="bhopal-place-search"
                 type="text"
@@ -672,7 +672,7 @@ export function MapPage({
                   setSearchDropdownOpen(true);
                 }}
                 placeholder="Search Bhopal locality, road or junction..."
-                className="w-full rounded-lg bg-[#0B1220] border border-[#22304D] pl-9 pr-8 py-2 text-[13px] text-[#E6EDF7] placeholder:text-[#64748B] focus:outline-none focus:border-[#22D3EE]"
+                className="w-full rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] pl-9 pr-8 py-2 text-[13px] text-[var(--uf-text-primary)] placeholder:text-[var(--uf-text-muted)] focus:outline-none focus:border-[var(--uf-focus)]"
               />
               {searchQuery && (
                 <button
@@ -682,7 +682,7 @@ export function MapPage({
                     setSearchQuery('');
                     setSearchDropdownOpen(true);
                   }}
-                  className="absolute right-2.5 text-[#64748B] hover:text-[#E6EDF7]"
+                  className="absolute right-2.5 text-[var(--uf-text-muted)] hover:text-[var(--uf-text-primary)]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -690,10 +690,10 @@ export function MapPage({
             </div>
 
             {searchDropdownOpen && (
-              <div className="absolute left-0 right-0 top-full mt-1 z-[960] max-h-80 overflow-y-auto rounded-lg bg-[#0B1220] border border-[#22304D] shadow-2xl divide-y divide-[#22304D]/70">
+              <div className="absolute left-0 right-0 top-full mt-1 z-[960] max-h-80 overflow-y-auto rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] shadow-2xl divide-y divide-[var(--uf-border)]/70">
                 {!searchQuery.trim() && recentPlaces.length > 0 && (
-                  <div className="p-2 bg-[#111A2E]/80 space-y-1">
-                    <div className="px-2 text-[10px] font-mono uppercase tracking-wider text-[#64748B]">
+                  <div className="p-2 bg-[var(--uf-card)]/80 space-y-1">
+                    <div className="px-2 text-[10px] font-mono uppercase tracking-wider text-[var(--uf-text-muted)]">
                       Recent Selections
                     </div>
                     {recentPlaces.map((entry) => (
@@ -701,13 +701,13 @@ export function MapPage({
                         key={`recent-${entry.id}`}
                         type="button"
                         onClick={() => handleSelectPlace(entry)}
-                        className="w-full px-2.5 py-1.5 rounded text-left hover:bg-[#16213A] transition-colors flex items-center justify-between gap-2"
+                        className="w-full px-2.5 py-1.5 rounded text-left hover:bg-[var(--uf-raised)] transition-colors flex items-center justify-between gap-2"
                       >
-                        <span className="inline-flex items-center gap-2 min-w-0 text-xs text-[#E6EDF7]">
-                          <Clock className="w-3 h-3 text-[#22D3EE] shrink-0" />
+                        <span className="inline-flex items-center gap-2 min-w-0 text-xs text-[var(--uf-text-primary)]">
+                          <Clock className="w-3 h-3 text-[var(--uf-accent-bright)] shrink-0" />
                           <span className="truncate">{entry.name}</span>
                         </span>
-                        <span className="font-mono text-[10px] uppercase text-[#94A3B8] shrink-0">
+                        <span className="font-mono text-[10px] uppercase text-[var(--uf-text-secondary)] shrink-0">
                           {entry.kind}
                         </span>
                       </button>
@@ -716,7 +716,7 @@ export function MapPage({
                 )}
 
                 {searchResults.length === 0 ? (
-                  <div className="px-3.5 py-3 text-xs text-[#F59E0B]">
+                  <div className="px-3.5 py-3 text-xs text-[var(--uf-warning-fg)]">
                     Location not available in current Bhopal network coverage.
                   </div>
                 ) : (
@@ -725,15 +725,15 @@ export function MapPage({
                       key={entry.id}
                       type="button"
                       onClick={() => handleSelectPlace(entry)}
-                      className="w-full px-3.5 py-2 text-left hover:bg-[#16213A] transition-colors flex items-center justify-between gap-3"
+                      className="w-full px-3.5 py-2 text-left hover:bg-[var(--uf-raised)] transition-colors flex items-center justify-between gap-3"
                     >
                       <div className="min-w-0">
-                        <div className="text-xs font-medium text-[#E6EDF7] truncate">
+                        <div className="text-xs font-medium text-[var(--uf-text-primary)] truncate">
                           {entry.name}
                         </div>
-                        <div className="text-[11px] text-[#94A3B8] truncate">{entry.subtitle}</div>
+                        <div className="text-[11px] text-[var(--uf-text-secondary)] truncate">{entry.subtitle}</div>
                       </div>
-                      <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-[#22D3EE]">
+                      <span className="shrink-0 font-mono text-[10px] uppercase tracking-wider text-[var(--uf-accent-bright)]">
                         {entry.kind} · {entry.segmentIds.length}R
                       </span>
                     </button>
@@ -768,16 +768,16 @@ export function MapPage({
               onClick={handleReturnToBhopalNetwork}
               className={BUTTON_SECONDARY}
             >
-              <Compass className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <Compass className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
               <span>Back to Bhopal Network</span>
             </button>
           </div>
         </div>
 
         {/* Quick Bhopal Locality Buttons + Severity Filter Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#22304D]/70 text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--uf-border)]/70 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[#64748B] mr-0.5">Localities:</span>
+            <span className="text-[var(--uf-text-muted)] mr-0.5">Localities:</span>
             {quickLocalities.map((loc) => {
               const active = selectedPlaceId === loc.id;
               return (
@@ -788,8 +788,8 @@ export function MapPage({
                   onClick={() => handleSelectPlace(loc)}
                   className={`px-2 py-1 rounded border transition-colors ${
                     active
-                      ? 'border-[#22D3EE] bg-[#16213A] text-[#22D3EE] font-medium'
-                      : 'border-[#22304D] bg-[#0B1220] text-[#94A3B8] hover:text-[#E6EDF7] hover:border-[#3B517D]'
+                      ? 'border-[var(--uf-accent-bright)] bg-[var(--uf-raised)] text-[var(--uf-accent-bright)] font-medium'
+                      : 'border-[var(--uf-border)] bg-[var(--uf-bg)] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:border-[#3B517D]'
                   }`}
                 >
                   {loc.name.split('(')[0].split('&')[0].trim()}
@@ -811,8 +811,8 @@ export function MapPage({
                   onClick={() => setRoadSeverityFilter(opt.value)}
                   className={`inline-flex items-center gap-1.5 px-2 py-1 rounded border transition-colors ${
                     active
-                      ? 'border-[#22D3EE] bg-[#16213A] text-[#E6EDF7] font-medium'
-                      : 'border-[#22304D] bg-[#0B1220] text-[#94A3B8] hover:text-[#E6EDF7]'
+                      ? 'border-[var(--uf-accent-bright)] bg-[var(--uf-raised)] text-[var(--uf-text-primary)] font-medium'
+                      : 'border-[var(--uf-border)] bg-[var(--uf-bg)] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)]'
                   }`}
                 >
                   {opt.dotColor && (
@@ -822,7 +822,7 @@ export function MapPage({
                     />
                   )}
                   <span>{opt.label}</span>
-                  <span className="font-mono text-[#64748B]">({count})</span>
+                  <span className="font-mono text-[var(--uf-text-muted)]">({count})</span>
                 </button>
               );
             })}
@@ -830,7 +830,7 @@ export function MapPage({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[#22304D] bg-[#0B1220] text-[#22D3EE] hover:bg-[#16213A]"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--uf-border)] bg-[var(--uf-bg)] text-[var(--uf-accent-bright)] hover:bg-[var(--uf-raised)]"
               >
                 <FilterX className="w-3 h-3" />
                 <span>Reset</span>
@@ -841,10 +841,10 @@ export function MapPage({
 
         {/* Collapsible Map Layers, Corridor & Vehicle Filters (kept cleanly outside the map canvas) */}
         {layersBarOpen && (
-          <div className="pt-2.5 border-t border-[#22304D]/70 grid grid-cols-1 xl:grid-cols-12 gap-2.5 items-center text-xs">
+          <div className="pt-2.5 border-t border-[var(--uf-border)]/70 grid grid-cols-1 xl:grid-cols-12 gap-2.5 items-center text-xs">
             <div className="xl:col-span-6 flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#94A3B8] mr-1">
-                <Layers className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <span className="inline-flex items-center gap-1 text-[11px] text-[var(--uf-text-secondary)] mr-1">
+                <Layers className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
                 <span>Layers:</span>
               </span>
               {(
@@ -865,8 +865,8 @@ export function MapPage({
                   onClick={() => setter(!val)}
                   className={`px-2.5 py-1 rounded border text-[11px] transition-colors ${
                     val
-                      ? 'border-[#22D3EE]/50 bg-[#16213A] text-[#22D3EE]'
-                      : 'border-[#22304D] bg-[#0B1220] text-[#64748B]'
+                      ? 'border-[var(--uf-accent-bright)]/50 bg-[var(--uf-raised)] text-[var(--uf-accent-bright)]'
+                      : 'border-[var(--uf-border)] bg-[var(--uf-bg)] text-[var(--uf-text-muted)]'
                   }`}
                 >
                   {label}: {val ? 'ON' : 'OFF'}
@@ -881,7 +881,7 @@ export function MapPage({
                       e.target.value as 'current' | 'pred_15' | 'pred_30' | 'pred_60' | 'peak',
                     )
                   }
-                  className="rounded border border-[#F59E0B]/45 bg-[#0B1220] px-2 py-1 text-[11px] text-[#FBBF24] focus:outline-none focus:border-[#22D3EE]"
+                  className="rounded border border-[#F59E0B]/45 bg-[var(--uf-bg)] px-2 py-1 text-[11px] text-[var(--uf-warning-fg)] focus:outline-none focus:border-[var(--uf-focus)]"
                 >
                   <option value="current">Heatmap: Current (Sim)</option>
                   <option value="pred_15">Heatmap: +15m Predicted</option>
@@ -927,10 +927,10 @@ export function MapPage({
         {plannerOpen && (
           <form
             onSubmit={handlePlanRoute}
-            className="pt-2.5 border-t border-[#22304D]/70 grid grid-cols-1 md:grid-cols-5 gap-2.5 items-end text-xs"
+            className="pt-2.5 border-t border-[var(--uf-border)]/70 grid grid-cols-1 md:grid-cols-5 gap-2.5 items-end text-xs"
           >
             <label className="space-y-1 block">
-              <span className="text-[11px] text-[#94A3B8]">Origin</span>
+              <span className="text-[11px] text-[var(--uf-text-secondary)]">Origin</span>
               <select
                 value={routeOriginId}
                 onChange={(e) => setRouteOriginId(e.target.value)}
@@ -944,7 +944,7 @@ export function MapPage({
               </select>
             </label>
             <label className="space-y-1 block">
-              <span className="text-[11px] text-[#94A3B8]">Destination</span>
+              <span className="text-[11px] text-[var(--uf-text-secondary)]">Destination</span>
               <select
                 value={routeDestinationId}
                 onChange={(e) => setRouteDestinationId(e.target.value)}
@@ -958,7 +958,7 @@ export function MapPage({
               </select>
             </label>
             <label className="space-y-1 block">
-              <span className="text-[11px] text-[#94A3B8]">Algorithm</span>
+              <span className="text-[11px] text-[var(--uf-text-secondary)]">Algorithm</span>
               <select
                 value={routeAlgorithm}
                 onChange={(e) => setRouteAlgorithm(e.target.value as 'astar' | 'dijkstra')}
@@ -978,7 +978,7 @@ export function MapPage({
                 <span>Clear Overlay ({routeOverlay.predictedEtaSeconds}s)</span>
               </button>
             ) : (
-              <div className="text-[11px] text-[#64748B] py-2">
+              <div className="text-[11px] text-[var(--uf-text-muted)] py-2">
                 Avoids active closures automatically.
               </div>
             )}
@@ -990,10 +990,10 @@ export function MapPage({
       {isTelemetryStale && (
         <div
           role="alert"
-          className="shrink-0 rounded-lg bg-[#7F1D1D]/35 border border-[#EF4444]/60 px-3.5 py-2 text-xs text-[#FECACA] flex flex-wrap items-center justify-between gap-2"
+          className="shrink-0 rounded-lg bg-[var(--uf-error-bg)] border border-[var(--uf-error-border)] px-3.5 py-2 text-xs text-[var(--uf-error-fg)] flex flex-wrap items-center justify-between gap-2"
         >
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-[#EF4444] shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-[var(--uf-error-fg)] shrink-0" />
             <span>
               Telemetry stream is stale ({telemetryAgeSec}s since last update). Map and
               intelligence panel display the last received snapshot, not live conditions.
@@ -1064,7 +1064,7 @@ export function MapPage({
           {/* Mobile Expandable Header (<768px) */}
           <div className="md:hidden flex items-center justify-between px-3.5 py-2.5 bg-[var(--uf-raised)] border-b border-[var(--uf-border)]">
             <div className="flex items-center gap-2 text-xs font-semibold text-[var(--uf-text-primary)] min-w-0">
-              <MapPin className="w-3.5 h-3.5 text-[#22D3EE] shrink-0" />
+              <MapPin className="w-3.5 h-3.5 text-[var(--uf-accent-bright)] shrink-0" />
               <span className="truncate">
                 {selectedPlace ? selectedPlace.name : 'Traffic Intelligence Panel'}
               </span>
@@ -1073,7 +1073,7 @@ export function MapPage({
               type="button"
               aria-expanded={mobilePanelExpanded}
               onClick={() => setMobilePanelExpanded((p) => !p)}
-              className="inline-flex items-center gap-1 text-[11px] text-[#22D3EE] shrink-0"
+              className="inline-flex items-center gap-1 text-[11px] text-[var(--uf-accent-bright)] shrink-0"
             >
               <span>{mobilePanelExpanded ? 'Collapse' : 'Expand'}</span>
               {mobilePanelExpanded ? (
@@ -1111,7 +1111,7 @@ export function MapPage({
                 }}
                 className={`py-1.5 px-2 rounded-md text-[11px] font-mono tracking-wider transition-colors whitespace-nowrap ${
                   inspectorTab === tabKey
-                    ? 'bg-[#22D3EE] text-[#0B1220] font-semibold'
+                    ? 'bg-[var(--uf-primary)] text-[var(--uf-on-primary)] font-semibold'
                     : 'bg-[var(--uf-card)] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)]'
                 }`}
               >
@@ -1132,13 +1132,13 @@ export function MapPage({
                 {/* Locality Header & Overall Status */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-[#22D3EE]">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--uf-accent-bright)]">
                       {selectedPlace ? `${selectedPlace.kind} · Monitored Area` : 'Citywide Monitored Coverage'}
                     </div>
-                    <h3 className="text-[16px] font-semibold text-[#E6EDF7] mt-0.5 leading-snug">
+                    <h3 className="text-[16px] font-semibold text-[var(--uf-text-primary)] mt-0.5 leading-snug">
                       {activePlaceSummary.place.name}
                     </h3>
-                    <div className="text-[11px] text-[#94A3B8] mt-0.5">
+                    <div className="text-[11px] text-[var(--uf-text-secondary)] mt-0.5">
                       {activePlaceSummary.place.subtitle}
                     </div>
                   </div>
@@ -1146,7 +1146,7 @@ export function MapPage({
                     <button
                       type="button"
                       onClick={handleReturnToBhopalNetwork}
-                      className="shrink-0 px-2.5 py-1 rounded border border-[#22304D] bg-[#16213A] hover:border-[#22D3EE] text-[11px] text-[#E6EDF7]"
+                      className="shrink-0 px-2.5 py-1 rounded border border-[var(--uf-border)] bg-[var(--uf-raised)] hover:border-[var(--uf-accent-bright)] text-[11px] text-[var(--uf-text-primary)]"
                     >
                       All Bhopal
                     </button>
@@ -1154,9 +1154,9 @@ export function MapPage({
                 </div>
 
                 {/* Overall Traffic Status Card */}
-                <div className="rounded-lg bg-[#16213A] border border-[#22304D] p-3 flex items-center justify-between gap-3">
+                <div className="rounded-lg bg-[var(--uf-raised)] border border-[var(--uf-border)] p-3 flex items-center justify-between gap-3">
                   <div>
-                    <div className="text-[11px] text-[#94A3B8]">Overall Traffic Status</div>
+                    <div className="text-[11px] text-[var(--uf-text-secondary)]">Overall Traffic Status</div>
                     <div
                       className="text-[16px] font-semibold mt-0.5"
                       style={{
@@ -1171,8 +1171,8 @@ export function MapPage({
                     </div>
                   </div>
                   <div className="text-right font-mono">
-                    <div className="text-[11px] text-[#94A3B8]">Coverage</div>
-                    <div className="text-sm font-semibold text-[#E6EDF7] tabular-nums">
+                    <div className="text-[11px] text-[var(--uf-text-secondary)]">Coverage</div>
+                    <div className="text-sm font-semibold text-[var(--uf-text-primary)] tabular-nums">
                       {activePlaceSummary.monitoredRoadCount}/{activePlaceSummary.totalNetworkRoads} roads
                     </div>
                   </div>
@@ -1180,31 +1180,31 @@ export function MapPage({
 
                 {/* Summary Metric Grid (clear readable typography, never zero when unavailable) */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-2 gap-2.5">
-                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5">
-                    <div className="text-[11px] text-[#94A3B8]">Monitored Segments</div>
-                    <div className="text-base font-mono font-semibold text-[#E6EDF7] mt-0.5 tabular-nums">
+                  <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-2.5">
+                    <div className="text-[11px] text-[var(--uf-text-secondary)]">Monitored Segments</div>
+                    <div className="text-base font-mono font-semibold text-[var(--uf-text-primary)] mt-0.5 tabular-nums">
                       {activePlaceSummary.monitoredRoadCount}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5">
-                    <div className="text-[11px] text-[#94A3B8]">Vehicles (Dedup)</div>
-                    <div className="text-base font-mono font-semibold text-[#E6EDF7] mt-0.5 tabular-nums">
+                  <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-2.5">
+                    <div className="text-[11px] text-[var(--uf-text-secondary)]">Vehicles (Dedup)</div>
+                    <div className="text-base font-mono font-semibold text-[var(--uf-text-primary)] mt-0.5 tabular-nums">
                       {activePlaceSummary.totalVehicles !== null
                         ? activePlaceSummary.totalVehicles
                         : 'Unavailable'}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5">
-                    <div className="text-[11px] text-[#94A3B8]">Average Queue</div>
-                    <div className="text-base font-mono font-semibold text-[#E6EDF7] mt-0.5 tabular-nums">
+                  <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-2.5">
+                    <div className="text-[11px] text-[var(--uf-text-secondary)]">Average Queue</div>
+                    <div className="text-base font-mono font-semibold text-[var(--uf-text-primary)] mt-0.5 tabular-nums">
                       {activePlaceSummary.averageQueueVehicles !== null
                         ? `${activePlaceSummary.averageQueueVehicles} veh`
                         : 'Unavailable'}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-2.5">
-                    <div className="text-[11px] text-[#94A3B8]">Affected Junctions</div>
-                    <div className="text-base font-mono font-semibold text-[#E6EDF7] mt-0.5 tabular-nums">
+                  <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-2.5">
+                    <div className="text-[11px] text-[var(--uf-text-secondary)]">Affected Junctions</div>
+                    <div className="text-base font-mono font-semibold text-[var(--uf-text-primary)] mt-0.5 tabular-nums">
                       {activePlaceSummary.affectedIntersectionsCount !== null
                         ? `${activePlaceSummary.affectedIntersectionsCount} / ${activePlaceSummary.monitoredIntersectionCount}`
                         : 'Unavailable'}
@@ -1213,12 +1213,12 @@ export function MapPage({
                 </div>
 
                 {/* 1. Congestion Distribution */}
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2.5">
-                  <div className="flex items-center justify-between text-[11px] text-[#94A3B8]">
-                    <span className="font-medium text-[#E6EDF7]">1. Congestion Distribution</span>
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-[11px] text-[var(--uf-text-secondary)]">
+                    <span className="font-medium text-[var(--uf-text-primary)]">1. Congestion Distribution</span>
                     <span className="font-mono">{ratedTotal} rated</span>
                   </div>
-                  <div className="h-2.5 w-full rounded-full overflow-hidden bg-[#16213A] flex">
+                  <div className="h-2.5 w-full rounded-full overflow-hidden bg-[var(--uf-raised)] flex">
                     {ratedTotal > 0 ? (
                       <>
                         {activePlaceSummary.roadCounts.free > 0 && (
@@ -1257,36 +1257,36 @@ export function MapPage({
                     ) : null}
                   </div>
                   <div className="grid grid-cols-4 gap-1.5 text-center font-mono text-[11px]">
-                    <div className="rounded bg-[#111A2E] py-1.5">
-                      <div className="text-[#22C55E] font-semibold">
+                    <div className="rounded bg-[var(--uf-card)] py-1.5">
+                      <div className="text-[var(--uf-good-fg)] font-semibold">
                         {snapshot ? activePlaceSummary.roadCounts.free : '—'}
                       </div>
-                      <div className="text-[10px] text-[#94A3B8]">Free</div>
+                      <div className="text-[10px] text-[var(--uf-text-secondary)]">Free</div>
                     </div>
-                    <div className="rounded bg-[#111A2E] py-1.5">
+                    <div className="rounded bg-[var(--uf-card)] py-1.5">
                       <div className="text-[#EAB308] font-semibold">
                         {snapshot ? activePlaceSummary.roadCounts.moderate : '—'}
                       </div>
-                      <div className="text-[10px] text-[#94A3B8]">Moderate</div>
+                      <div className="text-[10px] text-[var(--uf-text-secondary)]">Moderate</div>
                     </div>
-                    <div className="rounded bg-[#111A2E] py-1.5">
+                    <div className="rounded bg-[var(--uf-card)] py-1.5">
                       <div className="text-[#F97316] font-semibold">
                         {snapshot ? activePlaceSummary.roadCounts.heavy : '—'}
                       </div>
-                      <div className="text-[10px] text-[#94A3B8]">Heavy</div>
+                      <div className="text-[10px] text-[var(--uf-text-secondary)]">Heavy</div>
                     </div>
-                    <div className="rounded bg-[#111A2E] py-1.5">
+                    <div className="rounded bg-[var(--uf-card)] py-1.5">
                       <div className="text-[#DC2626] font-semibold">
                         {snapshot ? activePlaceSummary.roadCounts.gridlock : '—'}
                       </div>
-                      <div className="text-[10px] text-[#94A3B8]">Severe</div>
+                      <div className="text-[10px] text-[var(--uf-text-secondary)]">Severe</div>
                     </div>
                   </div>
                 </div>
 
                 {/* 2. Most Congested Monitored Roads */}
                 <div className="space-y-2">
-                  <div className="text-xs font-medium text-[#E6EDF7]">
+                  <div className="text-xs font-medium text-[var(--uf-text-primary)]">
                     2. Most Congested Monitored Roads
                   </div>
                   <div className="space-y-1.5">
@@ -1295,13 +1295,13 @@ export function MapPage({
                         key={`top-${item.segment.id}`}
                         type="button"
                         onClick={() => handleInspectSegment(item.segment.id)}
-                        className="w-full text-left rounded-lg bg-[#16213A]/70 border border-[#22304D] hover:border-[#22D3EE] px-3 py-2 flex items-center justify-between gap-2 transition-colors"
+                        className="w-full text-left rounded-lg bg-[var(--uf-raised)]/70 border border-[var(--uf-border)] hover:border-[var(--uf-accent-bright)] px-3 py-2 flex items-center justify-between gap-2 transition-colors"
                       >
                         <div className="min-w-0">
-                          <div className="text-xs font-medium text-[#E6EDF7] truncate">
+                          <div className="text-xs font-medium text-[var(--uf-text-primary)] truncate">
                             {item.segment.name}
                           </div>
-                          <div className="text-[11px] text-[#94A3B8] truncate">
+                          <div className="text-[11px] text-[var(--uf-text-secondary)] truncate">
                             {item.fromIntersection?.name ?? item.segment.fromId} →{' '}
                             {item.toIntersection?.name ?? item.segment.toId}
                           </div>
@@ -1319,7 +1319,7 @@ export function MapPage({
                               ? CONGESTION_LABELS[item.congestionLevel]
                               : 'Unavailable'}
                           </div>
-                          <div className="text-[#94A3B8]">
+                          <div className="text-[var(--uf-text-secondary)]">
                             {item.occupancyPct !== null ? `${item.occupancyPct}% occ` : '—'}
                           </div>
                         </div>
@@ -1331,10 +1331,10 @@ export function MapPage({
                 {/* 3. Road-Wise Traffic List */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-[#E6EDF7]">
+                    <span className="text-xs font-medium text-[var(--uf-text-primary)]">
                       3. Road-Wise Traffic List ({activePlaceSummary.roadItems.length})
                     </span>
-                    <span className="text-[11px] text-[#64748B]">Click road for details</span>
+                    <span className="text-[11px] text-[var(--uf-text-muted)]">Click road for details</span>
                   </div>
                   <div className="space-y-1.5">
                     {activePlaceSummary.roadItems.map((item) => (
@@ -1342,7 +1342,7 @@ export function MapPage({
                         key={item.segment.id}
                         type="button"
                         onClick={() => handleInspectSegment(item.segment.id)}
-                        className="w-full text-left rounded-lg bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE] px-3 py-2 flex items-center justify-between gap-2 transition-colors"
+                        className="w-full text-left rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] hover:border-[var(--uf-accent-bright)] px-3 py-2 flex items-center justify-between gap-2 transition-colors"
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span
@@ -1354,10 +1354,10 @@ export function MapPage({
                             }}
                           />
                           <div className="min-w-0">
-                            <div className="text-xs font-medium text-[#E6EDF7] truncate">
+                            <div className="text-xs font-medium text-[var(--uf-text-primary)] truncate">
                               {item.segment.name}
                             </div>
-                            <div className="text-[11px] text-[#94A3B8] truncate">
+                            <div className="text-[11px] text-[var(--uf-text-secondary)] truncate">
                               {item.vehicleCount !== null ? `${item.vehicleCount} veh` : 'Unavailable'} ·{' '}
                               {item.calibratedAvgSpeedKmh !== null
                                 ? `${item.calibratedAvgSpeedKmh} km/h`
@@ -1384,7 +1384,7 @@ export function MapPage({
 
                 {/* 4. Nearby Monitored Intersections */}
                 <div className="space-y-2">
-                  <div className="text-xs font-medium text-[#E6EDF7]">
+                  <div className="text-xs font-medium text-[var(--uf-text-primary)]">
                     4. Nearby Monitored Intersections ({activePlaceSummary.nearbyIntersections.length})
                   </div>
                   <div className="grid grid-cols-1 gap-1.5">
@@ -1396,19 +1396,19 @@ export function MapPage({
                           key={`near-${node.id}`}
                           type="button"
                           onClick={() => handleInspectIntersection(node.id)}
-                          className="w-full text-left rounded-lg bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE] px-3 py-2 flex items-center justify-between gap-2 transition-colors"
+                          className="w-full text-left rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] hover:border-[var(--uf-accent-bright)] px-3 py-2 flex items-center justify-between gap-2 transition-colors"
                         >
                           <div className="min-w-0">
-                            <div className="text-xs font-medium text-[#E6EDF7] truncate">
+                            <div className="text-xs font-medium text-[var(--uf-text-primary)] truncate">
                               {node.name}
                             </div>
-                            <div className="text-[11px] text-[#94A3B8] truncate">{node.area}</div>
+                            <div className="text-[11px] text-[var(--uf-text-secondary)] truncate">{node.area}</div>
                           </div>
                           <div className="shrink-0 text-right font-mono text-[11px]">
-                            <div className="text-[#22C55E]">
+                            <div className="text-[var(--uf-good-fg)]">
                               {sig ? `${sig.activeAxis} ${sig.phase}` : 'Unavailable'}
                             </div>
-                            <div className="text-[#94A3B8]">
+                            <div className="text-[var(--uf-text-secondary)]">
                               {q !== null ? `Q:${q} veh` : '—'}
                             </div>
                           </div>
@@ -1419,18 +1419,18 @@ export function MapPage({
                 </div>
 
                 {/* 5. Telemetry Source & Freshness */}
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2 text-[11px]">
-                  <div className="font-medium text-[#E6EDF7]">5. Telemetry Source &amp; Freshness</div>
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 space-y-2 text-[11px]">
+                  <div className="font-medium text-[var(--uf-text-primary)]">5. Telemetry Source &amp; Freshness</div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#94A3B8]">Source</span>
+                    <span className="text-[var(--uf-text-secondary)]">Source</span>
                     <ProvenanceChip
                       kind={sourceToProvenanceKind(activePlaceSummary.primarySource)}
                       labelOverride={sourceDisplayLabel(activePlaceSummary.primarySource)}
                     />
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#94A3B8]">Last Update / Freshness</span>
-                    <span className="font-mono text-[#E6EDF7]">
+                    <span className="text-[var(--uf-text-secondary)]">Last Update / Freshness</span>
+                    <span className="font-mono text-[var(--uf-text-primary)]">
                       {formatIsoTime(activePlaceSummary.lastTelemetryAtIso)} ·{' '}
                       {activePlaceSummary.isStale
                         ? `Stale (${activePlaceSummary.telemetryAgeSec ?? 0}s)`
@@ -1440,8 +1440,8 @@ export function MapPage({
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[#94A3B8]">Speed Calibration</span>
-                    <span className="font-mono text-[#94A3B8]">
+                    <span className="text-[var(--uf-text-secondary)]">Speed Calibration</span>
+                    <span className="font-mono text-[var(--uf-text-secondary)]">
                       {activePlaceSummary.calibratedAvgSpeedKmh !== null
                         ? `${activePlaceSummary.calibratedAvgSpeedKmh} km/h (Calibrated CV)`
                         : 'Uncalibrated (No roadside CV homography)'}
@@ -1450,7 +1450,7 @@ export function MapPage({
                 </div>
 
                 {/* 6. Monitored Network Coverage Disclaimer */}
-                <div className="rounded-lg bg-[#16213A]/60 border border-[#F59E0B]/40 p-3 text-[11px] text-[#FDE68A] leading-relaxed">
+                <div className="rounded-lg bg-[var(--uf-raised)]/60 border border-[#F59E0B]/40 p-3 text-[11px] text-[var(--uf-warning-fg)] leading-relaxed">
                   {activePlaceSummary.disclaimer}
                 </div>
               </div>
@@ -1462,19 +1462,19 @@ export function MapPage({
                 <div className="space-y-4">
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-mono uppercase tracking-wider text-[#22D3EE]">
+                      <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--uf-accent-bright)]">
                         Segment ID · {selectedSegmentDetail.segment.id}
                       </span>
                       {selectedSegmentDetail.isStale && (
-                        <span className="font-mono text-[10px] font-semibold text-[#FCA5A5]">
+                        <span className="font-mono text-[10px] font-semibold text-[var(--uf-error-fg)]">
                           STALE
                         </span>
                       )}
                     </div>
-                    <h3 className="text-[16px] font-semibold text-[#E6EDF7] mt-0.5">
+                    <h3 className="text-[16px] font-semibold text-[var(--uf-text-primary)] mt-0.5">
                       {selectedSegmentDetail.segment.name}
                     </h3>
-                    <div className="text-[11px] text-[#94A3B8] mt-0.5">
+                    <div className="text-[11px] text-[var(--uf-text-secondary)] mt-0.5">
                       {(selectedSegmentDetail.segment.lengthMeters / 1000).toFixed(2)} km ·{' '}
                       {selectedSegmentDetail.segment.lanes} lanes ·{' '}
                       {selectedSegmentDetail.segment.roadClass}
@@ -1486,10 +1486,10 @@ export function MapPage({
                     <button
                       type="button"
                       onClick={() => handleInspectIntersection(selectedSegmentDetail.segment.fromId)}
-                      className="rounded-lg bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE] p-2.5 text-left transition-colors"
+                      className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] hover:border-[var(--uf-accent-bright)] p-2.5 text-left transition-colors"
                     >
-                      <div className="text-[10px] text-[#64748B] uppercase">Start Intersection</div>
-                      <div className="text-xs font-medium text-[#E6EDF7] truncate mt-0.5">
+                      <div className="text-[10px] text-[var(--uf-text-muted)] uppercase">Start Intersection</div>
+                      <div className="text-xs font-medium text-[var(--uf-text-primary)] truncate mt-0.5">
                         {selectedSegmentDetail.fromIntersection?.name ??
                           selectedSegmentDetail.segment.fromId}
                       </div>
@@ -1497,10 +1497,10 @@ export function MapPage({
                     <button
                       type="button"
                       onClick={() => handleInspectIntersection(selectedSegmentDetail.segment.toId)}
-                      className="rounded-lg bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE] p-2.5 text-left transition-colors"
+                      className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] hover:border-[var(--uf-accent-bright)] p-2.5 text-left transition-colors"
                     >
-                      <div className="text-[10px] text-[#64748B] uppercase">End Intersection</div>
-                      <div className="text-xs font-medium text-[#E6EDF7] truncate mt-0.5">
+                      <div className="text-[10px] text-[var(--uf-text-muted)] uppercase">End Intersection</div>
+                      <div className="text-xs font-medium text-[var(--uf-text-primary)] truncate mt-0.5">
                         {selectedSegmentDetail.toIntersection?.name ??
                           selectedSegmentDetail.segment.toId}
                       </div>
@@ -1509,8 +1509,8 @@ export function MapPage({
 
                   {/* Congestion, Vehicles, Queue & Speed */}
                   <div className="grid grid-cols-2 gap-2.5 font-mono">
-                    <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                      <div className="font-sans text-[11px] text-[#94A3B8]">Congestion</div>
+                    <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                      <div className="font-sans text-[11px] text-[var(--uf-text-secondary)]">Congestion</div>
                       <div
                         className="mt-1 text-sm font-semibold"
                         style={{
@@ -1524,32 +1524,32 @@ export function MapPage({
                           : 'Unavailable'}
                       </div>
                     </div>
-                    <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                      <div className="font-sans text-[11px] text-[#94A3B8]">Vehicle Count</div>
-                      <div className="mt-1 text-sm font-semibold text-[#E6EDF7] tabular-nums">
+                    <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                      <div className="font-sans text-[11px] text-[var(--uf-text-secondary)]">Vehicle Count</div>
+                      <div className="mt-1 text-sm font-semibold text-[var(--uf-text-primary)] tabular-nums">
                         {selectedSegmentDetail.vehicleCount !== null
                           ? `${selectedSegmentDetail.vehicleCount} veh`
                           : 'Unavailable'}
                       </div>
                     </div>
-                    <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                      <div className="font-sans text-[11px] text-[#94A3B8]">Queue Estimate</div>
-                      <div className="mt-1 text-sm font-semibold text-[#E6EDF7] tabular-nums">
+                    <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                      <div className="font-sans text-[11px] text-[var(--uf-text-secondary)]">Queue Estimate</div>
+                      <div className="mt-1 text-sm font-semibold text-[var(--uf-text-primary)] tabular-nums">
                         {selectedSegmentDetail.endpointQueueEstimate !== null
                           ? `${selectedSegmentDetail.endpointQueueEstimate} veh`
                           : 'Unavailable'}
                       </div>
                     </div>
-                    <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                      <div className="font-sans text-[11px] text-[#94A3B8]">Speed</div>
-                      <div className="mt-1 text-xs font-semibold text-[#E6EDF7] leading-snug">
+                    <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                      <div className="font-sans text-[11px] text-[var(--uf-text-secondary)]">Speed</div>
+                      <div className="mt-1 text-xs font-semibold text-[var(--uf-text-primary)] leading-snug">
                         {selectedSegmentDetail.calibratedAvgSpeedKmh !== null
                           ? `${selectedSegmentDetail.calibratedAvgSpeedKmh} km/h (Calibrated)`
                           : 'Uncalibrated'}
                       </div>
                       {selectedSegmentDetail.calibratedAvgSpeedKmh === null &&
                         selectedSegmentDetail.simulatedAvgSpeedKmh !== null && (
-                          <div className="mt-0.5 font-sans text-[10px] text-[#64748B]">
+                          <div className="mt-0.5 font-sans text-[10px] text-[var(--uf-text-muted)]">
                             Sim model est: {selectedSegmentDetail.simulatedAvgSpeedKmh} km/h
                           </div>
                         )}
@@ -1557,15 +1557,15 @@ export function MapPage({
                   </div>
 
                   {selectedSegmentDetail.closed && (
-                    <div className="rounded-lg bg-[#7F1D1D]/40 border border-[#EF4444]/60 px-3 py-2 text-xs text-[#FECACA]">
+                    <div className="rounded-lg bg-[var(--uf-error-bg)] border border-[var(--uf-error-border)] px-3 py-2 text-xs text-[var(--uf-error-fg)]">
                       Closure active ({selectedSegmentDetail.closureSeverity ?? 'full'}):{' '}
                       {selectedSegmentDetail.closureReason || 'Operator road closure'}
                     </div>
                   )}
 
                   {/* Connected Corridors */}
-                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2">
-                    <div className="text-[11px] font-medium text-[#E6EDF7]">
+                  <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 space-y-2">
+                    <div className="text-[11px] font-medium text-[var(--uf-text-primary)]">
                       Connected Arterial Corridors
                     </div>
                     {selectedSegmentDetail.connectedCorridors.length > 0 ? (
@@ -1575,31 +1575,31 @@ export function MapPage({
                             key={corr.id}
                             type="button"
                             onClick={() => handleCorridorChange(corr.id)}
-                            className="w-full text-left px-2.5 py-1.5 rounded bg-[#111A2E] border border-[#22304D] hover:border-[#22D3EE] text-[11px] text-[#22D3EE] transition-colors"
+                            className="w-full text-left px-2.5 py-1.5 rounded bg-[var(--uf-card)] border border-[var(--uf-border)] hover:border-[var(--uf-accent-bright)] text-[11px] text-[var(--uf-accent-bright)] transition-colors"
                           >
                             {corr.name}
                           </button>
                         ))}
                       </div>
                     ) : (
-                      <div className="text-[11px] text-[#94A3B8]">
+                      <div className="text-[11px] text-[var(--uf-text-secondary)]">
                         Connector link (not assigned to a primary trunk corridor)
                       </div>
                     )}
                   </div>
 
                   {/* Provenance & Last Update */}
-                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2 text-[11px]">
+                  <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 space-y-2 text-[11px]">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#94A3B8]">Data Source</span>
+                      <span className="text-[var(--uf-text-secondary)]">Data Source</span>
                       <ProvenanceChip
                         kind={sourceToProvenanceKind(selectedSegmentDetail.dataSource)}
                         labelOverride={sourceDisplayLabel(selectedSegmentDetail.dataSource)}
                       />
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#94A3B8]">Last Update</span>
-                      <span className="font-mono text-[#E6EDF7]">
+                      <span className="text-[var(--uf-text-secondary)]">Last Update</span>
+                      <span className="font-mono text-[var(--uf-text-primary)]">
                         {formatIsoTime(selectedSegmentDetail.lastTelemetryAtIso)} ·{' '}
                         {selectedSegmentDetail.isStale
                           ? 'Stale'
@@ -1609,8 +1609,8 @@ export function MapPage({
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[#94A3B8]">CV Confidence</span>
-                      <span className="font-mono text-[#94A3B8]">
+                      <span className="text-[var(--uf-text-secondary)]">CV Confidence</span>
+                      <span className="font-mono text-[var(--uf-text-secondary)]">
                         {selectedSegmentDetail.confidencePct !== null
                           ? `${selectedSegmentDetail.confidencePct}%`
                           : 'Unavailable (Simulated)'}
@@ -1636,9 +1636,9 @@ export function MapPage({
                   </div>
                 </div>
               ) : (
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-3">
-                  <div className="text-sm font-medium text-[#E6EDF7]">Select a Road Segment</div>
-                  <p className="text-[11px] text-[#94A3B8] leading-relaxed">
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-3">
+                  <div className="text-sm font-medium text-[var(--uf-text-primary)]">Select a Road Segment</div>
+                  <p className="text-[11px] text-[var(--uf-text-secondary)] leading-relaxed">
                     Click any monitored road segment on the map or choose one from the current area
                     list below to inspect segment speed, congestion, queues, and connected corridors.
                   </p>
@@ -1648,7 +1648,7 @@ export function MapPage({
                         key={`pick-seg-${item.segment.id}`}
                         type="button"
                         onClick={() => handleInspectSegment(item.segment.id)}
-                        className="w-full text-left rounded bg-[#111A2E] border border-[#22304D] hover:border-[#22D3EE] px-3 py-2 text-xs text-[#E6EDF7] flex items-center justify-between gap-2"
+                        className="w-full text-left rounded bg-[var(--uf-card)] border border-[var(--uf-border)] hover:border-[var(--uf-accent-bright)] px-3 py-2 text-xs text-[var(--uf-text-primary)] flex items-center justify-between gap-2"
                       >
                         <span className="truncate">{item.segment.name}</span>
                         <span
@@ -1674,29 +1674,29 @@ export function MapPage({
             {inspectorTab === 'intersection' && (
               <div className="space-y-4">
                 <div>
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-[#22D3EE]">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--uf-accent-bright)]">
                     Intersection · {selectedNode.id}
                   </div>
-                  <h3 className="text-[16px] font-semibold text-[#E6EDF7] mt-0.5">
+                  <h3 className="text-[16px] font-semibold text-[var(--uf-text-primary)] mt-0.5">
                     {selectedNode.name}
                   </h3>
-                  <div className="text-[11px] text-[#94A3B8] mt-0.5">
+                  <div className="text-[11px] text-[var(--uf-text-secondary)] mt-0.5">
                     {selectedNode.area} · {selectedNode.corridor}
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2.5 font-mono">
-                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                    <div className="font-sans text-[11px] text-[#94A3B8]">Signal Phase</div>
-                    <div className="mt-1 text-sm font-semibold text-[#22C55E]">
+                  <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                    <div className="font-sans text-[11px] text-[var(--uf-text-secondary)]">Signal Phase</div>
+                    <div className="mt-1 text-sm font-semibold text-[var(--uf-good-fg)]">
                       {selectedSignal
                         ? `${selectedSignal.activeAxis} ${selectedSignal.phase} (${selectedSignal.remainingSeconds}s)`
                         : 'Unavailable'}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3">
-                    <div className="font-sans text-[11px] text-[#94A3B8]">Queue / Occupancy</div>
-                    <div className="mt-1 text-sm font-semibold text-[#E6EDF7] tabular-nums">
+                  <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3">
+                    <div className="font-sans text-[11px] text-[var(--uf-text-secondary)]">Queue / Occupancy</div>
+                    <div className="mt-1 text-sm font-semibold text-[var(--uf-text-primary)] tabular-nums">
                       {selectedSignal
                         ? `${selectedSignal.queueByAxis.NS + selectedSignal.queueByAxis.EW} veh · ${Math.round(selectedSignal.occupancyPct)}%`
                         : 'Unavailable'}
@@ -1704,11 +1704,11 @@ export function MapPage({
                   </div>
                 </div>
 
-                <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 flex items-center justify-between">
-                  <span className="text-[#94A3B8]">Telemetry Source</span>
+                <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 flex items-center justify-between">
+                  <span className="text-[var(--uf-text-secondary)]">Telemetry Source</span>
                   <div className="flex items-center gap-1.5">
                     {isTelemetryStale && (
-                      <span className="font-mono text-[10px] text-[#FCA5A5]">STALE</span>
+                      <span className="font-mono text-[10px] text-[var(--uf-error-fg)]">STALE</span>
                     )}
                     <ProvenanceChip
                       kind={
@@ -1723,7 +1723,7 @@ export function MapPage({
                 </div>
 
                 <div className="space-y-2">
-                  <div className="text-xs font-medium text-[#E6EDF7]">
+                  <div className="text-xs font-medium text-[var(--uf-text-primary)]">
                     Neighbouring Intersections ({selectedNode.neighborIds.length})
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -1734,7 +1734,7 @@ export function MapPage({
                           key={nid}
                           type="button"
                           onClick={() => handleInspectIntersection(nid)}
-                          className="px-2.5 py-1.5 rounded bg-[#0B1220] border border-[#22304D] hover:border-[#22D3EE] text-[#E6EDF7] text-[11px]"
+                          className="px-2.5 py-1.5 rounded bg-[var(--uf-bg)] border border-[var(--uf-border)] hover:border-[var(--uf-accent-bright)] text-[var(--uf-text-primary)] text-[11px]"
                         >
                           {n?.name ?? nid}
                         </button>
@@ -1745,17 +1745,17 @@ export function MapPage({
 
                 {outboundForecasts.length > 0 && (
                   <div className="space-y-2">
-                    <div className="text-xs font-medium text-[#E6EDF7]">Downstream Forecasts</div>
+                    <div className="text-xs font-medium text-[var(--uf-text-primary)]">Downstream Forecasts</div>
                     <div className="space-y-1.5">
                       {outboundForecasts.slice(0, 4).map((fc) => (
                         <div
                           key={`${fc.segmentId}-${fc.toIntersectionId}`}
-                          className="rounded-lg bg-[#0B1220] border border-[#22304D] px-3 py-2 flex items-center justify-between font-mono text-[11px]"
+                          className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] px-3 py-2 flex items-center justify-between font-mono text-[11px]"
                         >
-                          <span className="font-sans text-[#E6EDF7] truncate pr-2">
+                          <span className="font-sans text-[var(--uf-text-primary)] truncate pr-2">
                             → {fc.toIntersectionId}
                           </span>
-                          <span className="text-[#22D3EE] shrink-0">
+                          <span className="text-[var(--uf-accent-bright)] shrink-0">
                             ~{fc.expectedVehiclesNext30s} veh / {fc.estimatedTravelTimeSec}s
                           </span>
                         </div>
@@ -1801,20 +1801,20 @@ export function MapPage({
             {inspectorTab === 'compare' && (
               <div className="space-y-4">
                 <div>
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-[#22D3EE]">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-[var(--uf-accent-bright)]">
                     Side-by-Side Comparison
                   </div>
-                  <h3 className="text-[16px] font-semibold text-[#E6EDF7] mt-0.5">
+                  <h3 className="text-[16px] font-semibold text-[var(--uf-text-primary)] mt-0.5">
                     Compare Bhopal Localities
                   </h3>
-                  <p className="text-[11px] text-[#94A3B8] mt-0.5">
+                  <p className="text-[11px] text-[var(--uf-text-secondary)] mt-0.5">
                     Compare monitored road coverage, congestion distribution, queues, and freshness.
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2 gap-2.5">
                   <label className="space-y-1 block">
-                    <span className="text-[11px] text-[#94A3B8]">Locality A</span>
+                    <span className="text-[11px] text-[var(--uf-text-secondary)]">Locality A</span>
                     <select
                       aria-label="Compare Area A"
                       value={compareAreaAId}
@@ -1829,7 +1829,7 @@ export function MapPage({
                     </select>
                   </label>
                   <label className="space-y-1 block">
-                    <span className="text-[11px] text-[#94A3B8]">Locality B</span>
+                    <span className="text-[11px] text-[var(--uf-text-secondary)]">Locality B</span>
                     <select
                       aria-label="Compare Area B"
                       value={compareAreaBId}
@@ -1848,28 +1848,28 @@ export function MapPage({
                 {comparisonResult && (
                   <>
                     {comparisonResult.warnings.length > 0 && (
-                      <div className="rounded-lg bg-[#16213A] border border-[#F59E0B]/50 p-3 space-y-1.5 text-[11px] text-[#FDE68A]">
+                      <div className="rounded-lg bg-[var(--uf-raised)] border border-[#F59E0B]/50 p-3 space-y-1.5 text-[11px] text-[var(--uf-warning-fg)]">
                         {comparisonResult.warnings.map((w, idx) => (
                           <div key={idx} className="flex items-start gap-2">
-                            <AlertTriangle className="w-3.5 h-3.5 text-[#F59E0B] shrink-0 mt-0.5" />
+                            <AlertTriangle className="w-3.5 h-3.5 text-[var(--uf-warning-fg)] shrink-0 mt-0.5" />
                             <span>{w}</span>
                           </div>
                         ))}
                       </div>
                     )}
 
-                    <div className="rounded-lg bg-[#0B1220] border border-[#22304D] overflow-x-auto text-[11px]">
+                    <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] overflow-x-auto text-[11px]">
                       <table className="w-full min-w-[300px] text-left border-collapse">
                         <thead>
-                          <tr className="border-b border-[#22304D] bg-[#16213A]/60 text-[#94A3B8]">
+                          <tr className="border-b border-[var(--uf-border)] bg-[var(--uf-raised)]/60 text-[var(--uf-text-secondary)]">
                             <th className="p-2.5 font-medium">Metric</th>
                             <th className="p-2.5 font-medium">Locality A</th>
                             <th className="p-2.5 font-medium">Locality B</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#22304D]/70 font-mono">
+                        <tbody className="divide-y divide-[var(--uf-border)]/70 font-mono">
                           <tr>
-                            <td className="p-2.5 font-sans text-[#94A3B8]">Overall Status</td>
+                            <td className="p-2.5 font-sans text-[var(--uf-text-secondary)]">Overall Status</td>
                             <td
                               className="p-2.5 font-semibold"
                               style={{
@@ -1896,53 +1896,53 @@ export function MapPage({
                             </td>
                           </tr>
                           <tr>
-                            <td className="p-2.5 font-sans text-[#94A3B8]">Distribution (F/M/H/S)</td>
-                            <td className="p-2.5 text-[#E6EDF7]">
+                            <td className="p-2.5 font-sans text-[var(--uf-text-secondary)]">Distribution (F/M/H/S)</td>
+                            <td className="p-2.5 text-[var(--uf-text-primary)]">
                               {snapshot
                                 ? `${comparisonResult.areaA.roadCounts.free}/${comparisonResult.areaA.roadCounts.moderate}/${comparisonResult.areaA.roadCounts.heavy}/${comparisonResult.areaA.roadCounts.gridlock}`
                                 : 'Unavailable'}
                             </td>
-                            <td className="p-2.5 text-[#E6EDF7]">
+                            <td className="p-2.5 text-[var(--uf-text-primary)]">
                               {snapshot
                                 ? `${comparisonResult.areaB.roadCounts.free}/${comparisonResult.areaB.roadCounts.moderate}/${comparisonResult.areaB.roadCounts.heavy}/${comparisonResult.areaB.roadCounts.gridlock}`
                                 : 'Unavailable'}
                             </td>
                           </tr>
                           <tr>
-                            <td className="p-2.5 font-sans text-[#94A3B8]">Monitored Coverage</td>
-                            <td className="p-2.5 text-[#E6EDF7]">
+                            <td className="p-2.5 font-sans text-[var(--uf-text-secondary)]">Monitored Coverage</td>
+                            <td className="p-2.5 text-[var(--uf-text-primary)]">
                               {comparisonResult.areaA.monitoredRoadCount}/20 R ·{' '}
                               {comparisonResult.areaA.monitoredIntersectionCount}/14 J
                             </td>
-                            <td className="p-2.5 text-[#E6EDF7]">
+                            <td className="p-2.5 text-[var(--uf-text-primary)]">
                               {comparisonResult.areaB.monitoredRoadCount}/20 R ·{' '}
                               {comparisonResult.areaB.monitoredIntersectionCount}/14 J
                             </td>
                           </tr>
                           <tr>
-                            <td className="p-2.5 font-sans text-[#94A3B8]">Vehicles (Dedup)</td>
-                            <td className="p-2.5 text-[#E6EDF7]">
+                            <td className="p-2.5 font-sans text-[var(--uf-text-secondary)]">Vehicles (Dedup)</td>
+                            <td className="p-2.5 text-[var(--uf-text-primary)]">
                               {comparisonResult.areaA.totalVehicles ?? 'Unavailable'}
                             </td>
-                            <td className="p-2.5 text-[#E6EDF7]">
+                            <td className="p-2.5 text-[var(--uf-text-primary)]">
                               {comparisonResult.areaB.totalVehicles ?? 'Unavailable'}
                             </td>
                           </tr>
                           <tr>
-                            <td className="p-2.5 font-sans text-[#94A3B8]">Average Queue</td>
-                            <td className="p-2.5 text-[#E6EDF7]">
+                            <td className="p-2.5 font-sans text-[var(--uf-text-secondary)]">Average Queue</td>
+                            <td className="p-2.5 text-[var(--uf-text-primary)]">
                               {comparisonResult.areaA.averageQueueVehicles !== null
                                 ? `${comparisonResult.areaA.averageQueueVehicles} veh`
                                 : 'Unavailable'}
                             </td>
-                            <td className="p-2.5 text-[#E6EDF7]">
+                            <td className="p-2.5 text-[var(--uf-text-primary)]">
                               {comparisonResult.areaB.averageQueueVehicles !== null
                                 ? `${comparisonResult.areaB.averageQueueVehicles} veh`
                                 : 'Unavailable'}
                             </td>
                           </tr>
                           <tr>
-                            <td className="p-2.5 font-sans text-[#94A3B8]">Severe Roads</td>
+                            <td className="p-2.5 font-sans text-[var(--uf-text-secondary)]">Severe Roads</td>
                             <td className="p-2.5 text-[#DC2626]">
                               {snapshot ? comparisonResult.areaA.roadCounts.gridlock : 'Unavailable'}
                             </td>
@@ -1951,8 +1951,8 @@ export function MapPage({
                             </td>
                           </tr>
                           <tr>
-                            <td className="p-2.5 font-sans text-[#94A3B8]">Freshness / Source</td>
-                            <td className="p-2.5 text-[#94A3B8]">
+                            <td className="p-2.5 font-sans text-[var(--uf-text-secondary)]">Freshness / Source</td>
+                            <td className="p-2.5 text-[var(--uf-text-secondary)]">
                               {comparisonResult.areaA.primarySource} ·{' '}
                               {comparisonResult.areaA.isStale
                                 ? 'Stale'
@@ -1960,7 +1960,7 @@ export function MapPage({
                                   ? `${comparisonResult.areaA.telemetryAgeSec}s`
                                   : 'Unavailable'}
                             </td>
-                            <td className="p-2.5 text-[#94A3B8]">
+                            <td className="p-2.5 text-[var(--uf-text-secondary)]">
                               {comparisonResult.areaB.primarySource} ·{' '}
                               {comparisonResult.areaB.isStale
                                 ? 'Stale'

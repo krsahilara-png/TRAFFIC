@@ -60,7 +60,7 @@ export function QueueSpillbackPanel({
     <SectionCard
       title={
         <span className="flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-[#F59E0B]" />
+          <ShieldAlert className="w-4 h-4 text-[var(--uf-warning-fg)]" />
           <span>Queue Length &amp; Spillback Risk — {report.intersectionName}</span>
         </span>
       }
@@ -90,9 +90,9 @@ export function QueueSpillbackPanel({
                 key={d}
                 className={`rounded-xl border p-3.5 space-y-2 ${
                   q.spillbackRisk === 'high'
-                    ? 'border-[#EF4444]/45 bg-[#241317]'
+                    ? 'border-[var(--uf-error-border)] bg-[var(--uf-error-bg)]'
                     : q.spillbackRisk === 'medium'
-                      ? 'border-[#F59E0B]/40 bg-[#1F1A12]'
+                      ? 'border-[var(--uf-warning-border)] bg-[var(--uf-warning-bg)]'
                       : 'border-[var(--uf-border)] bg-[var(--uf-card)]'
                 }`}
               >
@@ -114,17 +114,17 @@ export function QueueSpillbackPanel({
                   <span className="inline-flex items-center gap-0.5">
                     {q.queueGrowthTrend === 'rising' ? (
                       <>
-                        <ArrowUp className="w-3 h-3 text-[#FCA5A5]" />
+                        <ArrowUp className="w-3 h-3 text-[var(--uf-error-fg)]" />
                         <span>Rising</span>
                       </>
                     ) : q.queueGrowthTrend === 'falling' ? (
                       <>
-                        <ArrowDown className="w-3 h-3 text-[#4ADE80]" />
+                        <ArrowDown className="w-3 h-3 text-[var(--uf-good-fg)]" />
                         <span>Easing</span>
                       </>
                     ) : q.queueGrowthTrend === 'stable' ? (
                       <>
-                        <ArrowRight className="w-3 h-3 text-[#94A3B8]" />
+                        <ArrowRight className="w-3 h-3 text-[var(--uf-text-secondary)]" />
                         <span>Stable</span>
                       </>
                     ) : (

@@ -123,27 +123,27 @@ export function getCongestionBandMeta(occupancyPct: number): CongestionBandMeta 
     return {
       label: 'Severe',
       colorHex: '#DC2626',
-      badgeStyleClass: 'border-[#DC2626]/50 bg-[#DC2626]/15 text-[#FCA5A5]',
+      badgeStyleClass: 'border-[var(--uf-error-border)] bg-[var(--uf-error-bg)] text-[var(--uf-error-fg)]',
     };
   }
   if (occupancyPct >= 65) {
     return {
       label: 'Heavy',
       colorHex: '#F97316',
-      badgeStyleClass: 'border-[#F97316]/50 bg-[#F97316]/15 text-[#FDBA74]',
+      badgeStyleClass: 'border-[#EA580C]/50 bg-[#FFEDE4] text-[#652E00]',
     };
   }
   if (occupancyPct >= 40) {
     return {
       label: 'Moderate',
       colorHex: '#EAB308',
-      badgeStyleClass: 'border-[#EAB308]/50 bg-[#EAB308]/15 text-[#FDE047]',
+      badgeStyleClass: 'border-[var(--uf-warning-border)] bg-[var(--uf-warning-bg)] text-[var(--uf-warning-fg)]',
     };
   }
   return {
     label: 'Free',
     colorHex: '#22C55E',
-    badgeStyleClass: 'border-[#22C55E]/45 bg-[#22C55E]/15 text-[#4ADE80]',
+    badgeStyleClass: 'border-[var(--uf-good-border)] bg-[var(--uf-good-bg)] text-[var(--uf-good-fg)]',
   };
 }
 

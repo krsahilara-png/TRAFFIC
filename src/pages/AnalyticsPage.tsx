@@ -281,11 +281,18 @@ export function AnalyticsPage({
 
   const handleSavePredictionEvaluation = async () => {
     if (!accuracyReport || !user) return;
+    const horizonEntry = accuracyReport.byHorizon.find((h) => h.horizonSec === horizonFilter);
+    if (!horizonEntry || horizonEntry.metrics.matchedSamples === 0) {
+      setEvalFeedback({
+        type: 'error',
+        text: `No matched observations available for the ${horizonFilter}s horizon yet. Wait for predictions to mature before archiving.`,
+      });
+      return;
+    }
     setSavingEval(true);
     setEvalFeedback(null);
     try {
-      const horizonEntry = accuracyReport.byHorizon.find((h) => h.horizonSec === horizonFilter);
-      const metrics = horizonEntry?.metrics ?? accuracyReport.overall;
+      const metrics = horizonEntry.metrics;
       await persistPredictionEvaluation({
         intersectionId: 'ALL',
         approach: 'ALL',
@@ -427,7 +434,7 @@ export function AnalyticsPage({
                 onClick={() => onNavigate('simulation')}
                 className={BUTTON_SECONDARY}
               >
-                <Sliders className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <Sliders className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
                 <span>Tuning &amp; Rollback Lab</span>
               </button>
             )}
@@ -565,7 +572,7 @@ export function AnalyticsPage({
                 <XAxis
                   dataKey="corridor"
                   stroke={CHART_THEME.axisStroke}
-                  tick={{ fill: '#94A3B8', fontSize: 10 }}
+                  tick={{ fill: 'var(--uf-chart-tick)', fontSize: 10 }}
                   interval={0}
                   angle={-18}
                   textAnchor="end"
@@ -588,7 +595,7 @@ export function AnalyticsPage({
         subtitle="Deterministic seed-locked comparison under identical Bhopal vehicle arrivals"
         right={
           latestBenchmark && (
-            <span className="text-xs font-mono tabular-nums text-[#22C55E]">
+            <span className="text-xs font-mono tabular-nums text-[var(--uf-good-fg)]">
               Wait delta: {latestBenchmark.waitReductionPct}% · Seed {latestBenchmark.seed}
             </span>
           )
@@ -613,27 +620,27 @@ export function AnalyticsPage({
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono tabular-nums">
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3.5">
-                <div className="font-sans text-[#94A3B8]">Fixed-Time Mean Wait</div>
-                <div className="mt-1 text-lg font-semibold text-[#F59E0B]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3.5">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Fixed-Time Mean Wait</div>
+                <div className="mt-1 text-lg font-semibold text-[var(--uf-warning-fg)]">
                   {latestBenchmark.fixed.avgWaitSec}s
                 </div>
               </div>
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3.5">
-                <div className="font-sans text-[#94A3B8]">Adaptive Mean Wait</div>
-                <div className="mt-1 text-lg font-semibold text-[#22C55E]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3.5">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Adaptive Mean Wait</div>
+                <div className="mt-1 text-lg font-semibold text-[var(--uf-good-fg)]">
                   {latestBenchmark.adaptive.avgWaitSec}s
                 </div>
               </div>
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3.5">
-                <div className="font-sans text-[#94A3B8]">Max Queue (Fixed / Adaptive)</div>
-                <div className="mt-1 text-lg font-semibold text-[#E6EDF7]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3.5">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Max Queue (Fixed / Adaptive)</div>
+                <div className="mt-1 text-lg font-semibold text-[var(--uf-text-primary)]">
                   {latestBenchmark.fixed.maxQueue} / {latestBenchmark.adaptive.maxQueue}
                 </div>
               </div>
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3.5">
-                <div className="font-sans text-[#94A3B8]">Completed Trips</div>
-                <div className="mt-1 text-lg font-semibold text-[#22D3EE]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3.5">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Completed Trips</div>
+                <div className="mt-1 text-lg font-semibold text-[var(--uf-accent-bright)]">
                   {latestBenchmark.fixed.completedTrips} / {latestBenchmark.adaptive.completedTrips}
                 </div>
               </div>
@@ -691,7 +698,7 @@ export function AnalyticsPage({
               onClick={() => void handleCameraControlBenchmark(true)}
               className={BUTTON_SECONDARY}
             >
-              <Video className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <Video className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
               <span>Replay Recorded CV ({recordedCvTrace.length})</span>
             </button>
           </div>
@@ -701,19 +708,19 @@ export function AnalyticsPage({
           <NoticeBanner tone="error">{cvBenchError}</NoticeBanner>
         )}
 
-        <div className="rounded-lg bg-[#0B1220] border border-[#22304D] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
-            <span className="text-[#22D3EE]">
+            <span className="text-[var(--uf-accent-bright)]">
               Live CV Intersections: {snapshot?.predictiveControl?.activeCameraIntersections.length ?? 0}
             </span>
-            <span className="text-[#F59E0B]">
+            <span className="text-[var(--uf-warning-fg)]">
               Fallback Intersections: {snapshot?.predictiveControl?.fallbackIntersections.length ?? 0}
             </span>
-            <span className="text-[#94A3B8]">
+            <span className="text-[var(--uf-text-secondary)]">
               Rejected Telemetry: {snapshot?.predictiveControl?.totalRejectedPackets ?? 0}
             </span>
           </div>
-          <span className="text-[11px] text-[#64748B]">
+          <span className="text-[11px] text-[var(--uf-text-muted)]">
             Camera-derived metrics tracked separately from simulated baselines
           </span>
         </div>
@@ -725,57 +732,57 @@ export function AnalyticsPage({
           />
         ) : (
           <div className="space-y-4">
-            <div className="rounded-lg bg-[#0B1220] border border-[#22D3EE]/30 px-3.5 py-2.5 text-xs text-[#E6EDF7] leading-relaxed">
-              <span className="font-semibold text-[#22D3EE]">Measured Outcome: </span>
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-accent-bright)]/30 px-3.5 py-2.5 text-xs text-[var(--uf-text-primary)] leading-relaxed">
+              <span className="font-semibold text-[var(--uf-accent-bright)]">Measured Outcome: </span>
               {cvBenchmark.honestAssessment}
             </div>
 
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-xs font-mono tabular-nums">
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                <div className="font-sans text-[#94A3B8]">Avg Wait (Sim / CV)</div>
-                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Avg Wait (Sim / CV)</div>
+                <div className="mt-1 text-base font-semibold text-[var(--uf-text-primary)]">
                   {cvBenchmark.simulationOnlyAdaptive.avgWaitSec}s /{' '}
-                  <span className="text-[#22D3EE]">{cvBenchmark.cameraInformedAdaptive.avgWaitSec}s</span>
+                  <span className="text-[var(--uf-accent-bright)]">{cvBenchmark.cameraInformedAdaptive.avgWaitSec}s</span>
                 </div>
-                <div className="text-[11px] text-[#64748B]">Delta: {cvBenchmark.waitDeltaPct}%</div>
+                <div className="text-[11px] text-[var(--uf-text-muted)]">Delta: {cvBenchmark.waitDeltaPct}%</div>
               </div>
 
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                <div className="font-sans text-[#94A3B8]">Travel Time (Sim / CV)</div>
-                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Travel Time (Sim / CV)</div>
+                <div className="mt-1 text-base font-semibold text-[var(--uf-text-primary)]">
                   {cvBenchmark.simulationOnlyAdaptive.avgTravelTimeSec}s /{' '}
-                  <span className="text-[#22D3EE]">{cvBenchmark.cameraInformedAdaptive.avgTravelTimeSec}s</span>
+                  <span className="text-[var(--uf-accent-bright)]">{cvBenchmark.cameraInformedAdaptive.avgTravelTimeSec}s</span>
                 </div>
-                <div className="text-[11px] text-[#64748B]">Delta: {cvBenchmark.travelTimeDeltaPct}%</div>
+                <div className="text-[11px] text-[var(--uf-text-muted)]">Delta: {cvBenchmark.travelTimeDeltaPct}%</div>
               </div>
 
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                <div className="font-sans text-[#94A3B8]">Throughput (Sim / CV)</div>
-                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Throughput (Sim / CV)</div>
+                <div className="mt-1 text-base font-semibold text-[var(--uf-text-primary)]">
                   {cvBenchmark.simulationOnlyAdaptive.completedTrips} /{' '}
-                  <span className="text-[#22C55E]">{cvBenchmark.cameraInformedAdaptive.completedTrips}</span>
+                  <span className="text-[var(--uf-good-fg)]">{cvBenchmark.cameraInformedAdaptive.completedTrips}</span>
                 </div>
-                <div className="text-[11px] text-[#64748B]">Delta: {cvBenchmark.throughputDeltaPct}%</div>
+                <div className="text-[11px] text-[var(--uf-text-muted)]">Delta: {cvBenchmark.throughputDeltaPct}%</div>
               </div>
 
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                <div className="font-sans text-[#94A3B8]">Max Queue (Sim / CV)</div>
-                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Max Queue (Sim / CV)</div>
+                <div className="mt-1 text-base font-semibold text-[var(--uf-text-primary)]">
                   {cvBenchmark.simulationOnlyAdaptive.maxQueue} /{' '}
                   {cvBenchmark.cameraInformedAdaptive.maxQueue}
                 </div>
-                <div className="text-[11px] text-[#64748B]">
+                <div className="text-[11px] text-[var(--uf-text-muted)]">
                   Delta: {cvBenchmark.queueDelta >= 0 ? `+${cvBenchmark.queueDelta}` : cvBenchmark.queueDelta}
                 </div>
               </div>
 
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                <div className="font-sans text-[#94A3B8]">Spillback Events</div>
-                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Spillback Events</div>
+                <div className="mt-1 text-base font-semibold text-[var(--uf-text-primary)]">
                   {cvBenchmark.simulationOnlyAdaptive.spillbackEvents} /{' '}
                   {cvBenchmark.cameraInformedAdaptive.spillbackEvents}
                 </div>
-                <div className="text-[11px] text-[#64748B]">
+                <div className="text-[11px] text-[var(--uf-text-muted)]">
                   Events: {cvBenchmark.telemetryEventsReplayed}
                 </div>
               </div>
@@ -816,29 +823,40 @@ export function AnalyticsPage({
       <SectionCard
         title={
           <span className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-[#22D3EE]" />
+            <Activity className="w-4 h-4 text-[var(--uf-accent-bright)]" />
             <span>Traffic Prediction Accuracy Engine (Observed vs. Predicted)</span>
           </span>
         }
         subtitle={`Strict timestamp & horizon matching (${horizonFilter}s selected) · Zero-actual values excluded from MAPE`}
         right={
-          user && accuracyReport && accuracyReport.overall.matchedSamples > 0 ? (
-            <button
-              type="button"
-              disabled={savingEval}
-              onClick={handleSavePredictionEvaluation}
-              className={BUTTON_PRIMARY}
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{savingEval ? 'Saving...' : 'Save Evaluation to Cloud SQL'}</span>
-            </button>
-          ) : (
-            <span className="text-xs text-[#64748B]">
-              {user
-                ? 'Waiting for matched predictions past 15s horizon...'
-                : 'Sign in to archive accuracy evaluations'}
-            </span>
-          )
+          (() => {
+            const selectedEntry = accuracyReport?.byHorizon.find(
+              (h) => h.horizonSec === horizonFilter,
+            );
+            const hasSelectedSamples = Boolean(
+              selectedEntry && selectedEntry.metrics.matchedSamples > 0,
+            );
+            if (user && accuracyReport && hasSelectedSamples) {
+              return (
+                <button
+                  type="button"
+                  disabled={savingEval}
+                  onClick={handleSavePredictionEvaluation}
+                  className={BUTTON_PRIMARY}
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{savingEval ? 'Saving...' : `Save ${horizonFilter}s Eval to Cloud SQL`}</span>
+                </button>
+              );
+            }
+            return (
+              <span className="text-xs text-[var(--uf-text-muted)]">
+                {user
+                  ? `Waiting for matched ${horizonFilter}s predictions...`
+                  : 'Sign in to archive accuracy evaluations'}
+              </span>
+            );
+          })()
         }
       >
         {evalFeedback && (
@@ -853,53 +871,61 @@ export function AnalyticsPage({
         ) : (
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 font-mono tabular-nums">
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                <div className="font-sans text-[#94A3B8]">Matched Pairs</div>
-                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Matched Pairs</div>
+                <div className="mt-1 text-base font-semibold text-[var(--uf-text-primary)]">
                   {accuracyReport.overall.matchedSamples}
                 </div>
-                <div className="text-[11px] text-[#64748B]">
+                <div className="text-[11px] text-[var(--uf-text-muted)]">
                   Pending: {accuracyReport.overall.pendingPredictions}
                 </div>
               </div>
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                <div className="font-sans text-[#94A3B8]">Overall MAE</div>
-                <div className="mt-1 text-base font-semibold text-[#22D3EE]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Overall MAE</div>
+                <div className="mt-1 text-base font-semibold text-[var(--uf-accent-bright)]">
                   {accuracyReport.overall.mae !== null ? `${accuracyReport.overall.mae} veh` : 'N/A'}
                 </div>
               </div>
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                <div className="font-sans text-[#94A3B8]">Overall RMSE</div>
-                <div className="mt-1 text-base font-semibold text-[#3B82F6]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Overall RMSE</div>
+                <div className="mt-1 text-base font-semibold text-[var(--uf-info-fg)]">
                   {accuracyReport.overall.rmse !== null ? `${accuracyReport.overall.rmse} veh` : 'N/A'}
                 </div>
               </div>
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                <div className="font-sans text-[#94A3B8]">Zero-Safe MAPE</div>
-                <div className="mt-1 text-base font-semibold text-[#F59E0B]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Zero-Safe MAPE</div>
+                <div className="mt-1 text-base font-semibold text-[var(--uf-warning-fg)]">
                   {accuracyReport.overall.mapePct !== null
                     ? `${accuracyReport.overall.mapePct}%`
                     : 'N/A'}
                 </div>
-                <div className="text-[10px] text-[#64748B]">
+                <div className="text-[10px] text-[var(--uf-text-muted)]">
                   Excl. {accuracyReport.overall.excludedZeroActuals} zero actuals
                 </div>
               </div>
-              <div className="bg-[#0B1220] border border-[#22304D] rounded-lg p-3">
-                <div className="font-sans text-[#94A3B8]">Prediction Bias</div>
-                <div className="mt-1 text-base font-semibold text-[#E6EDF7]">
+              <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3">
+                <div className="font-sans text-[var(--uf-text-secondary)]">Prediction Bias</div>
+                <div className="mt-1 text-base font-semibold text-[var(--uf-text-primary)]">
                   {accuracyReport.overall.bias !== null
                     ? `${accuracyReport.overall.bias >= 0 ? '+' : ''}${accuracyReport.overall.bias}`
                     : 'N/A'}
                 </div>
-                <div className="text-[10px] text-[#64748B] capitalize">
+                <div className="text-[10px] text-[var(--uf-text-muted)] capitalize">
                   {accuracyReport.overall.biasDirection.replace('_', ' ')}
                 </div>
               </div>
             </div>
 
-            <div className="rounded-lg bg-[#0B1220] border border-[#22304D] px-3.5 py-2.5 text-[#94A3B8]">
-              {accuracyReport.comparisonSummary}
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] px-3.5 py-2.5 text-[var(--uf-text-secondary)] space-y-1">
+              <div>{accuracyReport.comparisonSummary}</div>
+              <div className="font-mono text-[11px] text-[var(--uf-text-muted)]">
+                Evaluation window:{' '}
+                {accuracyReport.evaluationWindow?.fromIso && accuracyReport.evaluationWindow?.toIso
+                  ? `${new Date(accuracyReport.evaluationWindow.fromIso).toLocaleTimeString('en-IN', { hour12: false })} → ${new Date(accuracyReport.evaluationWindow.toIso).toLocaleTimeString('en-IN', { hour12: false })}`
+                  : new Date(accuracyReport.evaluatedAtIso).toLocaleTimeString('en-IN', { hour12: false })}
+                {' · '}Sample size: {accuracyReport.overall.matchedSamples} matched ·{' '}
+                {accuracyReport.overall.unmatchedExpired} expired
+              </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -929,7 +955,7 @@ export function AnalyticsPage({
                           <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-accent)]`}>
                             {h.metrics.mae !== null ? h.metrics.mae : 'N/A'}
                           </td>
-                          <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[#3B82F6]`}>
+                          <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-info-fg)]`}>
                             {h.metrics.rmse !== null ? h.metrics.rmse : 'N/A'}
                           </td>
                           <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-text-secondary)]`}>
@@ -976,7 +1002,7 @@ export function AnalyticsPage({
                         </td>
                       </tr>
                       <tr className={TABLE_TR_CLS}>
-                        <td className={`${TABLE_TD_CLS} font-sans text-[#F59E0B]`}>Simulation-Only</td>
+                        <td className={`${TABLE_TD_CLS} font-sans text-[var(--uf-warning-fg)]`}>Simulation-Only</td>
                         <td className={`${TABLE_TD_CLS} text-right tabular-nums text-[var(--uf-text-secondary)]`}>
                           {accuracyReport.simulationOnly.matchedSamples}
                         </td>
@@ -999,7 +1025,7 @@ export function AnalyticsPage({
             </div>
 
             {savedEvaluations.length > 0 && (
-              <div className="text-[11px] font-mono text-[#94A3B8]">
+              <div className="text-[11px] font-mono text-[var(--uf-text-secondary)]">
                 Persisted evaluations in Cloud SQL: {savedEvaluations.length} (latest MAE:{' '}
                 {savedEvaluations[0].mae ?? 'N/A'}, matched pairs: {savedEvaluations[0].matchedSamples}).
               </div>
@@ -1012,7 +1038,7 @@ export function AnalyticsPage({
       <SectionCard
         title={
           <span className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#22C55E]" />
+            <ShieldCheck className="w-4 h-4 text-[var(--uf-good-fg)]" />
             <span>4-Way Controller Benchmark (Fixed vs. Sim-Adaptive vs. Camera-Adaptive vs. Optimized)</span>
           </span>
         }
@@ -1034,7 +1060,7 @@ export function AnalyticsPage({
               onClick={() => handleRunFourWayBenchmark(true)}
               className={BUTTON_SECONDARY}
             >
-              <Video className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <Video className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
               <span>4-Way Replay ({recordedCvTrace.length} CV)</span>
             </button>
           </div>
@@ -1049,9 +1075,9 @@ export function AnalyticsPage({
           />
         ) : (
           <div className="space-y-4 text-xs">
-            <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-1">
-              <div className="text-[#E6EDF7] leading-relaxed">{fourWayResult.tradeoffAssessment}</div>
-              <div className="text-[11px] text-[#64748B]">{fourWayResult.nonRealWorldDisclaimer}</div>
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 space-y-1">
+              <div className="text-[var(--uf-text-primary)] leading-relaxed">{fourWayResult.tradeoffAssessment}</div>
+              <div className="text-[11px] text-[var(--uf-text-muted)]">{fourWayResult.nonRealWorldDisclaimer}</div>
             </div>
 
             <DataTableContainer>
@@ -1160,7 +1186,7 @@ export function AnalyticsPage({
       <SectionCard
         title={
           <span className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#22D3EE]" />
+            <ShieldCheck className="w-4 h-4 text-[var(--uf-accent-bright)]" />
             <span>Multi-Seed Network-Wide Cooperative Benchmark</span>
           </span>
         }
@@ -1183,7 +1209,7 @@ export function AnalyticsPage({
                 onClick={() => void handleSaveNetworkBenchmark()}
                 className={BUTTON_SECONDARY}
               >
-                <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+                <Save className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                 <span>{savingNetBench ? 'Saving...' : 'Save to Cloud SQL'}</span>
               </button>
             )}
@@ -1200,11 +1226,11 @@ export function AnalyticsPage({
           />
         ) : (
           <div className="space-y-4 text-xs">
-            <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3.5 space-y-1">
-              <div className="text-[#E6EDF7] leading-relaxed">
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3.5 space-y-1">
+              <div className="text-[var(--uf-text-primary)] leading-relaxed">
                 {netBenchResult.multiMetricAssessment}
               </div>
-              <div className="text-[11px] text-[#64748B]">
+              <div className="text-[11px] text-[var(--uf-text-muted)]">
                 {netBenchResult.nonRealWorldDisclaimer}
               </div>
             </div>
@@ -1250,7 +1276,7 @@ export function AnalyticsPage({
                           <td className={`${TABLE_TD_CLS} text-right`}>
                             {agg.corridorTravelTimeSec.mean}s ± {agg.corridorTravelTimeSec.stdDev}s
                           </td>
-                          <td className={`${TABLE_TD_CLS} text-right text-[#22C55E]`}>
+                          <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-good-fg)]`}>
                             {agg.greenWaveProgressionPct.mean}%
                           </td>
                           <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>

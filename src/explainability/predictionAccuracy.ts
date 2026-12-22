@@ -293,6 +293,22 @@ export class PredictionAccuracyTracker {
         `Camera-informed (${cameraInformed.matchedSamples} pairs, MAE ${cameraInformed.mae}, RMSE ${cameraInformed.rmse}) shows ${direction} vs Simulation-only (${simulationOnly.matchedSamples} pairs, MAE ${simulationOnly.mae}, RMSE ${simulationOnly.rmse}).`;
     }
 
+    let windowFromIso: string | null = null;
+    let windowToIso: string | null = null;
+    if (this.matched.length > 0) {
+      let minMs = Infinity;
+      let maxMs = -Infinity;
+      for (const m of this.matched) {
+        const ms = Date.parse(m.observedAtIso);
+        if (Number.isFinite(ms)) {
+          if (ms < minMs) minMs = ms;
+          if (ms > maxMs) maxMs = ms;
+        }
+      }
+      if (Number.isFinite(minMs)) windowFromIso = new Date(minMs).toISOString();
+      if (Number.isFinite(maxMs)) windowToIso = new Date(maxMs).toISOString();
+    }
+
     return {
       overall,
       byHorizon,
@@ -302,6 +318,15 @@ export class PredictionAccuracyTracker {
       comparisonSummary,
       evaluatedAtIso: new Date(evaluatedAtMs).toISOString(),
       dataProvenance: 'OBSERVED_VS_PREDICTED_MATCHED',
+      evaluationWindow: {
+        fromIso: windowFromIso,
+        toIso: windowToIso,
+        totalMatchedPairs: this.matched.length,
+        sourceBreakdown: {
+          cameraMatched: camMatched.length,
+          simulationMatched: simMatched.length,
+        },
+      },
     };
   }
 }

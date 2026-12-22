@@ -474,7 +474,7 @@ export function SimulationLabPage({
                   step={0.1}
                   value={demand}
                   onChange={(e) => handleApplyLiveDemand(Number(e.target.value))}
-                  className="w-full accent-[#22D3EE]"
+                  className="w-full accent-[var(--uf-primary)]"
                 />
               </label>
 
@@ -534,7 +534,7 @@ export function SimulationLabPage({
                     <span>{saving ? 'Saving...' : 'Save to Cloud SQL'}</span>
                   </button>
                 ) : (
-                  <span className="text-xs text-[#64748B]">Sign in to save run</span>
+                  <span className="text-xs text-[var(--uf-text-muted)]">Sign in to save run</span>
                 )
               }
             >
@@ -559,10 +559,10 @@ export function SimulationLabPage({
                     </tr>
                     <tr className={TABLE_TR_CLS}>
                       <td className={`${TABLE_TD_CLS} font-sans text-[var(--uf-text-secondary)]`}>Average Wait Time</td>
-                      <td className={`${TABLE_TD_CLS} text-right text-[#F59E0B]`}>
+                      <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-warning-fg)]`}>
                         {latestBenchmark.fixed.avgWaitSec}s
                       </td>
-                      <td className={`${TABLE_TD_CLS} text-right text-[#22C55E]`}>
+                      <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-good-fg)]`}>
                         {latestBenchmark.adaptive.avgWaitSec}s
                       </td>
                     </tr>
@@ -650,7 +650,7 @@ export function SimulationLabPage({
                         <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums text-[var(--uf-text-secondary)]`}>
                           {run.fixedAvgWaitSec}s / {run.adaptiveAvgWaitSec}s
                         </td>
-                        <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums text-[#22C55E]`}>
+                        <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums text-[var(--uf-good-fg)]`}>
                           {run.waitReductionPct}%
                         </td>
                       </tr>
@@ -667,7 +667,7 @@ export function SimulationLabPage({
       <SectionCard
         title={
           <span className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-[#22D3EE]" />
+            <Sliders className="w-4 h-4 text-[var(--uf-accent-bright)]" />
             <span>Controlled Adaptive Parameter Optimization &amp; Config Versioning</span>
           </span>
         }
@@ -728,8 +728,8 @@ export function SimulationLabPage({
                 return (
                   <label key={key} className="block space-y-1">
                     <div className="flex items-center justify-between">
-                      <span className="text-[#E6EDF7]">{spec.label}</span>
-                      <span className="font-mono tabular-nums text-[#22D3EE]">
+                      <span className="text-[var(--uf-text-primary)]">{spec.label}</span>
+                      <span className="font-mono tabular-nums text-[var(--uf-accent-bright)]">
                         {tunedParams[key]}
                         {spec.unit} [{spec.min}–{spec.max}]
                       </span>
@@ -741,7 +741,7 @@ export function SimulationLabPage({
                       step={spec.step}
                       value={tunedParams[key]}
                       onChange={(e) => handleParamChange(key, Number(e.target.value))}
-                      className="w-full accent-[#22D3EE]"
+                      className="w-full accent-[var(--uf-primary)]"
                     />
                   </label>
                 );
@@ -750,7 +750,7 @@ export function SimulationLabPage({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               <label className="block space-y-1">
-                <span className="text-[#94A3B8]">Version Tag</span>
+                <span className="text-[var(--uf-text-secondary)]">Version Tag</span>
                 <input
                   type="text"
                   value={configVersionLabel}
@@ -759,7 +759,7 @@ export function SimulationLabPage({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-[#94A3B8]">Config Label</span>
+                <span className="text-[var(--uf-text-secondary)]">Config Label</span>
                 <input
                   type="text"
                   value={configName}
@@ -785,7 +785,7 @@ export function SimulationLabPage({
                   onClick={handleSaveParameterConfigToDb}
                   className={BUTTON_SECONDARY}
                 >
-                  <Save className="w-3.5 h-3.5 text-[#22C55E]" />
+                  <Save className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                   <span>Save Version</span>
                 </button>
               )}
@@ -795,14 +795,14 @@ export function SimulationLabPage({
           {/* Candidate Results + Experiment History & Rollback */}
           <div className="xl:col-span-7 space-y-4 text-xs">
             {optResult && (
-              <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-3">
+              <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="font-semibold text-[#E6EDF7]">{optResult.name}</div>
-                    <div className="font-mono text-[11px] text-[#94A3B8]">
+                    <div className="font-semibold text-[var(--uf-text-primary)]">{optResult.name}</div>
+                    <div className="font-mono text-[11px] text-[var(--uf-text-secondary)]">
                       Hash {optResult.reproducibilityHash} · Seed {optResult.seed} ·{' '}
                       {optResult.telemetrySource} · Safety:{' '}
-                      <span className="text-[#22C55E]">
+                      <span className="text-[var(--uf-good-fg)]">
                         {optResult.allSafetyInvariantsPassed ? '0 violations' : 'VIOLATION'}
                       </span>
                     </div>
@@ -820,7 +820,7 @@ export function SimulationLabPage({
                   )}
                 </div>
 
-                <p className="text-[#94A3B8] leading-relaxed">{optResult.assessment}</p>
+                <p className="text-[var(--uf-text-secondary)] leading-relaxed">{optResult.assessment}</p>
 
                 <DataTableContainer>
                   <table className="w-full text-left border-collapse text-[11px]">
@@ -855,7 +855,7 @@ export function SimulationLabPage({
                             {c.metrics.avgWaitSec}s ({c.waitDeltaVsBaselinePct >= 0 ? '+' : ''}
                             {c.waitDeltaVsBaselinePct}%)
                           </td>
-                          <td className={`${TABLE_TD_CLS} text-right text-[#3B82F6]`}>
+                          <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-info-fg)]`}>
                             {c.metrics.throughputVehPerHour} v/h
                           </td>
                           <td className={`${TABLE_TD_CLS} text-right text-[var(--uf-text-secondary)]`}>
@@ -937,23 +937,23 @@ export function SimulationLabPage({
             </div>
 
             {savedExperiments.length > 0 && (
-              <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-2">
-                <div className="font-semibold text-[#E6EDF7]">
+              <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-2">
+                <div className="font-semibold text-[var(--uf-text-primary)]">
                   Saved Optimization Experiments (Cloud SQL: {savedExperiments.length})
                 </div>
                 <div className="space-y-1.5">
                   {savedExperiments.slice(0, 4).map((exp) => (
                     <div
                       key={exp.id}
-                      className="rounded-lg bg-[#111A2E] border border-[#22304D] px-3 py-2 space-y-0.5"
+                      className="rounded-lg bg-[var(--uf-card)] border border-[var(--uf-border)] px-3 py-2 space-y-0.5"
                     >
                       <div className="flex items-center justify-between font-mono text-[11px]">
-                        <span className="font-sans font-medium text-[#E6EDF7]">{exp.name}</span>
-                        <span className="text-[#22D3EE]">
+                        <span className="font-sans font-medium text-[var(--uf-text-primary)]">{exp.name}</span>
+                        <span className="text-[var(--uf-accent-bright)]">
                           {exp.configVersion} · Seed {exp.seed} · Viol: {exp.safetyViolations}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#94A3B8] line-clamp-2">{exp.assessment}</div>
+                      <div className="text-[11px] text-[var(--uf-text-secondary)] line-clamp-2">{exp.assessment}</div>
                     </div>
                   ))}
                 </div>
@@ -961,9 +961,9 @@ export function SimulationLabPage({
             )}
 
             {/* Module 7: Cooperative Network Mode & Multi-Seed Experiments */}
-            <div className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-2.5">
+            <div className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-[#E6EDF7]">
+                <span className="font-semibold text-[var(--uf-text-primary)]">
                   City-Wide Cooperative Mode &amp; Network Experiments (Cloud SQL:{' '}
                   {savedNetworkExperiments.length})
                 </span>
@@ -981,7 +981,7 @@ export function SimulationLabPage({
                 </button>
               </div>
               {savedNetworkExperiments.length === 0 ? (
-                <div className="text-[11px] text-[#64748B]">
+                <div className="text-[11px] text-[var(--uf-text-muted)]">
                   Run the Multi-Seed Network Benchmark in Analytics and archive it to track
                   multi-seed cooperative trade-offs here.
                 </div>
@@ -990,16 +990,16 @@ export function SimulationLabPage({
                   {savedNetworkExperiments.slice(0, 4).map((exp) => (
                     <div
                       key={exp.id}
-                      className="rounded-lg bg-[#111A2E] border border-[#22304D] px-3 py-2 space-y-0.5"
+                      className="rounded-lg bg-[var(--uf-card)] border border-[var(--uf-border)] px-3 py-2 space-y-0.5"
                     >
                       <div className="flex items-center justify-between font-mono text-[11px]">
-                        <span className="font-sans font-medium text-[#E6EDF7]">{exp.name}</span>
-                        <span className="text-[#22C55E]">
+                        <span className="font-sans font-medium text-[var(--uf-text-primary)]">{exp.name}</span>
+                        <span className="text-[var(--uf-good-fg)]">
                           {exp.seeds.length} seeds × {exp.demandLevels.length} demands · Viol:{' '}
                           {exp.totalSafetyViolations}
                         </span>
                       </div>
-                      <div className="text-[11px] text-[#94A3B8] line-clamp-2">{exp.assessment}</div>
+                      <div className="text-[11px] text-[var(--uf-text-secondary)] line-clamp-2">{exp.assessment}</div>
                     </div>
                   ))}
                 </div>

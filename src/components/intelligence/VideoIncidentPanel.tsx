@@ -34,7 +34,7 @@ export function VideoIncidentPanel({
     <SectionCard
       title={
         <span className="flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-[#F59E0B]" />
+          <ShieldAlert className="w-4 h-4 text-[var(--uf-warning-fg)]" />
           <span>AI Video Anomaly Alerts ({openCount} open)</span>
         </span>
       }
@@ -56,14 +56,14 @@ export function VideoIncidentPanel({
               className={`rounded-xl border p-3.5 space-y-2 ${
                 alert.status === 'open' && alert.severity === 'high'
                   ? 'bg-[#EF4444]/8 border-[#EF4444]/40'
-                  : 'bg-[#0B1220] border-[#22304D]'
+                  : 'bg-[var(--uf-bg)] border-[var(--uf-border)]'
               }`}
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-start gap-2 min-w-0">
                   <AlertTriangle
                     className={`w-4 h-4 shrink-0 mt-0.5 ${
-                      alert.severity === 'high' ? 'text-[#EF4444]' : 'text-[#F59E0B]'
+                      alert.severity === 'high' ? 'text-[var(--uf-error-fg)]' : 'text-[var(--uf-warning-fg)]'
                     }`}
                   />
                   <div className="min-w-0">
@@ -117,7 +117,7 @@ export function VideoIncidentPanel({
                     onClick={() => onAcknowledge(alert.id)}
                     className={BUTTON_SECONDARY}
                   >
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#22C55E]" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                     <span>Acknowledge</span>
                   </button>
                   {canEscalate && onEscalate && (
@@ -126,7 +126,7 @@ export function VideoIncidentPanel({
                       onClick={() => onEscalate(alert)}
                       className={BUTTON_SECONDARY}
                     >
-                      <ShieldAlert className="w-3.5 h-3.5 text-[#22D3EE]" />
+                      <ShieldAlert className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
                       <span>Escalate to Incident Log</span>
                     </button>
                   )}

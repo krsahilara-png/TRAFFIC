@@ -189,9 +189,9 @@ export function EmergencyPage({
         description="Computes the fastest closure-aware A* corridor across Bhopal, preempts the next two downstream junctions along the approach axis, and transitions signals into a controlled recovery window."
         meta={
           <>
-            <span className="font-mono text-[#FBBF24]">SIMULATED TRAFFIC</span>
+            <span className="font-mono text-[var(--uf-warning-fg)]">SIMULATED TRAFFIC</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[#FBBF24]">SHADOW MODE — NO ROADSIDE ACTUATION</span>
+            <span className="font-mono text-[var(--uf-warning-fg)]">SHADOW MODE — NO ROADSIDE ACTUATION</span>
           </>
         }
         actions={
@@ -210,7 +210,7 @@ export function EmergencyPage({
               onClick={() => onNavigate('map')}
               className={BUTTON_SECONDARY}
             >
-              <MapIcon className="w-3.5 h-3.5 text-[#22D3EE]" />
+              <MapIcon className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
               <span>Track on Map</span>
             </button>
           </div>
@@ -235,7 +235,7 @@ export function EmergencyPage({
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-[#94A3B8]">Unit Callsign</span>
+                  <span className="text-[var(--uf-text-secondary)]">Unit Callsign</span>
                   <input
                     type="text"
                     required
@@ -245,7 +245,7 @@ export function EmergencyPage({
                   />
                 </label>
                 <label className="space-y-1 block">
-                  <span className="text-[#94A3B8]">Vehicle Class</span>
+                  <span className="text-[var(--uf-text-secondary)]">Vehicle Class</span>
                   <select
                     value={vehicleType}
                     onChange={(e) =>
@@ -261,7 +261,7 @@ export function EmergencyPage({
               </div>
 
               <label className="space-y-1 block">
-                <span className="text-[#94A3B8]">Origin Junction</span>
+                <span className="text-[var(--uf-text-secondary)]">Origin Junction</span>
                 <select
                   value={originId}
                   onChange={(e) => setOriginId(e.target.value)}
@@ -276,7 +276,7 @@ export function EmergencyPage({
               </label>
 
               <label className="space-y-1 block">
-                <span className="text-[#94A3B8]">Destination Junction</span>
+                <span className="text-[var(--uf-text-secondary)]">Destination Junction</span>
                 <select
                   value={destinationId}
                   onChange={(e) => setDestinationId(e.target.value)}
@@ -319,7 +319,7 @@ export function EmergencyPage({
           <SectionCard
             title="Active Preempted Corridors"
             right={
-              <span className="text-xs font-mono tabular-nums text-[#94A3B8]">
+              <span className="text-xs font-mono tabular-nums text-[var(--uf-text-secondary)]">
                 {activeEmergencies.length} active
               </span>
             }
@@ -334,21 +334,21 @@ export function EmergencyPage({
                 {activeEmergencies.map((corridor) => (
                   <div
                     key={corridor.id}
-                    className="rounded-lg bg-[#0B1220] border border-[#22304D] p-4 space-y-2.5 text-xs"
+                    className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-4 space-y-2.5 text-xs"
                   >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-semibold text-[#EF4444]">
+                        <span className="font-mono font-semibold text-[var(--uf-error-fg)]">
                           {corridor.unitCode}
                         </span>
-                        <span className="text-[#64748B]">·</span>
-                        <span className="text-[#E6EDF7] capitalize">
+                        <span className="text-[var(--uf-text-muted)]">·</span>
+                        <span className="text-[var(--uf-text-primary)] capitalize">
                           {corridor.vehicleType.replace('_', ' ')}
                         </span>
-                        <span className="text-[#64748B]">·</span>
+                        <span className="text-[var(--uf-text-muted)]">·</span>
                         <span
                           className={
-                            corridor.status === 'completed' ? 'text-[#22C55E]' : 'text-[#F59E0B]'
+                            corridor.status === 'completed' ? 'text-[var(--uf-good-fg)]' : 'text-[var(--uf-warning-fg)]'
                           }
                         >
                           {corridor.status === 'completed' ? 'Arrived / Recovering' : 'Preempting'}
@@ -361,23 +361,23 @@ export function EmergencyPage({
                         onClick={() => setConfirmClearId(corridor.id)}
                         className={BUTTON_GHOST}
                       >
-                        <XCircle className="w-3.5 h-3.5 text-[#EF4444]" />
+                        <XCircle className="w-3.5 h-3.5 text-[var(--uf-error-fg)]" />
                         <span>Clear</span>
                       </button>
                     </div>
 
-                    <div className="text-[#94A3B8]">
+                    <div className="text-[var(--uf-text-secondary)]">
                       Route: {corridor.routeNodeIds.map(nameOf).join(' → ')}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[#94A3B8] font-mono tabular-nums">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--uf-text-secondary)] font-mono tabular-nums">
                       <span>
                         Preempted ahead:{' '}
                         {corridor.preemptedIntersectionIds.length > 0
                           ? corridor.preemptedIntersectionIds.map(nameOf).join(', ')
                           : 'Final approach'}
                       </span>
-                      <span className="text-[#22D3EE]">ETA ~{corridor.etaSeconds}s</span>
+                      <span className="text-[var(--uf-accent-bright)]">ETA ~{corridor.etaSeconds}s</span>
                     </div>
                   </div>
                 ))}
@@ -390,7 +390,7 @@ export function EmergencyPage({
             <SectionCard
               title="Cooperative Route-Aware Signal Schedule & Conflict Resolution"
               right={
-                <span className="font-mono text-xs text-[#94A3B8]">
+                <span className="font-mono text-xs text-[var(--uf-text-secondary)]">
                   {coopConflicts.length} conflicts resolved · {persistedCorridorPlans.length} archived
                 </span>
               }
@@ -399,7 +399,7 @@ export function EmergencyPage({
                 {coopConflicts.map((c, idx) => (
                   <div
                     key={`${c.intersectionId}-${idx}`}
-                    className="rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/40 p-2.5 text-[#F59E0B]"
+                    className="rounded-lg bg-[#F59E0B]/10 border border-[#F59E0B]/40 p-2.5 text-[var(--uf-warning-fg)]"
                   >
                     Conflict at {c.intersectionName}: {c.winningUnitCode} prioritized over{' '}
                     {c.deferredUnitCode} (+{c.staggerDelaySec}s stagger). {c.reason}
@@ -410,10 +410,10 @@ export function EmergencyPage({
                   {coopPlans.map((plan) => (
                     <div
                       key={plan.corridorId}
-                      className="rounded-lg bg-[#0B1220] border border-[#22304D] p-3 space-y-2"
+                      className="rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] p-3 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono font-semibold text-[#EF4444]">
+                        <span className="font-mono font-semibold text-[var(--uf-error-fg)]">
                           {plan.unitCode} · Remaining ETA {plan.totalRemainingEtaSec}s
                           {plan.replannedDueToDisruption ? ' [Replanned]' : ''}
                         </span>
@@ -424,15 +424,15 @@ export function EmergencyPage({
                             onClick={() => void handleSaveCorridorPlan(plan)}
                             className={BUTTON_SECONDARY}
                           >
-                            <Save className="w-3 h-3 text-[#22C55E]" />
+                            <Save className="w-3 h-3 text-[var(--uf-good-fg)]" />
                             <span>Save Plan</span>
                           </button>
                         )}
                       </div>
                       <div className="space-y-1 font-mono text-[11px]">
                         {plan.scheduleSteps.map((step) => (
-                          <div key={step.intersectionId} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[#94A3B8]">
-                            <span className="font-sans text-[#E6EDF7]">
+                          <div key={step.intersectionId} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[var(--uf-text-secondary)]">
+                            <span className="font-sans text-[var(--uf-text-primary)]">
                               {step.intersectionName} ({step.requiredAxis})
                             </span>
                             <span>
@@ -452,7 +452,7 @@ export function EmergencyPage({
           <SectionCard
             title="Persisted Dispatch History (Cloud SQL PostgreSQL)"
             right={
-              <span className="text-xs font-mono text-[#94A3B8]">
+              <span className="text-xs font-mono text-[var(--uf-text-secondary)]">
                 {user ? `${persistedDispatches.length} records` : 'Sign in to view saved logs'}
               </span>
             }
@@ -467,17 +467,17 @@ export function EmergencyPage({
                 }
               />
             ) : (
-              <div className="divide-y divide-[#22304D]/60 text-xs">
+              <div className="divide-y divide-[var(--uf-border)]/60 text-xs">
                 {persistedDispatches.map((d) => (
                   <div key={d.id} className="py-2.5 flex items-center justify-between gap-3">
                     <div>
-                      <div className="font-mono text-[#E6EDF7] font-medium">{d.unitCode}</div>
-                      <div className="text-[#94A3B8]">
+                      <div className="font-mono text-[var(--uf-text-primary)] font-medium">{d.unitCode}</div>
+                      <div className="text-[var(--uf-text-secondary)]">
                         {nameOf(d.originId)} → {nameOf(d.destinationId)}
                       </div>
                     </div>
-                    <div className="text-right font-mono tabular-nums text-[#94A3B8]">
-                      <div className="inline-flex items-center gap-1 text-[#22C55E]">
+                    <div className="text-right font-mono tabular-nums text-[var(--uf-text-secondary)]">
+                      <div className="inline-flex items-center gap-1 text-[var(--uf-good-fg)]">
                         <CheckCircle2 className="w-3 h-3" />
                         <span>{Math.round(d.estimatedEtaSeconds)}s ETA</span>
                       </div>

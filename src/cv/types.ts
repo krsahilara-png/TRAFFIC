@@ -141,6 +141,8 @@ export interface CvModelInfo {
   supportsAutoRickshaw?: boolean;
   privacyGuarantee: string;
   limitations: string[];
+  /** Measured ONNX Runtime Web session initialization latency (ms). */
+  initMs?: number;
 }
 
 export type CvModelLoadState =

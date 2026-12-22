@@ -2,26 +2,27 @@ import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { AlertTriangle, CheckCircle2, Info, RefreshCw, X } from 'lucide-react';
 
 export const CHART_THEME = {
-  gridStroke: 'rgba(148, 163, 184, 0.14)',
-  axisStroke: '#64748B',
-  axisTick: { fill: '#94A3B8', fontSize: 11 },
+  gridStroke: 'var(--uf-chart-grid)',
+  axisStroke: 'var(--uf-chart-axis)',
+  axisTick: { fill: 'var(--uf-chart-tick)', fontSize: 11 },
   tooltipStyle: {
-    backgroundColor: '#0F172A',
-    border: '1px solid #22304D',
+    backgroundColor: 'var(--uf-tooltip-bg)',
+    border: '1px solid var(--uf-tooltip-border)',
     borderRadius: '8px',
     fontSize: '12px',
-    color: '#E6EDF7',
-    boxShadow: '0 10px 25px rgba(0, 0, 0, 0.45)',
+    color: 'var(--uf-tooltip-fg)',
+    boxShadow: '0 8px 20px rgba(0, 20, 40, 0.22)',
   } satisfies CSSProperties,
   colors: {
-    cyan: '#22D3EE',
-    blue: '#3B82F6',
-    green: '#22C55E',
-    amber: '#F59E0B',
-    yellow: '#EAB308',
-    orange: '#F97316',
-    red: '#EF4444',
-    muted: '#64748B',
+    cyan: '#0F766E',
+    blue: '#0F2942',
+    navy: '#001428',
+    green: '#15803D',
+    amber: '#974800',
+    yellow: '#B45309',
+    orange: '#974800',
+    red: '#BA1A1A',
+    muted: '#74777E',
   },
 } as const;
 
@@ -38,35 +39,35 @@ export type ProvenanceChipKind =
 const PROVENANCE_STYLES: Record<ProvenanceChipKind, { label: string; cls: string }> = {
   SIMULATED: {
     label: 'Simulated',
-    cls: 'border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#F59E0B]',
+    cls: 'border-[var(--uf-warning-border)] bg-[var(--uf-warning-bg)] text-[var(--uf-warning-fg)]',
   },
   CAMERA: {
     label: 'Camera CV',
-    cls: 'border-[#22D3EE]/35 bg-[#22D3EE]/10 text-[#22D3EE]',
+    cls: 'border-[var(--uf-info-border)] bg-[var(--uf-secondary-container)] text-[var(--uf-on-secondary-container)]',
   },
   MANUAL: {
     label: 'Manual',
-    cls: 'border-[#3B82F6]/35 bg-[#3B82F6]/10 text-[#60A5FA]',
+    cls: 'border-[var(--uf-info-border)] bg-[var(--uf-info-bg)] text-[var(--uf-info-fg)]',
   },
   SHADOW: {
     label: 'Shadow Mode',
-    cls: 'border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#F59E0B]',
+    cls: 'border-[var(--uf-warning-border)] bg-[var(--uf-warning-bg)] text-[var(--uf-warning-fg)]',
   },
   OSM: {
     label: 'OSM Basemap',
-    cls: 'border-[#22C55E]/35 bg-[#22C55E]/10 text-[#4ADE80]',
+    cls: 'border-[var(--uf-good-border)] bg-[var(--uf-good-bg)] text-[var(--uf-good-fg)]',
   },
   TELEMETRY: {
     label: 'Stream',
-    cls: 'border-[#3B82F6]/35 bg-[#3B82F6]/10 text-[#60A5FA]',
+    cls: 'border-[var(--uf-info-border)] bg-[var(--uf-info-bg)] text-[var(--uf-info-fg)]',
   },
   DB: {
     label: 'Cloud SQL',
-    cls: 'border-[#22C55E]/35 bg-[#22C55E]/10 text-[#4ADE80]',
+    cls: 'border-[var(--uf-good-border)] bg-[var(--uf-good-bg)] text-[var(--uf-good-fg)]',
   },
   TEST_FIXTURE: {
     label: 'Test Fixture — Not Operational',
-    cls: 'border-[#F59E0B]/40 bg-[#F59E0B]/10 text-[#F59E0B]',
+    cls: 'border-[var(--uf-warning-border)] bg-[var(--uf-warning-bg)] text-[var(--uf-warning-fg)]',
   },
 };
 
@@ -82,7 +83,7 @@ export function ProvenanceChip({
   const meta = PROVENANCE_STYLES[kind];
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-md border font-mono text-[10px] font-semibold tracking-wide uppercase whitespace-nowrap ${meta.cls} ${className}`}
+      className={`inline-flex items-center px-2 py-0.5 rounded-md border font-mono text-[11px] font-medium tracking-wide uppercase whitespace-nowrap ${meta.cls} ${className}`}
     >
       {labelOverride ?? meta.label}
     </span>
@@ -92,11 +93,11 @@ export function ProvenanceChip({
 export type StatusTone = 'good' | 'warning' | 'critical' | 'info' | 'neutral';
 
 const STATUS_BADGE_CLS: Record<StatusTone, string> = {
-  good: 'border-[#22C55E]/35 bg-[#22C55E]/10 text-[#4ADE80]',
-  warning: 'border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#FBBF24]',
-  critical: 'border-[#EF4444]/40 bg-[#EF4444]/12 text-[#FCA5A5]',
-  info: 'border-[#3B82F6]/35 bg-[#3B82F6]/10 text-[#93C5FD]',
-  neutral: 'border-[#22304D] bg-[#16213A]/70 text-[#94A3B8]',
+  good: 'border-[var(--uf-good-border)] bg-[var(--uf-good-bg)] text-[var(--uf-good-fg)]',
+  warning: 'border-[var(--uf-warning-border)] bg-[var(--uf-warning-bg)] text-[var(--uf-warning-fg)]',
+  critical: 'border-[var(--uf-error-border)] bg-[var(--uf-error-bg)] text-[var(--uf-error-fg)]',
+  info: 'border-[var(--uf-info-border)] bg-[var(--uf-info-bg)] text-[var(--uf-info-fg)]',
+  neutral: 'border-[var(--uf-neutral-border)] bg-[var(--uf-neutral-bg)] text-[var(--uf-neutral-fg)]',
 };
 
 export function StatusBadge({
@@ -110,7 +111,7 @@ export function StatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-medium whitespace-nowrap ${STATUS_BADGE_CLS[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-semibold whitespace-nowrap ${STATUS_BADGE_CLS[tone]} ${className}`}
     >
       {children}
     </span>
@@ -139,12 +140,12 @@ export function PageHeader({
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-[22px] leading-tight font-semibold tracking-tight text-[var(--uf-text-primary)] text-balance">
+          <h2 className="font-headline text-[24px] leading-[32px] font-bold tracking-[-0.2px] text-[var(--uf-text-primary)] text-balance">
             {title}
           </h2>
           {badges}
         </div>
-        <p className="text-[13px] text-[var(--uf-text-secondary)] max-w-3xl leading-relaxed">
+        <p className="text-[14px] text-[var(--uf-text-secondary)] max-w-3xl leading-[21px]">
           {description}
         </p>
       </div>
@@ -170,7 +171,7 @@ export function SectionCard({
 }) {
   return (
     <section
-      className={`rounded-xl bg-[var(--uf-card)] border border-[var(--uf-border)] ${
+      className={`rounded-md bg-[var(--uf-card)] border border-[var(--uf-border)] shadow-[var(--uf-shadow-card)] ${
         noPadding ? 'overflow-hidden' : 'p-4 sm:p-5 space-y-4'
       } min-w-0 ${className}`}
     >
@@ -182,12 +183,12 @@ export function SectionCard({
         >
           <div className="min-w-0">
             {title && (
-              <h3 className="text-[15px] font-semibold text-[var(--uf-text-primary)] leading-snug">
+              <h3 className="font-headline text-[16px] font-semibold text-[var(--uf-text-primary)] leading-snug">
                 {title}
               </h3>
             )}
             {subtitle && (
-              <div className="text-xs text-[var(--uf-text-secondary)] mt-0.5 leading-snug">
+              <div className="text-[13px] text-[var(--uf-text-secondary)] mt-0.5 leading-snug">
                 {subtitle}
               </div>
             )}
@@ -203,12 +204,12 @@ export function SectionCard({
 export type KpiTone = 'default' | 'accent' | 'good' | 'warning' | 'critical' | 'info';
 
 const KPI_TONE_CLASSES: Record<KpiTone, string> = {
-  default: 'text-[#E6EDF7]',
-  accent: 'text-[#22D3EE]',
-  good: 'text-[#22C55E]',
-  warning: 'text-[#F59E0B]',
-  critical: 'text-[#EF4444]',
-  info: 'text-[#3B82F6]',
+  default: 'text-[var(--uf-text-primary)]',
+  accent: 'text-[var(--uf-primary)]',
+  good: 'text-[var(--uf-good)]',
+  warning: 'text-[var(--uf-warning)]',
+  critical: 'text-[var(--uf-critical)]',
+  info: 'text-[var(--uf-info)]',
 };
 
 export function KpiCard({
@@ -232,26 +233,32 @@ export function KpiCard({
 }) {
   return (
     <div
-      className={`rounded-xl bg-[var(--uf-card)] border border-[var(--uf-border)] p-4 flex flex-col justify-between min-w-0 ${className}`}
+      className={`rounded-md bg-[var(--uf-card)] border border-[var(--uf-border)] shadow-[var(--uf-shadow-card)] p-4 flex flex-col justify-between gap-2 min-w-0 ${className}`}
     >
-      <div className="flex items-center justify-between gap-2 text-xs text-[var(--uf-text-secondary)]">
-        <span className="truncate font-medium">{label}</span>
-        {icon && <span className="shrink-0 text-[var(--uf-text-muted)]">{icon}</span>}
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-[13px] font-semibold text-[var(--uf-text-secondary)]">
+          {label}
+        </span>
+        {icon && (
+          <span className="w-8 h-8 rounded-md bg-[var(--uf-raised)] text-[var(--uf-accent-bright)] flex items-center justify-center shrink-0">
+            {icon}
+          </span>
+        )}
       </div>
-      <div className="mt-2 flex items-baseline gap-1.5 min-w-0">
+      <div className="flex items-baseline gap-1.5 min-w-0">
         <span
-          className={`text-2xl font-semibold font-mono tabular-nums tracking-tight leading-none ${KPI_TONE_CLASSES[tone]}`}
+          className={`font-headline text-[30px] leading-[36px] font-bold tabular-nums tracking-[-0.4px] ${KPI_TONE_CLASSES[tone]}`}
         >
           {value}
         </span>
         {unit && (
-          <span className="text-xs font-mono text-[var(--uf-text-muted)]">{unit}</span>
+          <span className="text-[13px] font-medium text-[var(--uf-text-secondary)]">{unit}</span>
         )}
       </div>
       {(subtext || footer) && (
         <div
           title={typeof subtext === 'string' ? subtext : undefined}
-          className="mt-2 text-[11px] font-mono text-[var(--uf-text-muted)] truncate"
+          className="pt-2 border-t border-[var(--uf-border)]/70 text-[12px] text-[var(--uf-text-secondary)] truncate"
         >
           {subtext ?? footer}
         </div>
@@ -269,7 +276,7 @@ export function DataTableContainer({
 }) {
   return (
     <div
-      className={`overflow-x-auto rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)]/50 ${className}`}
+      className={`overflow-x-auto rounded-md border border-[var(--uf-border)] bg-[var(--uf-card)] ${className}`}
     >
       {children}
     </div>
@@ -277,11 +284,11 @@ export function DataTableContainer({
 }
 
 export const TABLE_HEAD_CLS =
-  'border-b border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] text-[11px] font-medium uppercase tracking-wider text-[var(--uf-text-secondary)]';
+  'border-b border-[var(--uf-border)] bg-[var(--uf-raised)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--uf-text-secondary)]';
 export const TABLE_TH_CLS = 'px-3.5 py-2.5 text-left whitespace-nowrap';
 export const TABLE_TR_CLS =
-  'border-b border-[var(--uf-border)]/70 last:border-b-0 hover:bg-[var(--uf-raised)]/45 transition-colors duration-150';
-export const TABLE_TD_CLS = 'px-3.5 py-2.5 text-xs text-[var(--uf-text-primary)]';
+  'border-b border-[var(--uf-border)]/70 last:border-b-0 hover:bg-[var(--uf-raised)]/60 transition-colors duration-[120ms]';
+export const TABLE_TD_CLS = 'px-3.5 py-2.5 text-[13px] text-[var(--uf-text-primary)]';
 
 export interface SegmentedTabItem<T extends string = string> {
   id: T;
@@ -306,7 +313,7 @@ export function SegmentedTabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] ${className}`}
+      className={`inline-flex flex-wrap items-center gap-1 p-1 rounded-md bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] ${className}`}
     >
       {items.map((tab) => {
         const active = value === tab.id;
@@ -317,10 +324,10 @@ export function SegmentedTabs<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(tab.id)}
-            className={`inline-flex items-center gap-1.5 min-h-[32px] px-3 py-1.5 rounded-md text-xs transition-colors duration-150 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] ${
+            className={`inline-flex items-center gap-1.5 min-h-[32px] px-3 py-1.5 rounded text-[12px] transition-colors duration-[120ms] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)] ${
               active
-                ? 'bg-[#22D3EE] text-[#0B1220] font-semibold'
-                : 'text-[#94A3B8] hover:text-[#E6EDF7] hover:bg-[#16213A]/70 font-medium'
+                ? 'bg-[var(--uf-primary)] text-[var(--uf-on-primary)] font-semibold'
+                : 'text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] font-medium'
             }`}
           >
             {tab.icon}
@@ -343,12 +350,12 @@ export function NoticeBanner({
 }) {
   const styles =
     tone === 'error'
-      ? 'border-[#EF4444]/40 bg-[#EF4444]/12 text-[#FCA5A5]'
+      ? 'border-[var(--uf-error-border)] bg-[var(--uf-error-bg)] text-[var(--uf-error-fg)]'
       : tone === 'success'
-        ? 'border-[#22C55E]/35 bg-[#22C55E]/12 text-[#4ADE80]'
+        ? 'border-[var(--uf-good-border)] bg-[var(--uf-good-bg)] text-[var(--uf-good-fg)]'
         : tone === 'warning'
-          ? 'border-[#F59E0B]/35 bg-[#F59E0B]/10 text-[#FBBF24]'
-          : 'border-[#3B82F6]/35 bg-[#3B82F6]/10 text-[#93C5FD]';
+          ? 'border-[var(--uf-warning-border)] bg-[var(--uf-warning-bg)] text-[var(--uf-warning-fg)]'
+          : 'border-[var(--uf-info-border)] bg-[var(--uf-info-bg)] text-[var(--uf-info-fg)]';
 
   const Icon =
     tone === 'success' ? CheckCircle2 : tone === 'info' ? Info : AlertTriangle;
@@ -356,7 +363,7 @@ export function NoticeBanner({
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`rounded-lg border px-3.5 py-2.5 text-xs flex items-start gap-2.5 ${styles} ${className}`}
+      className={`rounded-md border px-3.5 py-2.5 text-[13px] flex items-start gap-2.5 ${styles} ${className}`}
     >
       <Icon className="w-4 h-4 shrink-0 mt-0.5" />
       <div className="min-w-0 flex-1 leading-relaxed">{children}</div>
@@ -406,28 +413,28 @@ export function ConfirmDialog({
       className="fixed inset-0 z-[1250] flex items-center justify-center p-4"
     >
       <div
-        className="fixed inset-0 bg-black/75 backdrop-blur-xs"
+        className="fixed inset-0 bg-[var(--uf-backdrop)]"
         onClick={() => {
           if (!busy) onCancel();
         }}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-md rounded-xl bg-[var(--uf-card)] border border-[var(--uf-border)] shadow-2xl p-5 space-y-4">
+      <div className="relative z-10 w-full max-w-md rounded-lg bg-[var(--uf-card)] border border-[var(--uf-border)] shadow-xl p-5 space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
             <AlertTriangle
               className={`w-5 h-5 shrink-0 mt-0.5 ${
-                tone === 'destructive' ? 'text-[#EF4444]' : 'text-[#22D3EE]'
+                tone === 'destructive' ? 'text-[var(--uf-critical)]' : 'text-[var(--uf-primary)]'
               }`}
             />
             <div className="min-w-0">
               <h3
                 id="uf-confirm-dialog-title"
-                className="text-sm font-semibold text-[var(--uf-text-primary)]"
+                className="font-headline text-[15px] font-semibold text-[var(--uf-text-primary)]"
               >
                 {title}
               </h3>
-              <div className="mt-1 text-xs text-[var(--uf-text-secondary)] leading-relaxed">
+              <div className="mt-1 text-[13px] text-[var(--uf-text-secondary)] leading-relaxed">
                 {description}
               </div>
             </div>
@@ -437,7 +444,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onCancel}
             aria-label="Close confirmation dialog"
-            className="p-1 rounded-md text-[#64748B] hover:text-[#E6EDF7] hover:bg-[#16213A]"
+            className="p-1 rounded-md text-[var(--uf-text-muted)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)]"
           >
             <X className="w-4 h-4" />
           </button>
@@ -470,7 +477,7 @@ export function SkeletonBlock({ className = 'h-24 w-full' }: { className?: strin
   return (
     <div
       aria-hidden="true"
-      className={`rounded-lg bg-[#16213A]/70 border border-[#22304D]/60 animate-pulse ${className}`}
+      className={`rounded-md bg-[var(--uf-skeleton)] border border-[var(--uf-border)]/50 animate-pulse ${className}`}
     />
   );
 }
@@ -485,9 +492,9 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-dashed border-[var(--uf-border)] bg-[var(--uf-bg)]/60 px-6 py-8 text-center space-y-2">
-      <div className="text-sm font-medium text-[var(--uf-text-primary)]">{title}</div>
-      <p className="text-xs text-[var(--uf-text-secondary)] max-w-md mx-auto leading-relaxed">
+    <div className="rounded-md border border-dashed border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] px-6 py-8 text-center space-y-2">
+      <div className="font-headline text-[15px] font-semibold text-[var(--uf-text-primary)]">{title}</div>
+      <p className="text-[13px] text-[var(--uf-text-secondary)] max-w-md mx-auto leading-relaxed">
         {description}
       </p>
       {action && <div className="pt-2">{action}</div>}
@@ -507,10 +514,10 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="rounded-xl border border-[#EF4444]/40 bg-[var(--uf-card)] p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
+      className="rounded-md border border-[var(--uf-error-border)] bg-[var(--uf-card)] p-4 flex flex-wrap items-center justify-between gap-3 text-[13px]"
     >
       <div className="flex items-start gap-2.5 min-w-0">
-        <AlertTriangle className="w-4 h-4 text-[#EF4444] shrink-0 mt-0.5" />
+        <AlertTriangle className="w-4 h-4 text-[var(--uf-critical)] shrink-0 mt-0.5" />
         <div className="min-w-0">
           <div className="font-semibold text-[var(--uf-text-primary)]">{title}</div>
           <div className="text-[var(--uf-text-secondary)] mt-0.5 break-words">{message}</div>
@@ -531,19 +538,19 @@ export function ErrorState({
 }
 
 export const BUTTON_PRIMARY =
-  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-1.5 rounded-lg bg-[#22D3EE] hover:bg-[#06B6D4] text-[#0B1220] text-xs font-semibold transition-colors duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]';
+  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-4 py-1.5 rounded bg-[var(--uf-primary)] hover:bg-[var(--uf-primary-hover)] text-[var(--uf-on-primary)] text-[13px] font-semibold transition-colors duration-[120ms] whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]';
 
 export const BUTTON_SECONDARY =
-  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-lg border border-[#22304D] bg-[#16213A] hover:bg-[#1E293B] text-[#E6EDF7] text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]';
+  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded border border-[var(--uf-border)] bg-[var(--uf-card)] hover:bg-[var(--uf-raised)] text-[var(--uf-text-primary)] text-[13px] font-semibold transition-colors duration-[120ms] whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]';
 
 export const BUTTON_GHOST =
-  'inline-flex items-center justify-center gap-1.5 min-h-[34px] px-2.5 py-1.5 rounded-lg text-[#94A3B8] hover:text-[#E6EDF7] hover:bg-[#16213A] text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]';
+  'inline-flex items-center justify-center gap-1.5 min-h-[34px] px-2.5 py-1.5 rounded text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] text-[13px] font-medium transition-colors duration-[120ms] whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]';
 
 export const BUTTON_DESTRUCTIVE =
-  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-lg border border-[#EF4444]/50 bg-[#EF4444]/15 hover:bg-[#EF4444]/25 text-[#FCA5A5] text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#EF4444]';
+  'inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded border border-[var(--uf-error-border)] bg-[var(--uf-error-bg)] hover:opacity-90 text-[var(--uf-error-fg)] text-[13px] font-semibold transition-colors duration-[120ms] whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-critical)]';
 
 export const INPUT_CLS =
-  'w-full min-h-[36px] rounded-lg bg-[#0B1220] border border-[#22304D] px-3 py-1.5 text-xs text-[#E6EDF7] placeholder:text-[#64748B] focus:outline-none focus:border-[#22D3EE] focus-visible:ring-2 focus-visible:ring-[#22D3EE]/50 transition-colors duration-150';
+  'w-full min-h-[36px] rounded-md bg-[var(--uf-input-bg)] border border-[var(--uf-border)] px-3 py-1.5 text-[13px] text-[var(--uf-text-primary)] placeholder:text-[var(--uf-text-muted)] focus:outline-none focus:border-[var(--uf-focus)] focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]/35 transition-colors duration-[120ms]';
 
 export const SELECT_CLS =
-  'w-full min-h-[36px] rounded-lg bg-[#0B1220] border border-[#22304D] px-3 py-1.5 text-xs text-[#E6EDF7] focus:outline-none focus:border-[#22D3EE] focus-visible:ring-2 focus-visible:ring-[#22D3EE]/50 transition-colors duration-150';
+  'w-full min-h-[36px] rounded-md bg-[var(--uf-input-bg)] border border-[var(--uf-border)] px-3 py-1.5 text-[13px] text-[var(--uf-text-primary)] focus:outline-none focus:border-[var(--uf-focus)] focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]/35 transition-colors duration-[120ms]';

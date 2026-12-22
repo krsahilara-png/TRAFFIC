@@ -137,7 +137,7 @@ export function SettingsPage({
         title="Live Backend Status & Verification"
         subtitle={
           <span>
-            Real-time status reported by Express (<code className="text-[#E6EDF7]">/api/health</code>
+            Real-time status reported by Express (<code className="text-[var(--uf-text-primary)]">/api/health</code>
             ), WebSocket stream, Cloud SQL PostgreSQL, and Firebase Authentication.
           </span>
         }
@@ -169,7 +169,7 @@ export function SettingsPage({
           <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[var(--uf-text-primary)] font-medium">
-                <Server className="w-3.5 h-3.5 text-[#3B82F6]" />
+                <Server className="w-3.5 h-3.5 text-[var(--uf-info-fg)]" />
                 <span>Express Backend API</span>
               </span>
               <StatusBadge tone={apiBadge.tone} className="font-mono text-[10px]">
@@ -185,7 +185,7 @@ export function SettingsPage({
           <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[var(--uf-text-primary)] font-medium">
-                <Radio className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <Radio className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
                 <span>WebSocket Telemetry</span>
               </span>
               <StatusBadge tone={wsBadge.tone} className="font-mono text-[10px]">
@@ -201,7 +201,7 @@ export function SettingsPage({
           <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[var(--uf-text-primary)] font-medium">
-                <Database className="w-3.5 h-3.5 text-[#22C55E]" />
+                <Database className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                 <span>Cloud SQL PostgreSQL</span>
               </span>
               <StatusBadge tone={dbBadge.tone} className="font-mono text-[10px]">
@@ -212,7 +212,7 @@ export function SettingsPage({
               {health?.databaseProvider ?? 'Cloud SQL PostgreSQL (Drizzle ORM)'} ·{' '}
               {health?.schemaTableCount ?? 27} tables
               {health?.databaseError ? (
-                <span className="text-[#FCA5A5] block mt-1">{health.databaseError}</span>
+                <span className="text-[var(--uf-error-fg)] block mt-1">{health.databaseError}</span>
               ) : null}
             </div>
           </div>
@@ -221,7 +221,7 @@ export function SettingsPage({
           <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[var(--uf-text-primary)] font-medium">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#22D3EE]" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
                 <span>Firebase Authentication</span>
               </span>
               <StatusBadge tone={authBadge.tone} className="font-mono text-[10px]">
@@ -263,7 +263,7 @@ export function SettingsPage({
         subtitle={
           <span>
             Anonymous visitors run safely in isolated per-tab simulation sandboxes. Sign in via Firebase Authentication (Google) to authorize private{' '}
-            <code className="text-[#E6EDF7]">/api/db/*</code> writes and persist operational records to Cloud SQL PostgreSQL.
+            <code className="text-[var(--uf-text-primary)]">/api/db/*</code> writes and persist operational records to Cloud SQL PostgreSQL.
           </span>
         }
         right={
@@ -299,7 +299,7 @@ export function SettingsPage({
       <SectionCard
         title={
           <span className="inline-flex items-center gap-2">
-            <MapIcon className="w-4 h-4 text-[#22D3EE] shrink-0" />
+            <MapIcon className="w-4 h-4 text-[var(--uf-accent-bright)] shrink-0" />
             <span>Authoritative Stack: Cloud SQL PostgreSQL + Firebase Auth + Keyless OSM Map</span>
           </span>
         }

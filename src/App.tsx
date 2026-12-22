@@ -254,10 +254,10 @@ function AppShellInner() {
       {visibleGlobalError && (
         <div
           role="alert"
-          className="mb-4 rounded-lg bg-[#EF4444]/10 border border-[#EF4444]/40 px-4 py-2.5 text-xs text-[#FCA5A5] flex items-center justify-between gap-3"
+          className="mb-4 rounded-lg bg-[var(--uf-error-bg)] border border-[var(--uf-error-border)] px-4 py-2.5 text-xs text-[var(--uf-error-fg)] flex items-center justify-between gap-3"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <AlertTriangle className="w-4 h-4 text-[#EF4444] shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-[var(--uf-error-fg)] shrink-0" />
             <span className="break-words">{visibleGlobalError}</span>
           </div>
           <button
@@ -266,7 +266,7 @@ function AppShellInner() {
               if (actionError) setActionError(null);
               if (dbError) setDismissedDbError(dbError);
             }}
-            className="text-[#E6EDF7] hover:text-white underline shrink-0"
+            className="text-[var(--uf-text-primary)] hover:underline font-medium shrink-0"
           >
             Dismiss
           </button>

@@ -142,7 +142,7 @@ export function CameraCalibrationWizard({
       className="fixed inset-0 z-[1250] flex items-center justify-center p-4"
     >
       <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-[var(--uf-backdrop)] backdrop-blur-[1px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -150,7 +150,7 @@ export function CameraCalibrationWizard({
         {/* Header */}
         <div className="px-5 py-4 border-b border-[var(--uf-border)] bg-[var(--uf-card)] flex items-center justify-between gap-3 sticky top-0 z-10">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Compass className="w-5 h-5 text-[#22D3EE] shrink-0" />
+            <Compass className="w-5 h-5 text-[var(--uf-accent-bright)] shrink-0" />
             <div className="min-w-0">
               <div className="text-sm font-semibold text-[var(--uf-text-primary)] truncate">
                 Camera Calibration Wizard
@@ -184,7 +184,7 @@ export function CameraCalibrationWizard({
               onClick={() => setStep(s.id)}
               className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
                 step === s.id
-                  ? 'border-[#22D3EE]/60 bg-[#22D3EE]/15 text-[#22D3EE]'
+                  ? 'border-[var(--uf-accent-bright)]/60 bg-[var(--uf-primary)]/15 text-[var(--uf-accent-bright)]'
                   : 'border-[var(--uf-border)] bg-[var(--uf-card)] text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)]'
               }`}
             >
@@ -310,25 +310,25 @@ export function CameraCalibrationWizard({
                         className={BUTTON_GHOST}
                         aria-label="Remove counting line"
                       >
-                        <Trash2 className="w-3.5 h-3.5 text-[#EF4444]" />
+                        <Trash2 className="w-3.5 h-3.5 text-[var(--uf-error-fg)]" />
                       </button>
                     )}
                   </div>
 
                   {/* Normalized coordinate preview bar */}
-                  <div className="relative h-24 rounded-lg bg-[#070D19] border border-[#22304D] overflow-hidden">
+                  <div className="relative h-24 rounded-lg bg-[#001428] border border-[var(--uf-border)] overflow-hidden">
                     <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full">
                       <line
                         x1={line.x1 * 100}
                         y1={line.y1 * 100}
                         x2={line.x2 * 100}
                         y2={line.y2 * 100}
-                        stroke="#22D3EE"
+                        stroke="#13B8A6"
                         strokeWidth="2.5"
                         strokeDasharray="4 2"
                       />
                     </svg>
-                    <span className="absolute bottom-1.5 right-2 text-[10px] font-mono text-[#94A3B8]">
+                    <span className="absolute bottom-1.5 right-2 text-[10px] font-mono text-[var(--uf-text-secondary)]">
                       Normalized ROI [0..1] · +dir:{line.positiveDirection} / -dir:{line.negativeDirection}
                     </span>
                   </div>
@@ -448,7 +448,7 @@ export function CameraCalibrationWizard({
                           {ev.trackId} · {ev.vehicleClass}
                           {ev.rawLabel && ev.rawLabel !== ev.vehicleClass ? ` (${ev.rawLabel})` : ''}
                         </span>
-                        <span className="text-[#22D3EE]">
+                        <span className="text-[var(--uf-accent-bright)]">
                           {ev.direction} · {ev.estimatedMovement ?? 'unknown'}
                         </span>
                       </div>
@@ -493,7 +493,7 @@ export function CameraCalibrationWizard({
                             className={BUTTON_GHOST}
                             aria-label="Delete saved profile"
                           >
-                            <Trash2 className="w-3.5 h-3.5 text-[#EF4444]" />
+                            <Trash2 className="w-3.5 h-3.5 text-[var(--uf-error-fg)]" />
                           </button>
                         </div>
                       </div>
@@ -503,7 +503,7 @@ export function CameraCalibrationWizard({
               )}
 
               {savedMsg && (
-                <div className="flex items-center gap-2 text-[#4ADE80] text-xs font-medium">
+                <div className="flex items-center gap-2 text-[var(--uf-good-fg)] text-xs font-medium">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>{savedMsg}</span>
                 </div>
