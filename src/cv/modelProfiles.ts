@@ -8,7 +8,7 @@ import type { CvVehicleClass } from './types.ts';
 export type ExtendedVehicleClass = CvVehicleClass | 'auto_rickshaw' | 'e_rickshaw';
 
 export interface ModelClassProfile {
-  id: 'coco80_yolov8n' | 'indian_traffic_custom';
+  id: 'coco80_yolov8n' | 'bhopal_5class' | 'indian_traffic_custom';
   name: string;
   description: string;
   /** Maps ONNX output class index -> normalized road-vehicle label. Excludes person/face classes. */
@@ -44,6 +44,27 @@ export const MODEL_CLASS_PROFILES: Record<ModelClassProfile['id'], ModelClassPro
       'Does not include verified crash detection or license-plate OCR.',
     ],
   },
+  bhopal_5class: {
+    id: 'bhopal_5class',
+    name: 'UrbanFlow Bhopal YOLOv8n (5-Class)',
+    description:
+      'Fine-tuned YOLOv8n on Bhopal traffic frames (bicycle, bus, car, motorcycle, truck). Auto-rickshaws are grouped under car.',
+    classIdMap: {
+      0: 'bicycle',
+      1: 'bus',
+      2: 'car',
+      3: 'motorcycle',
+      4: 'truck',
+    },
+    minOutputClasses: 5,
+    supportsAutoRickshaw: false,
+    requiresCustomWeightsUpload: true,
+    privacyNote: 'Road vehicles only — no person, face, or ANPR classes trained.',
+    limitations: [
+      'Auto-rickshaws are grouped under the car class.',
+      'Trained on a small initial single-video dataset (90 train / 22 val images); broader Bhopal evaluation is still recommended.',
+    ],
+  },
   indian_traffic_custom: {
     id: 'indian_traffic_custom',
     name: 'Custom Indian Traffic ONNX Template',
@@ -70,7 +91,11 @@ export const MODEL_CLASS_PROFILES: Record<ModelClassProfile['id'], ModelClassPro
   },
 };
 
+export const DEFAULT_MODEL_PROFILE_ID: ModelClassProfile['id'] = 'bhopal_5class';
+export const DEFAULT_BHOPAL_MODEL_URL = '/models/urbanflow-bhopal-v1.onnx';
+
 export function getModelClassProfile(id?: string): ModelClassProfile {
+  if (id === 'bhopal_5class') return MODEL_CLASS_PROFILES.bhopal_5class;
   if (id === 'indian_traffic_custom') return MODEL_CLASS_PROFILES.indian_traffic_custom;
   return MODEL_CLASS_PROFILES.coco80_yolov8n;
 }

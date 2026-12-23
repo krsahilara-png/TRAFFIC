@@ -12,7 +12,9 @@ import type { CitySwitcherId } from '../components/CommandShell.tsx';
 import {
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
+  CollapsibleDetails,
   NoticeBanner,
+  OperatorSummaryBar,
   PageHeader,
   ProvenanceChip,
   SectionCard,
@@ -139,7 +141,7 @@ export function CitiesPage({
             </div>
             <ProvenanceChip
               kind={operational ? 'OSM' : 'TEST_FIXTURE'}
-              labelOverride={operational ? 'OPERATIONAL' : 'TEST FIXTURE — NOT OPERATIONAL'}
+              labelOverride={operational ? 'Operational' : 'Practice Only — Not Live'}
             />
           </div>
 
@@ -209,21 +211,21 @@ export function CitiesPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Multi-City Registry & Operational Scope"
-        description="CityRegistry architecture separating operational Bhopal OpenStreetMap topology from isolated non-operational Indian city test fixtures."
+        title="City Networks"
+        description="Only Bhopal is active for monitoring and testing. Indore and Jaipur are practice layouts only — they are not connected to live operations."
         meta={
           <>
-            <span>Operational: Bhopal (bhopal)</span>
+            <span>Active: Bhopal</span>
             <span aria-hidden="true">·</span>
-            <span>Test Fixtures: Indore &amp; Jaipur</span>
+            <span>Practice Only: Indore &amp; Jaipur</span>
             <span aria-hidden="true">·</span>
-            <span>Active Topbar View: {selectedCityId}</span>
+            <span>Selected: {selectedCityId}</span>
           </>
         }
         badges={
           <>
-            <ProvenanceChip kind="OSM" labelOverride="BHOPAL OPERATIONAL" />
-            <ProvenanceChip kind="TEST_FIXTURE" labelOverride="ISOLATED TEST FIXTURES" />
+            <ProvenanceChip kind="OSM" labelOverride="Bhopal Operational" />
+            <ProvenanceChip kind="TEST_FIXTURE" labelOverride="Practice Only" />
           </>
         }
         actions={
@@ -233,9 +235,16 @@ export function CitiesPage({
             className={BUTTON_SECONDARY}
           >
             <ExternalLink className="w-3.5 h-3.5" />
-            <span>Platform Diagnostics &amp; Auth</span>
+            <span>Open Settings</span>
           </button>
         }
+      />
+
+      <OperatorSummaryBar
+        tone="good"
+        happening="Bhopal is the active city network with 14 junctions and 20 road segments."
+        where="Indore and Jaipur cards below are strictly practice layouts and are not live."
+        nextStep="Keep Bhopal selected for daily operations, or preview a practice layout in the top bar."
       />
 
       {/* City Topology Cards */}
@@ -244,25 +253,25 @@ export function CitiesPage({
       </div>
 
       {/* Live Backend City Isolation Verification */}
-      <SectionCard
-        title={
-          <span className="inline-flex items-center gap-2">
-            <FlaskConical className="w-4 h-4 text-[var(--uf-accent-bright)]" />
-            <span>Runtime City Isolation Verification</span>
-          </span>
-        }
-        subtitle="Probes live Express /api/v1/cities endpoints to prove non-operational test fixtures never leak into production routing or telemetry."
-        right={
+      <CollapsibleDetails
+        title="Advanced City Separation Check"
+        subtitle="Verify that practice cities (Indore / Jaipur) stay blocked from live routes"
+        defaultOpen={false}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex items-center gap-2 text-xs text-[var(--uf-text-secondary)]">
+            <FlaskConical className="w-4 h-4 text-[var(--uf-accent-bright)] shrink-0" />
+            <span>Checks live server routes to confirm only Bhopal is operational.</span>
+          </div>
           <button
             type="button"
             disabled={probingIsolation}
             onClick={() => void handleRunIsolationProbe()}
             className={BUTTON_PRIMARY}
           >
-            {probingIsolation ? 'Probing...' : 'Verify /api/v1/cities Isolation'}
+            {probingIsolation ? 'Checking...' : 'Check City Separation'}
           </button>
-        }
-      >
+        </div>
         {probeError && <NoticeBanner tone="error">{probeError}</NoticeBanner>}
 
         {isolationResult ? (
@@ -299,7 +308,7 @@ export function CitiesPage({
             </span>
           </div>
         )}
-      </SectionCard>
+      </CollapsibleDetails>
 
       {/* Compact Auth & Stack Readiness Summary */}
       <SectionCard

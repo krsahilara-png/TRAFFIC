@@ -35,6 +35,7 @@ import {
   EmptyState,
   INPUT_CLS,
   NoticeBanner,
+  OperatorSummaryBar,
   PageHeader,
   ProvenanceChip,
   SectionCard,
@@ -423,19 +424,19 @@ export function DigitalTwinPage({
       <PageHeader
         meta={
           <>
-            <span>Bhopal Digital Twin</span>
+            <span>Bhopal Practice Environment</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">Sim Tick #{snapshot?.tick ?? 0}</span>
+            <span className="font-mono tabular-nums">Step #{snapshot?.tick ?? 0}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">{savedDatasets.length} Datasets Archived</span>
+            <span className="font-mono tabular-nums">{savedDatasets.length} Saved Files</span>
           </>
         }
-        title="Digital Twin Validation & External Data Integration"
-        description={`Imported CSV/GeoJSON records carry IMPORTED_DATASET provenance; engine outputs carry SIMULATED. Live Municipal Feed: UNCONFIGURED_LIVE_FEED · Sim Tick #${snapshot?.tick ?? 0}.`}
+        title="Traffic Scenario Simulator"
+        description={`Upload traffic count files to compare against the Bhopal simulation. Results are practice/imported data only — live municipal feeds are not connected.`}
         badges={
           <>
-            <ProvenanceChip kind="SIMULATED" />
-            <ProvenanceChip kind="SHADOW" />
+            <ProvenanceChip kind="SIMULATED" labelOverride="Practice Data" />
+            <ProvenanceChip kind="SHADOW" labelOverride="Safe Mode" />
           </>
         }
         actions={
@@ -448,7 +449,7 @@ export function DigitalTwinPage({
                   onClick={() =>
                     void handlePlayback(
                       { running: !snapshot.running },
-                      snapshot.running ? 'Twin simulation paused' : 'Twin simulation resumed',
+                      snapshot.running ? 'Simulator paused' : 'Simulator resumed',
                     )
                   }
                   className={BUTTON_SECONDARY}
@@ -458,12 +459,12 @@ export function DigitalTwinPage({
                   ) : (
                     <Play className="w-3.5 h-3.5 text-[var(--uf-good-fg)]" />
                   )}
-                  <span>{snapshot.running ? 'Pause Twin' : 'Play Twin'}</span>
+                  <span>{snapshot.running ? 'Pause' : 'Play'}</span>
                 </button>
                 <button
                   type="button"
                   disabled={busy !== null}
-                  onClick={() => void handlePlayback({ action: 'step' }, 'Stepped Twin +1s')}
+                  onClick={() => void handlePlayback({ action: 'step' }, 'Stepped +1s')}
                   className={BUTTON_SECONDARY}
                 >
                   <SkipForward className="w-3.5 h-3.5" />
@@ -478,27 +479,42 @@ export function DigitalTwinPage({
               className={BUTTON_PRIMARY}
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>{busy === 'sample' ? 'Loading...' : 'Load Sample Bhopal CSV'}</span>
+              <span>{busy === 'sample' ? 'Loading...' : 'Load Sample File'}</span>
             </button>
           </div>
         }
       />
 
+      <OperatorSummaryBar
+        tone="neutral"
+        happening={
+          parsedDataset
+            ? `Loaded "${parsedDataset.name}" (${parsedDataset.validationSummary.acceptedCount} valid rows) against the Bhopal simulator.`
+            : 'No traffic file loaded yet. Simulator is running on practice traffic.'
+        }
+        where="All 14 Bhopal junctions are shown below with their current simulated queue and traffic level."
+        nextStep={
+          parsedDataset
+            ? 'Click "Compare with Simulation" or open "Test Scenarios" to see what-if results.'
+            : 'Click "Load Sample File" above or upload a CSV/GeoJSON traffic count file.'
+        }
+      />
+
       {/* Interactive Digital Twin Network State Matrix */}
       <SectionCard
-        title="Digital Twin Live Node Alignment (14 Junctions)"
-        subtitle="Real-time simulated queue vs. imported dataset observation status across monitored Bhopal nodes"
+        title="Bhopal Junctions Overview (14 Locations)"
+        subtitle="Current simulated queue vs. uploaded file count across monitored junctions"
         right={
           <SegmentedTabs<TwinTab>
-            ariaLabel="Digital Twin sections"
+            ariaLabel="Simulator sections"
             value={activeTab}
             onChange={setActiveTab}
             items={[
-              { id: 'import', label: 'Data Ingestion', icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
-              { id: 'comparison', label: 'Twin Comparison & Drift', icon: <GitCompare className="w-3.5 h-3.5" /> },
-              { id: 'calibration', label: 'Bounded Calibration', icon: <Sliders className="w-3.5 h-3.5" /> },
-              { id: 'shadow', label: 'Shadow Mode', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
-              { id: 'scenarios', label: 'Scenario Lab', icon: <GitCompare className="w-3.5 h-3.5" /> },
+              { id: 'import', label: 'Import Data', icon: <FileSpreadsheet className="w-3.5 h-3.5" /> },
+              { id: 'comparison', label: 'Compare with Simulation', icon: <GitCompare className="w-3.5 h-3.5" /> },
+              { id: 'calibration', label: 'Auto-Adjust Settings', icon: <Sliders className="w-3.5 h-3.5" /> },
+              { id: 'shadow', label: 'Safe Mode Test', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
+              { id: 'scenarios', label: 'Test Scenarios', icon: <GitCompare className="w-3.5 h-3.5" /> },
             ]}
           />
         }
@@ -520,7 +536,7 @@ export function DigitalTwinPage({
                   {node.name}
                 </div>
                 <div className="font-mono flex items-center justify-between text-[var(--uf-text-secondary)]">
-                  <span>Sim {simQ}q</span>
+                  <span>Sim: {simQ}</span>
                   <span
                     className={
                       occ >= 75
@@ -535,8 +551,8 @@ export function DigitalTwinPage({
                 </div>
                 <div className="font-mono text-[10px] text-[var(--uf-accent-bright)] truncate">
                   {matchedObs
-                    ? `Obs ${matchedObs.observedQueueMean}q (MAE ${matchedObs.maeQueue})`
-                    : 'No CSV match'}
+                    ? `File: ${matchedObs.observedQueueMean} (Avg err ${matchedObs.maeQueue})`
+                    : 'No file loaded'}
                 </div>
               </div>
             );
@@ -768,7 +784,7 @@ export function DigitalTwinPage({
             title={
               <span className="flex items-center gap-2">
                 <Database className="w-4 h-4 text-[var(--uf-accent-bright)]" />
-                <span>Saved Validation Datasets (Cloud SQL PostgreSQL)</span>
+                <span>Saved Traffic Files</span>
               </span>
             }
             right={
@@ -901,17 +917,28 @@ export function DigitalTwinPage({
                 </div>
               </section>
 
-              <SectionCard title="Observed (Imported) vs. Simulated Queue Length by Intersection">
+              <SectionCard
+                title="Observed (Imported) vs. Simulated Queue Length"
+                subtitle="Vehicles queued per intersection (imported dataset vs. digital twin simulation)"
+              >
                 <div className="h-64 w-full min-w-0">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={comparisonChartData}>
+                    <BarChart data={comparisonChartData} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
                       <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
                       <XAxis dataKey="name" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
-                      <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
-                      <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                      <Legend wrapperStyle={{ fontSize: '12px' }} />
-                      <Bar dataKey="ObservedQueue" name="Observed Queue (Imported)" fill={CHART_THEME.colors.cyan} radius={[4, 4, 0, 0]} />
-                      <Bar dataKey="SimulatedQueue" name="Simulated Queue (Twin)" fill={CHART_THEME.colors.blue} radius={[4, 4, 0, 0]} />
+                      <YAxis
+                        stroke={CHART_THEME.axisStroke}
+                        tick={CHART_THEME.axisTick}
+                        width={42}
+                        label={{ value: 'veh', angle: -90, position: 'insideLeft', fontSize: 11, fill: 'var(--uf-chart-tick)' }}
+                      />
+                      <Tooltip
+                        contentStyle={CHART_THEME.tooltipStyle}
+                        formatter={(val: unknown, name: unknown) => [`${val} veh`, String(name)]}
+                      />
+                      <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '6px' }} />
+                      <Bar dataKey="ObservedQueue" name="Observed Queue (veh)" fill={CHART_THEME.colors.amber} radius={[4, 4, 0, 0]} />
+                      <Bar dataKey="SimulatedQueue" name="Simulated Queue (veh)" fill={CHART_THEME.colors.blue} radius={[4, 4, 0, 0]} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>

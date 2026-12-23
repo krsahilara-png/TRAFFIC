@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Activity,
@@ -23,11 +23,13 @@ import {
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
   CHART_THEME,
+  CollapsibleDetails,
   DataTableContainer,
   EmptyState,
   INPUT_CLS,
   KpiCard,
   NoticeBanner,
+  OperatorSummaryBar,
   PageHeader,
   ProvenanceChip,
   SectionCard,
@@ -67,12 +69,30 @@ import type {
   ProductionReadinessStatusTag,
 } from '../operations/types.ts';
 
+import {
+  evaluateNetworkDataQuality,
+  type HealthCheckStatus,
+} from '../intelligence/dataQuality.ts';
+import type { BhopalNetworkGraph, SimulationSnapshot } from '../types/traffic.ts';
+
 interface OperationsPageProps {
   user: User | null;
   userRole?: 'admin' | 'operator';
+  network?: BhopalNetworkGraph | null;
+  snapshot?: SimulationSnapshot | null;
+  wsConnected?: boolean;
+  telemetryAgeSec?: number;
+  isTelemetryStale?: boolean;
+  historyLength?: number;
 }
 
-type OpsTab = 'health' | 'trends' | 'alerts_errors' | 'audit' | 'backup';
+type OpsTab = 'health' | 'data_quality' | 'trends' | 'alerts_errors' | 'audit' | 'backup';
+
+function dqTone(status: HealthCheckStatus): StatusTone {
+  if (status === 'Healthy') return 'good';
+  if (status === 'Warning') return 'warning';
+  return 'neutral';
+}
 
 function statusTone(status: string): StatusTone {
   if (status === 'healthy' || status === 'resolved') return 'good';
@@ -119,8 +139,27 @@ const RESPONSIVE_VIEWPORT_CHECKLIST_ITEMS = [
 
 const CHECKLIST_STORAGE_KEY = 'urbanflow_phase14_human_checklist_v1';
 
-export function OperationsPage({ user, userRole = 'operator' }: OperationsPageProps) {
+export function OperationsPage({
+  user,
+  userRole = 'operator',
+  network = null,
+  snapshot = null,
+  wsConnected = false,
+  telemetryAgeSec = 0,
+  isTelemetryStale = false,
+  historyLength = 0,
+}: OperationsPageProps) {
   const { pushToast } = useToast();
+  const dataQualityReport = useMemo(
+    () =>
+      evaluateNetworkDataQuality(network, snapshot, {
+        wsConnected,
+        telemetryAgeSec,
+        isTelemetryStale,
+        historyLength,
+      }),
+    [network, snapshot, wsConnected, telemetryAgeSec, isTelemetryStale, historyLength],
+  );
   const [activeTab, setActiveTab] = useState<OpsTab>('health');
   const [healthReport, setHealthReport] = useState<CentralSystemHealthReport | null>(null);
   const [metricsSummary, setMetricsSummary] = useState<PerformanceMetricsSummary | null>(null);
@@ -343,18 +382,18 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Operations, Observability & Reliability"
-        description="Central measured subsystem health, latency trends, scrubbed error tracking, alerts, audit activity, and Cloud SQL backup readiness."
+        title="System Health"
+        description="Check whether the server, live traffic stream, and database are working normally, and review recent alerts or errors."
         meta={
           <>
-            <span>Uptime {healthReport?.uptimeSeconds ?? 0}s</span>
+            <span>Running {healthReport?.uptimeSeconds ?? 0}s</span>
             <span aria-hidden="true">·</span>
-            <span>Role: {user ? userRole.toUpperCase() : 'Unauthenticated'}</span>
+            <span>Access: {user ? (userRole === 'admin' ? 'Admin' : 'Operator') : 'View Only'}</span>
             <span aria-hidden="true">·</span>
-            <span>{healthReport?.subsystems.filter((s) => s.status === 'healthy').length ?? 0}/{healthReport?.subsystems.length ?? 9} subsystems healthy</span>
+            <span>{healthReport?.subsystems.filter((s) => s.status === 'healthy').length ?? 0}/{healthReport?.subsystems.length ?? 9} services healthy</span>
           </>
         }
-        badges={<ProvenanceChip kind="DB" labelOverride="CLOUD SQL OBSERVABILITY" />}
+        badges={<ProvenanceChip kind="DB" labelOverride="System Monitor" />}
         actions={
           <button
             type="button"
@@ -363,8 +402,33 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
             className={BUTTON_SECONDARY}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh Telemetry</span>
+            <span>Refresh Status</span>
           </button>
+        }
+      />
+
+      <OperatorSummaryBar
+        tone={
+          healthReport?.overallStatus === 'unavailable'
+            ? 'critical'
+            : healthReport?.overallStatus === 'degraded' || (user && (openAlertsCount > 0 || unresolvedErrorsCount > 0))
+              ? 'warning'
+              : 'good'
+        }
+        happening={
+          healthReport?.overallStatus === 'healthy'
+            ? 'All monitored system services are healthy.'
+            : healthReport?.overallStatus === 'degraded'
+              ? 'One or more services are running slower than usual.'
+              : healthReport?.overallStatus === 'unavailable'
+                ? 'One or more critical services are offline.'
+                : 'Checking system status...'
+        }
+        where={`${healthReport?.subsystems.filter((s) => s.status === 'healthy').length ?? 0} of ${healthReport?.subsystems.length ?? 9} services report Healthy.${user ? ` ${openAlertsCount} open alert(s).` : ''}`}
+        nextStep={
+          user && openAlertsCount > 0
+            ? 'Open the Alerts & Errors tab to review and clear open items.'
+            : 'No action needed unless a service card below turns Warning or Offline.'
         }
       />
 
@@ -375,8 +439,16 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
       {/* Top KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
         <KpiCard
-          label="Overall Health"
-          value={<span className="uppercase">{healthReport?.overallStatus ?? '—'}</span>}
+          label="Overall Status"
+          value={
+            healthReport?.overallStatus === 'healthy'
+              ? 'Healthy'
+              : healthReport?.overallStatus === 'degraded'
+                ? 'Warning'
+                : healthReport?.overallStatus === 'unavailable'
+                  ? 'Offline'
+                  : '—'
+          }
           tone={
             healthReport?.overallStatus === 'degraded'
               ? 'warning'
@@ -388,47 +460,48 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
         />
 
         <KpiCard
-          label="API P95 / P99 Latency"
-          value={`${metricsSummary?.aggregates.apiP95LatencyMs ?? 0} / ${metricsSummary?.aggregates.apiP99LatencyMs ?? 0} ms`}
-          subtext={`${metricsSummary?.aggregates.totalApiRequests ?? 0} req · ${metricsSummary?.aggregates.apiErrorRatePct ?? 0}% 5xx`}
+          label="Response Time"
+          value={`${metricsSummary?.aggregates.apiP95LatencyMs ?? 0} ms`}
+          subtext={`${metricsSummary?.aggregates.totalApiRequests ?? 0} requests · ${metricsSummary?.aggregates.apiErrorRatePct ?? 0}% errors`}
         />
 
         <KpiCard
-          label="Cloud SQL Pool & Probe"
+          label="Database Speed"
           value={
             metricsSummary?.latest.dbQueryLatencyMs !== null &&
             metricsSummary?.latest.dbQueryLatencyMs !== undefined
               ? `${metricsSummary.latest.dbQueryLatencyMs} ms`
               : '—'
           }
-          subtext={`Pool ${metricsSummary?.latest.dbPoolTotal ?? 0} total / ${metricsSummary?.latest.dbPoolIdle ?? 0} idle`}
+          subtext={`${metricsSummary?.latest.dbPoolTotal ?? 0} connections`}
         />
 
         <KpiCard
-          label="Sim Tick & Memory"
+          label="Processing Time"
           value={`${metricsSummary?.aggregates.avgSimTickDurationMs ?? 0} ms`}
-          subtext={`RSS ${metricsSummary?.aggregates.currentRssMb ?? 0} MB · CPU ${metricsSummary?.aggregates.currentCpuPct ?? 0}%`}
+          subtext={`Memory ${metricsSummary?.aggregates.currentRssMb ?? 0} MB · CPU ${metricsSummary?.aggregates.currentCpuPct ?? 0}%`}
         />
 
         <KpiCard
-          label="Alerts & Scrubbed Errors"
+          label="Open Alerts / Errors"
           value={user ? `${openAlertsCount} / ${unresolvedErrorsCount}` : 'Sign in'}
           tone={user && (openAlertsCount > 0 || unresolvedErrorsCount > 0) ? 'warning' : 'default'}
-          subtext={user ? 'Open alerts / unresolved errors' : 'Auth required for alert/error records'}
+          subtext={user ? 'Open alerts / errors to fix' : 'Sign in to view alerts'}
         />
       </div>
 
       {/* Navigation Tabs */}
       <SegmentedTabs<OpsTab>
-        ariaLabel="Operations sections"
+        ariaLabel="System Health sections"
         value={activeTab}
         onChange={setActiveTab}
         items={[
-          { id: 'health', label: 'System Health' },
-          { id: 'trends', label: 'Performance Trends' },
+          { id: 'health', label: 'Service Status' },
+          { id: 'data_quality', label: `Data Quality (${dataQualityReport.overallStatus})` },
+          { id: 'trends', label: 'Speed Trends' },
           { id: 'alerts_errors', label: `Alerts & Errors (${openAlertsCount + unresolvedErrorsCount})` },
-          { id: 'audit', label: 'Audit Log' },
-          { id: 'backup', label: 'Backup & Recovery' },
+          { id: 'audit', label: 'Activity Log' },
+          { id: 'backup', label: 'Backup Status' },
         ]}
       />
 
@@ -456,14 +529,14 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[var(--uf-text-primary)]">{sub.label}</span>
-                    <StatusBadge tone={statusTone(sub.status)} className="font-mono uppercase text-[10px]">
-                      {sub.status}
+                    <StatusBadge tone={statusTone(sub.status)} className="text-[11px]">
+                      {sub.status === 'healthy' ? 'Healthy' : sub.status === 'degraded' ? 'Warning' : 'Offline'}
                     </StatusBadge>
                   </div>
                   <p className="text-xs text-[var(--uf-text-secondary)] leading-relaxed">{sub.detail}</p>
                   {sub.latencyMs !== null && (
                     <div className="text-[11px] font-mono tabular-nums text-[var(--uf-text-muted)]">
-                      Measured latency: {sub.latencyMs} ms
+                      Response time: {sub.latencyMs} ms
                     </div>
                   )}
                 </div>
@@ -472,27 +545,10 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
           </SectionCard>
 
           {healthReport?.operationalReadiness && (
-            <SectionCard
-              title={
-                <span className="inline-flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[var(--uf-good-fg)]" />
-                  <span>Production Readiness &amp; Provenance Matrix</span>
-                </span>
-              }
-              right={
-                <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[var(--uf-text-secondary)] tabular-nums">
-                  <span>City: {healthReport.operationalReadiness.activeCityId}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>WS: {healthReport.operationalReadiness.wsProtocolVersion}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    Deltas: {healthReport.operationalReadiness.realtimeDelta.deltasSent} (
-                    {healthReport.operationalReadiness.realtimeDelta.avgBandwidthSavingsPct}% saved)
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>Freshness: {healthReport.operationalReadiness.dataFreshnessSec}s</span>
-                </div>
-              }
+            <CollapsibleDetails
+              title="Advanced Readiness & Technical Verification Matrix"
+              subtitle={`City: ${healthReport.operationalReadiness.activeCityId} · Data age: ${healthReport.operationalReadiness.dataFreshnessSec}s`}
+              defaultOpen={false}
             >
               <DataTableContainer>
                 <table className="w-full text-left text-xs">
@@ -539,14 +595,16 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                   </tbody>
                 </table>
               </DataTableContainer>
-            </SectionCard>
+            </CollapsibleDetails>
           )}
 
           {/* Human-Assisted Auth, RBAC & Multi-Viewport Verification Checklists */}
-          <SectionCard
-            title="Human Verification Checklists (Auth & Multi-Viewport UI)"
-            subtitle="Operator checklist saved in browser storage for pilot sign-off; server readiness remains MANUAL VERIFICATION REQUIRED / NOT RUN automatically."
-            right={
+          <CollapsibleDetails
+            title="Manual Sign-In & Screen Size Checklists"
+            subtitle="Optional sign-off checklists saved in your browser"
+            defaultOpen={false}
+          >
+            <div className="flex justify-end">
               <button
                 type="button"
                 disabled={!user || busyAction === 'verify-auth'}
@@ -554,13 +612,12 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                 className={BUTTON_PRIMARY}
               >
                 {busyAction === 'verify-auth'
-                  ? 'Verifying...'
+                  ? 'Checking...'
                   : user
-                    ? 'Verify Server Auth & RBAC'
-                    : 'Sign In to Verify Auth'}
+                    ? 'Check My Account & Role'
+                    : 'Sign In to Check Account'}
               </button>
-            }
-          >
+            </div>
             {authProbe && (
               <div className="rounded-lg bg-[var(--uf-bg)] border border-[#22C55E]/40 p-3 text-xs grid grid-cols-1 md:grid-cols-3 gap-2 font-mono">
                 <div>
@@ -631,7 +688,7 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
                 </div>
               </div>
             </div>
-          </SectionCard>
+          </CollapsibleDetails>
         </div>
       )}
 
@@ -653,8 +710,8 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
         >
           {trendData.length === 0 ? (
             <EmptyState
-              title="Collecting telemetry samples"
-              description="Initial 5-second server latency and memory samples are being recorded. Click Refresh Telemetry shortly."
+              title="Collecting speed samples"
+              description="Initial 5-second server speed and memory samples are being recorded. Click Refresh Status shortly."
             />
           ) : (
             <div className="h-72 w-full min-w-0">
@@ -1144,6 +1201,148 @@ export function OperationsPage({ user, userRole = 'operator' }: OperationsPagePr
             </div>
           )}
         </SectionCard>
+      )}
+
+      {activeTab === 'data_quality' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <KpiCard
+              label="Overall Data Status"
+              value={dataQualityReport.overallStatus}
+              tone={
+                dataQualityReport.overallStatus === 'Healthy'
+                  ? 'good'
+                  : dataQualityReport.overallStatus === 'Warning'
+                    ? 'warning'
+                    : 'default'
+              }
+              subtext={`${dataQualityReport.issues.length} active warning/error record(s)`}
+            />
+            <KpiCard
+              label="Monitored Road Coverage"
+              value={`${dataQualityReport.roadsWithMetrics} / ${dataQualityReport.monitoredRoads}`}
+              unit="roads"
+              subtext={`${dataQualityReport.roadsClosed} currently fully closed`}
+            />
+            <KpiCard
+              label="Junction Signal Coverage"
+              value={`${dataQualityReport.junctionsWithSignals} / ${dataQualityReport.monitoredJunctions}`}
+              unit="junctions"
+              subtext={`${dataQualityReport.junctionsWithActiveCamera} fed by local camera`}
+            />
+            <KpiCard
+              label="Simulation vs Observation"
+              value={`${dataQualityReport.junctionsWithActiveCamera} cam`}
+              subtext={`${dataQualityReport.simulatedVehiclesCount} simulated vehicles active`}
+            />
+          </div>
+
+          <NoticeBanner tone="info">
+            No fabricated quality percentage is displayed. Every status below reflects live validation counts across loaded OSM geometry, active simulation snapshots, local browser camera inputs, and historical archive availability.
+          </NoticeBanner>
+
+          <SectionCard
+            title="Active & Available Data Sources"
+            subtitle="Source provenance, freshness, and monitored Bhopal coverage"
+          >
+            <DataTableContainer>
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className={TABLE_HEAD_CLS}>
+                    <th className={TABLE_TH_CLS}>Data Source</th>
+                    <th className={TABLE_TH_CLS}>Provenance</th>
+                    <th className={TABLE_TH_CLS}>Status</th>
+                    <th className={TABLE_TH_CLS}>Freshness</th>
+                    <th className={TABLE_TH_CLS}>Coverage</th>
+                    <th className={TABLE_TH_CLS}>Notes</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dataQualityReport.sources.map((src) => (
+                    <tr key={src.id} className={TABLE_TR_CLS}>
+                      <td className={`${TABLE_TD_CLS} font-semibold whitespace-nowrap`}>{src.name}</td>
+                      <td className={`${TABLE_TD_CLS} whitespace-nowrap`}>{src.provenance}</td>
+                      <td className={TABLE_TD_CLS}>
+                        <StatusBadge tone={dqTone(src.status)}>{src.status}</StatusBadge>
+                      </td>
+                      <td className={`${TABLE_TD_CLS} text-[var(--uf-text-secondary)] whitespace-nowrap`}>
+                        {src.freshnessLabel}
+                      </td>
+                      <td className={`${TABLE_TD_CLS} font-mono tabular-nums whitespace-nowrap`}>
+                        {src.coverageLabel}
+                      </td>
+                      <td className={`${TABLE_TD_CLS} text-[var(--uf-text-secondary)]`}>{src.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </DataTableContainer>
+          </SectionCard>
+
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+            <SectionCard
+              title="Automated Validation Checks"
+              subtitle="Exact passed / total entity counts (zero synthetic scores)"
+            >
+              <DataTableContainer>
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className={TABLE_HEAD_CLS}>
+                      <th className={TABLE_TH_CLS}>Check</th>
+                      <th className={`${TABLE_TH_CLS} text-right`}>Result</th>
+                      <th className={TABLE_TH_CLS}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dataQualityReport.checks.map((chk) => (
+                      <tr key={chk.id} className={TABLE_TR_CLS}>
+                        <td className={TABLE_TD_CLS}>
+                          <div className="font-medium text-[var(--uf-text-primary)]">{chk.label}</div>
+                          <div className="text-[11px] text-[var(--uf-text-muted)]">{chk.detail}</div>
+                        </td>
+                        <td className={`${TABLE_TD_CLS} text-right font-mono tabular-nums whitespace-nowrap`}>
+                          {chk.passed} / {chk.total} {chk.unit}
+                        </td>
+                        <td className={TABLE_TD_CLS}>
+                          <StatusBadge tone={dqTone(chk.status)}>{chk.status}</StatusBadge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </DataTableContainer>
+            </SectionCard>
+
+            <SectionCard
+              title="Missing Data & Invalid Record Warnings"
+              subtitle="Detected anomalies across roads, junctions, timestamps, and speeds"
+            >
+              {dataQualityReport.issues.length === 0 ? (
+                <EmptyState
+                  title="No validation issues detected"
+                  description="All monitored roads, junctions, coordinates, speeds, counts, and timestamps passed current validation rules."
+                />
+              ) : (
+                <div className="space-y-2 max-h-80 overflow-y-auto text-xs">
+                  {dataQualityReport.issues.map((issue) => (
+                    <div
+                      key={issue.id}
+                      className="rounded-lg border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] p-3 flex items-start justify-between gap-3"
+                    >
+                      <div className="space-y-0.5">
+                        <div className="font-semibold text-[var(--uf-text-primary)]">{issue.entity}</div>
+                        <div className="text-[var(--uf-text-secondary)]">{issue.message}</div>
+                      </div>
+                      <StatusBadge tone={issue.severity === 'error' ? 'critical' : 'warning'}>
+                        {issue.severity === 'error' ? 'Error' : 'Warning'}
+                      </StatusBadge>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
+          </div>
+        </div>
       )}
     </div>
   );

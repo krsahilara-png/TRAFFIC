@@ -248,11 +248,11 @@ export function decodeYoloV8Output(params: {
     channelsFirst = false;
     numAttrs = dim2;
     numBoxes = dim1;
-  } else if (dim1 >= 11 && dim1 <= 120 && dim2 > dim1) {
+  } else if (dim1 >= 9 && dim1 <= 120 && dim2 > dim1) {
     channelsFirst = true;
     numAttrs = dim1;
     numBoxes = dim2;
-  } else if (dim2 >= 11 && dim2 <= 120 && dim1 > dim2) {
+  } else if (dim2 >= 9 && dim2 <= 120 && dim1 > dim2) {
     channelsFirst = false;
     numAttrs = dim2;
     numBoxes = dim1;

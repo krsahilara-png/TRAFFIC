@@ -8,6 +8,7 @@ import {
   EmptyState,
   INPUT_CLS,
   NoticeBanner,
+  OperatorSummaryBar,
   PageHeader,
   SectionCard,
   SegmentedTabs,
@@ -64,6 +65,7 @@ export function EmergencyPage({
   const [busy, setBusy] = useState(false);
   const [clearingId, setClearingId] = useState<string | null>(null);
   const [confirmClearId, setConfirmClearId] = useState<string | null>(null);
+  const [confirmDispatchOpen, setConfirmDispatchOpen] = useState(false);
   const [savingPlanId, setSavingPlanId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -71,10 +73,10 @@ export function EmergencyPage({
   const nameOf = (id: string) =>
     network.intersections.find((n) => n.id === id)?.name ?? id;
 
-  const handleDispatch = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleDispatch = async () => {
+    setConfirmDispatchOpen(false);
     if (originId === destinationId) {
-      setError('Origin and destination must be different Bhopal intersections.');
+      setError('Start and destination must be different Bhopal junctions.');
       return;
     }
     setBusy(true);
@@ -174,9 +176,24 @@ export function EmergencyPage({
   return (
     <div className="space-y-5">
       <ConfirmDialog
+        open={confirmDispatchOpen}
+        title="Activate Emergency Green Corridor?"
+        tone="primary"
+        description={
+          <span>
+            Start priority green lights for <strong>{unitCode}</strong> from{' '}
+            <strong>{nameOf(originId)}</strong> to <strong>{nameOf(destinationId)}</strong> in Safe Mode simulation.
+          </span>
+        }
+        confirmLabel={busy ? 'Activating...' : 'Activate Corridor'}
+        busy={busy}
+        onConfirm={() => void handleDispatch()}
+        onCancel={() => setConfirmDispatchOpen(false)}
+      />
+      <ConfirmDialog
         open={confirmClearId !== null}
-        title="Clear Emergency Preemption Corridor?"
-        description="This releases emergency signal preemption along the route and transitions downstream intersections into controlled adaptive recovery."
+        title="Clear Emergency Green Corridor?"
+        description="This stops emergency signal priority along the route and returns junctions back to normal traffic timing."
         confirmLabel={clearingId ? 'Clearing...' : 'Clear Corridor'}
         busy={clearingId !== null}
         onConfirm={() => {
@@ -185,13 +202,13 @@ export function EmergencyPage({
         onCancel={() => setConfirmClearId(null)}
       />
       <PageHeader
-        title="Emergency Vehicle Preemption & Recovery"
-        description="Computes the fastest closure-aware A* corridor across Bhopal, preempts the next two downstream junctions along the approach axis, and transitions signals into a controlled recovery window."
+        title="Emergency Response"
+        description="Plan the fastest open route for ambulances, fire tenders, or police escorts and clear green lights ahead of them."
         meta={
           <>
-            <span className="font-mono text-[var(--uf-warning-fg)]">SIMULATED TRAFFIC</span>
+            <span className="text-[var(--uf-warning-fg)] font-medium">Simulated traffic</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono text-[var(--uf-warning-fg)]">SHADOW MODE — NO ROADSIDE ACTUATION</span>
+            <span className="text-[var(--uf-warning-fg)] font-medium">Safe Mode active — no real road lights changed</span>
           </>
         }
         actions={
@@ -201,8 +218,8 @@ export function EmergencyPage({
               value={activeTab}
               onChange={setActiveTab}
               items={[
-                { id: 'dispatch', label: 'Dispatch & Active' },
-                { id: 'intelligence', label: 'Route Intelligence' },
+                { id: 'dispatch', label: 'Active & Dispatch' },
+                { id: 'intelligence', label: 'Route Helper' },
               ]}
             />
             <button
@@ -217,6 +234,25 @@ export function EmergencyPage({
         }
       />
 
+      <OperatorSummaryBar
+        tone={activeEmergencies.length > 0 ? 'critical' : 'good'}
+        happening={
+          activeEmergencies.length > 0
+            ? `${activeEmergencies.length} active emergency route${activeEmergencies.length === 1 ? '' : 's'} currently receiving priority.`
+            : 'No active emergency routes right now.'
+        }
+        where={
+          activeEmergencies[0]
+            ? `${activeEmergencies[0].unitCode}: ${nameOf(activeEmergencies[0].originId)} → ${nameOf(activeEmergencies[0].destinationId)} (~${activeEmergencies[0].etaSeconds}s left)`
+            : 'All Bhopal routes on normal signal timing'
+        }
+        nextStep={
+          activeEmergencies.length > 0
+            ? 'Track the vehicle on the map and clear the route once it arrives.'
+            : 'Use the form below to test a priority route when an emergency occurs.'
+        }
+      />
+
       {activeTab === 'intelligence' ? (
         <EmergencyIntelligencePanel
           network={network}
@@ -228,10 +264,20 @@ export function EmergencyPage({
         {/* Dispatch Form */}
         <SectionCard
           className="xl:col-span-5"
-          title="Dispatch Green Corridor"
-          subtitle="Preempts downstream phases along fastest A* route"
+          title="Start Emergency Green Route"
+          subtitle="Automatically avoids closed roads and clears lights ahead."
         >
-          <form onSubmit={handleDispatch} className="space-y-4">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (originId === destinationId) {
+                setError('Start and destination must be different Bhopal junctions.');
+                return;
+              }
+              setConfirmDispatchOpen(true);
+            }}
+            className="space-y-4"
+          >
             <div className="space-y-3 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="space-y-1 block">
@@ -301,7 +347,7 @@ export function EmergencyPage({
                 className="flex-1 min-h-[34px] inline-flex items-center justify-center gap-2 px-4 py-1.5 rounded-lg bg-[#EF4444] hover:bg-[#DC2626] text-white text-xs font-semibold transition-colors disabled:opacity-50"
               >
                 <Siren className="w-4 h-4" />
-                <span>{busy ? 'Preempting...' : 'Activate Green Corridor'}</span>
+                <span>{busy ? 'Starting...' : 'Start Emergency Route'}</span>
               </button>
               <button
                 type="button"
@@ -317,7 +363,7 @@ export function EmergencyPage({
         {/* Active Corridors & Persisted Dispatch Log */}
         <div className="xl:col-span-7 space-y-5">
           <SectionCard
-            title="Active Preempted Corridors"
+            title="Active Emergency Routes"
             right={
               <span className="text-xs font-mono tabular-nums text-[var(--uf-text-secondary)]">
                 {activeEmergencies.length} active
@@ -326,8 +372,8 @@ export function EmergencyPage({
           >
             {activeEmergencies.length === 0 ? (
               <EmptyState
-                title="No active emergency preemptions"
-                description="Dispatch an emergency unit on the left to test look-ahead green preemption and post-passage signal recovery."
+                title="No active emergency routes"
+                description="Start an emergency route on the left to test priority green signals and automatic return to normal timing."
               />
             ) : (
               <div className="space-y-3">
@@ -351,7 +397,7 @@ export function EmergencyPage({
                             corridor.status === 'completed' ? 'text-[var(--uf-good-fg)]' : 'text-[var(--uf-warning-fg)]'
                           }
                         >
-                          {corridor.status === 'completed' ? 'Arrived / Recovering' : 'Preempting'}
+                          {corridor.status === 'completed' ? 'Arrived / Recovering' : 'Priority Active'}
                         </span>
                       </div>
 
@@ -450,7 +496,7 @@ export function EmergencyPage({
           )}
 
           <SectionCard
-            title="Persisted Dispatch History (Cloud SQL PostgreSQL)"
+            title="Saved Emergency Dispatch History"
             right={
               <span className="text-xs font-mono text-[var(--uf-text-secondary)]">
                 {user ? `${persistedDispatches.length} records` : 'Sign in to view saved logs'}
@@ -479,7 +525,7 @@ export function EmergencyPage({
                     <div className="text-right font-mono tabular-nums text-[var(--uf-text-secondary)]">
                       <div className="inline-flex items-center gap-1 text-[var(--uf-good-fg)]">
                         <CheckCircle2 className="w-3 h-3" />
-                        <span>{Math.round(d.estimatedEtaSeconds)}s ETA</span>
+                        <span>{Math.round(d.estimatedEtaSeconds)}s ETA (Saved log)</span>
                       </div>
                     </div>
                   </div>

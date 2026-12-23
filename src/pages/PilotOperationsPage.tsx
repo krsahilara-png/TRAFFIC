@@ -22,6 +22,7 @@ import {
   INPUT_CLS,
   KpiCard,
   NoticeBanner,
+  OperatorSummaryBar,
   PageHeader,
   ProvenanceChip,
   SectionCard,
@@ -384,18 +385,18 @@ export function PilotOperationsPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Intelligent Traffic Operations & Pilot Management"
-        description="Operator workspace, incident workflow, human-in-the-loop non-actuating recommendation review, pilot reports, and readiness verification."
+        title="Pilot Checklist"
+        description="Track traffic problems, review suggested actions safely, create reports, and follow the Bhopal pilot readiness checklist."
         meta={
           <>
-            <span>Physical Actuation Locked (SAFETY_BLOCK)</span>
+            <span>Safe Mode Locked</span>
             <span aria-hidden="true">·</span>
-            <span>Role: {user ? userRole.toUpperCase() : 'Read-Only'}</span>
+            <span>Access: {user ? (userRole === 'admin' ? 'Admin' : 'Operator') : 'View Only'}</span>
             <span aria-hidden="true">·</span>
-            <span>Tick #{snapshot?.tick ?? workspace?.liveNetworkSummary.tick ?? 0}</span>
+            <span>Step #{snapshot?.tick ?? workspace?.liveNetworkSummary.tick ?? 0}</span>
           </>
         }
-        badges={<ProvenanceChip kind="SHADOW" labelOverride="SHADOW PILOT DESK" />}
+        badges={<ProvenanceChip kind="SHADOW" labelOverride="Safe Mode" />}
         actions={
           <button
             type="button"
@@ -404,14 +405,25 @@ export function PilotOperationsPage({
             className={BUTTON_SECONDARY}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh Workspace</span>
+            <span>Refresh</span>
           </button>
+        }
+      />
+
+      <OperatorSummaryBar
+        tone={openIncidentsCount > 0 ? 'warning' : 'good'}
+        happening={`${openIncidentsCount} open traffic problem(s) and ${workspace?.recommendations.length ?? 0} suggestion(s) waiting for review.`}
+        where={`Pilot checklist progress: ${verifiedCount} of ${totalChecklist} items verified (${readinessPct}%).`}
+        nextStep={
+          openIncidentsCount > 0
+            ? 'Open "Traffic Problems" to investigate and close open items.'
+            : 'Review suggestions in "Daily Desk" or open "Checklist" for pilot sign-off steps.'
         }
       />
 
       {/* Physical Actuation Safety Lock Notice */}
       <NoticeBanner tone="warning">
-        <strong>Safety Control Lock Active:</strong> Operator recommendation approvals record shadow-mode or simulation endorsements only. Direct actuation of physical municipal traffic signals is intentionally blocked.
+        <strong>Safe Mode Active:</strong> Approving a suggestion saves your review only. It does <strong>not</strong> change real street traffic lights.
       </NoticeBanner>
 
       {errorMsg && <NoticeBanner tone="error">{errorMsg}</NoticeBanner>}
@@ -420,15 +432,15 @@ export function PilotOperationsPage({
 
       {/* Navigation Tabs */}
       <SegmentedTabs<PilotTab>
-        ariaLabel="Pilot operations sections"
+        ariaLabel="Pilot Checklist sections"
         value={activeTab}
         onChange={setActiveTab}
         items={[
-          { id: 'workspace', label: 'Operator Workspace' },
-          { id: 'incidents', label: `Incidents (${openIncidentsCount})` },
-          { id: 'reviews', label: `Recommendation Review (${workspace?.recommendations.length ?? 0})` },
-          { id: 'reports', label: `Pilot Config & Reports (${reports.length})` },
-          { id: 'readiness', label: 'Pilot Readiness Center' },
+          { id: 'workspace', label: 'Daily Desk' },
+          { id: 'incidents', label: `Traffic Problems (${openIncidentsCount})` },
+          { id: 'reviews', label: `Review Suggestions (${workspace?.recommendations.length ?? 0})` },
+          { id: 'reports', label: `Reports (${reports.length})` },
+          { id: 'readiness', label: 'Checklist' },
         ]}
       />
 

@@ -13,6 +13,16 @@ import {
   generateCongestionForecast,
   scoreToCongestionLevel,
 } from '../intelligence/congestionForecast.ts';
+import {
+  CONTROLLED_DEMO_ACTIVE_JUNCTION_ID,
+  TRAFFIC_COLOR_SPECS,
+  ZERO_OBSERVATIONS_LABEL,
+  formatVehicleClassBreakdown,
+  resolveSharedJunctionState,
+  resolveSharedSegmentState,
+  type CanonicalCameraObservation,
+  type SharedSegmentState,
+} from '../intelligence/sharedTrafficObservation.ts';
 import type {
   BhopalNetworkGraph,
   CongestionLevel,
@@ -37,6 +47,8 @@ export interface MapFocusRequest {
   zoom?: number;
 }
 
+export type MapDataLayerMode = 'congestion' | 'volume' | 'speed' | 'junction_status';
+
 interface BhopalMapProps {
   network: BhopalNetworkGraph;
   snapshot: SimulationSnapshot | null;
@@ -51,6 +63,7 @@ interface BhopalMapProps {
   focusRequest?: MapFocusRequest | null;
   resetViewKey?: number;
   routeOverlay?: RoutePrediction | null;
+  dataLayer?: MapDataLayerMode;
   showTraffic?: boolean;
   showVehicles?: boolean;
   showSignals?: boolean;
@@ -66,6 +79,8 @@ interface BhopalMapProps {
   telemetryAgeSec?: number;
   selectedAreaLabel?: string | null;
   onClearSelectedArea?: () => void;
+  sharedObservation?: CanonicalCameraObservation | null;
+  controlledDemoMode?: boolean;
   heightClass?: string;
   wrapperClassName?: string;
 }
@@ -73,10 +88,10 @@ interface BhopalMapProps {
 type TileStatusState = 'loading' | 'ready' | 'fallback' | 'vector_only';
 
 const CONGESTION_COLORS: Record<CongestionLevel, string> = {
-  free: '#22C55E',
-  moderate: '#EAB308',
-  heavy: '#F97316',
-  gridlock: '#DC2626',
+  free: '#15803D',
+  moderate: '#B45309',
+  heavy: '#C2410C',
+  gridlock: '#BA1A1A',
 };
 
 const VEHICLE_CLASS_LABELS: Record<VehicleClass, string> = {
@@ -108,9 +123,11 @@ function buildSegmentPopupElement(
   metrics: SegmentMetrics | undefined,
   color: string,
   isStale = false,
+  sharedSegState?: SharedSegmentState | null,
+  controlledDemoMode = false,
 ): HTMLElement {
   const root = document.createElement('div');
-  root.style.minWidth = '210px';
+  root.style.minWidth = '220px';
   root.style.fontSize = '12px';
 
   const titleEl = document.createElement('div');
@@ -120,7 +137,7 @@ function buildSegmentPopupElement(
   root.appendChild(titleEl);
 
   const metaEl = document.createElement('div');
-  metaEl.style.color = '#94a3b8';
+  metaEl.style.color = '#43474D';
   metaEl.style.marginBottom = '4px';
   metaEl.textContent = `${(seg.lengthMeters / 1000).toFixed(2)} km · ${seg.lanes} lanes · Limit ${seg.speedLimitKmh} km/h`;
   root.appendChild(metaEl);
@@ -129,22 +146,63 @@ function buildSegmentPopupElement(
   statusEl.style.color = color === '#7F1D1D' ? '#93000A' : color;
   statusEl.style.fontWeight = '600';
   statusEl.style.marginBottom = '3px';
-  const staleSuffix = isStale ? ' · STALE' : '';
-  if (metrics?.closed && metrics.closureSeverity === 'full') {
-    statusEl.textContent = `FULL CLOSURE (${metrics.closureReason || 'Diversion'}) · Sim${staleSuffix}`;
-  } else if (metrics?.closureSeverity === 'partial') {
-    statusEl.textContent = `PARTIAL CLOSURE 50% CAP · Est. ${metrics.avgSpeedKmh} km/h${staleSuffix}`;
+
+  if (sharedSegState?.usesCameraObservation && sharedSegState.cameraObservation) {
+    const obs = sharedSegState.cameraObservation;
+    const classes = formatVehicleClassBreakdown(obs)
+      .filter((c) => c.count > 0)
+      .map((c) => `${c.label}:${c.count}`)
+      .join(', ');
+    statusEl.textContent = `${sharedSegState.trafficColor.label} (${sharedSegState.sourceLabel}) · ${obs.totalCrossings} crossings · In frame: ${obs.activeTrackedVehicleCount}`;
+    root.appendChild(statusEl);
+
+    const dirEl = document.createElement('div');
+    dirEl.style.color = '#0F2942';
+    dirEl.style.fontSize = '11px';
+    dirEl.style.marginBottom = '3px';
+    dirEl.textContent = `N:${obs.directionCounts.N} · S:${obs.directionCounts.S} · E:${obs.directionCounts.E} · W:${obs.directionCounts.W}${classes ? ` · ${classes}` : ''}`;
+    root.appendChild(dirEl);
+
+    const srcEl = document.createElement('div');
+    srcEl.style.color = '#5F646D';
+    srcEl.style.fontSize = '11px';
+    srcEl.textContent = `Source: ${obs.videoSourceKind === 'browser_webcam' ? 'Local webcam' : 'Uploaded video'} (${sharedSegState.cameraFreshness.ageSec ?? '?'}s ago)${obs.calibrated ? '' : ' · UNCALIBRATED'}`;
+    root.appendChild(srcEl);
+    return root;
+  }
+
+  if (controlledDemoMode) {
+    statusEl.style.color = TRAFFIC_COLOR_SPECS.GREY.hex;
+    statusEl.textContent = ZERO_OBSERVATIONS_LABEL;
+    root.appendChild(statusEl);
+
+    const srcEl = document.createElement('div');
+    srcEl.style.color = '#5F646D';
+    srcEl.style.fontSize = '11px';
+    srcEl.textContent = 'Geometry: Real OSM · MP Nagar controlled demo — awaiting camera data';
+    root.appendChild(srcEl);
+    return root;
+  }
+
+  const staleSuffix = isStale ? ' · Delayed' : '';
+  if (!metrics) {
+    statusEl.textContent = `Data Unavailable${staleSuffix}`;
+  } else if (metrics.closed && metrics.closureSeverity === 'full') {
+    statusEl.textContent = `Full Closure (${metrics.closureReason || 'Diversion'}) · SIMULATED${staleSuffix}`;
+  } else if (metrics.closureSeverity === 'partial') {
+    statusEl.textContent = `Partial Closure (50% Cap) · Est. ${metrics.avgSpeedKmh} km/h · ${metrics.flowVehPerHour} veh/hr${staleSuffix}`;
   } else {
-    statusEl.textContent = `${(metrics?.congestionLevel ?? 'free').toUpperCase()} (Sim) · ${metrics?.avgSpeedKmh ?? seg.speedLimitKmh} km/h (Est.) · ${metrics?.vehicleCount ?? 0} sim vehicles${staleSuffix}`;
+    const label = sharedSegState?.trafficColor.label ?? metrics.congestionLevel;
+    statusEl.textContent = `${label} (SIMULATED) · ${metrics.avgSpeedKmh} km/h · ${metrics.flowVehPerHour} veh/hr · ${metrics.vehicleCount} veh${staleSuffix}`;
   }
   root.appendChild(statusEl);
 
   const srcEl = document.createElement('div');
-  srcEl.style.color = '#64748b';
+  srcEl.style.color = '#5F646D';
   srcEl.style.fontSize = '11px';
   srcEl.textContent = isStale
-    ? 'Geometry: Real OSM · Traffic: Simulated (Telemetry Stale)'
-    : 'Geometry: Real OSM · Traffic/Speed: Simulated Engine';
+    ? 'Geometry: Real OSM · Traffic: SIMULATED (Stale)'
+    : 'Geometry: Real OSM · Traffic/Speed: SIMULATED';
   root.appendChild(srcEl);
 
   return root;
@@ -164,6 +222,7 @@ export function BhopalMap({
   focusRequest = null,
   resetViewKey = 0,
   routeOverlay = null,
+  dataLayer = 'congestion',
   showTraffic = true,
   showVehicles = true,
   showSignals = true,
@@ -179,6 +238,8 @@ export function BhopalMap({
   telemetryAgeSec = 0,
   selectedAreaLabel = null,
   onClearSelectedArea,
+  sharedObservation = null,
+  controlledDemoMode = false,
   heightClass = 'h-[580px]',
   wrapperClassName = '',
 }: BhopalMapProps) {
@@ -483,17 +544,20 @@ export function BhopalMap({
       }).addTo(segGroup);
 
       const ribbon = L.polyline(seg.waypoints, {
-        color: '#16A34A',
+        color: '#64748B',
         weight: baseWeight,
         opacity: 0.9,
         lineCap: 'round',
         lineJoin: 'round',
       }).addTo(segGroup);
 
-      ribbon.bindPopup(buildSegmentPopupElement(seg, undefined, '#16A34A'), {
-        autoPanPaddingTopLeft: L.point(56, 56),
-        autoPanPaddingBottomRight: L.point(240, 76),
-      });
+      ribbon.bindPopup(
+        buildSegmentPopupElement(seg, undefined, '#64748B', false, null, controlledDemoMode),
+        {
+          autoPanPaddingTopLeft: L.point(56, 56),
+          autoPanPaddingBottomRight: L.point(240, 76),
+        },
+      );
       ribbon.on('click', () => {
         onSelectSegmentRef.current?.(seg.id);
       });
@@ -518,7 +582,7 @@ export function BhopalMap({
         radius: 6,
         color: '#FFFFFF',
         weight: 1.75,
-        fillColor: '#16A34A',
+        fillColor: '#64748B',
         fillOpacity: 0.98,
       }).addTo(nodeGroup);
 
@@ -598,62 +662,146 @@ export function BhopalMap({
       const partialClosed = metrics?.closureSeverity === 'partial';
       const inCorridor = !corridorSegs || corridorSegs.has(seg.id);
       const inArea = !areaSegs || areaSegs.has(seg.id);
-      const segLevel: CongestionLevel = metrics?.congestionLevel ?? 'free';
+      const segLevel: CongestionLevel | null = metrics?.congestionLevel ?? null;
       const matchesSeverity =
         roadSeverityFilter === 'all' || segLevel === roadSeverityFilter;
       const isSelectedSeg = seg.id === selectedSegmentId;
       const isHighlighted = inCorridor && inArea && matchesSeverity;
 
-      const color = showTraffic
-        ? fullClosed
-          ? '#7F1D1D'
-          : partialClosed
-            ? '#F59E0B'
-            : CONGESTION_COLORS[segLevel]
-        : '#475569';
+      const sharedSegState = resolveSharedSegmentState({
+        network,
+        segmentId: seg.id,
+        snapshot,
+        sharedObservation,
+        controlledDemoMode,
+        isTelemetryStale,
+      });
+
+      let color = TRAFFIC_COLOR_SPECS.GREY.hex;
+      let extraWeight = 0;
+      if (controlledDemoMode) {
+        color = sharedSegState.trafficColor.hex;
+        extraWeight = sharedSegState.usesCameraObservation ? 1.8 : 0;
+      } else if (!showTraffic) {
+        color = '#475569';
+      } else if (fullClosed) {
+        color = '#7F1D1D';
+      } else if (sharedSegState.usesCameraObservation && dataLayer === 'congestion') {
+        color = sharedSegState.trafficColor.hex;
+        extraWeight = 1.6;
+      } else if (!metrics) {
+        color = TRAFFIC_COLOR_SPECS.GREY.hex;
+      } else if (dataLayer === 'volume') {
+        const flow = metrics.flowVehPerHour;
+        if (flow >= 450) {
+          color = TRAFFIC_COLOR_SPECS.RED.hex;
+          extraWeight = 2.0;
+        } else if (flow >= 280) {
+          color = TRAFFIC_COLOR_SPECS.ORANGE.hex;
+          extraWeight = 1.4;
+        } else if (flow >= 120) {
+          color = '#B45309';
+          extraWeight = 0.8;
+        } else {
+          color = '#0369A1';
+          extraWeight = 0.2;
+        }
+      } else if (dataLayer === 'speed') {
+        const ratio = metrics.avgSpeedKmh / Math.max(1, seg.speedLimitKmh);
+        if (ratio < 0.35) color = TRAFFIC_COLOR_SPECS.RED.hex;
+        else if (ratio < 0.6) color = TRAFFIC_COLOR_SPECS.ORANGE.hex;
+        else if (ratio < 0.82) color = '#B45309';
+        else color = TRAFFIC_COLOR_SPECS.GREEN.hex;
+      } else if (dataLayer === 'junction_status') {
+        color = '#94A3B8';
+      } else if (partialClosed) {
+        color = TRAFFIC_COLOR_SPECS.ORANGE.hex;
+      } else {
+        color = sharedSegState.trafficColor.hex;
+      }
 
       const baseWeight =
         (seg.roadClass === 'arterial' ? 4.2 : seg.roadClass === 'primary' ? 3.4 : 2.8) *
-        zoomScale;
+          zoomScale +
+        extraWeight;
       const weight = isSelectedSeg
         ? baseWeight + 2.2
         : areaSegs && inArea
           ? baseWeight + 0.9
           : baseWeight;
 
+      const dimForJunctions = dataLayer === 'junction_status' && !isSelectedSeg && !controlledDemoMode;
+
+      const matchesDisplayFilter = controlledDemoMode ? true : matchesSeverity;
+
       layers.casing.setStyle({
-        color: isSelectedSeg ? '#38BDF8' : '#0F172A',
-        weight: weight + (isSelectedSeg ? 3 : 2),
+        color: isSelectedSeg
+          ? '#001428'
+          : sharedSegState.usesCameraObservation
+            ? '#001428'
+            : controlledDemoMode
+              ? '#94A3B8'
+              : '#0F2942',
+        weight: weight + (isSelectedSeg ? 3.5 : sharedSegState.usesCameraObservation ? 2.8 : 2.2),
         opacity: isSelectedSeg
-          ? 0.78
-          : !matchesSeverity
+          ? 0.85
+          : !matchesDisplayFilter
             ? 0.08
-            : showTraffic
-              ? isHighlighted
-                ? 0.38
-                : 0.12
-              : 0.2,
+            : dimForJunctions
+              ? 0.16
+              : controlledDemoMode
+                ? sharedSegState.usesCameraObservation
+                  ? 0.65
+                  : 0.32
+                : showTraffic
+                  ? isHighlighted
+                    ? 0.55
+                    : 0.14
+                  : 0.28,
       });
 
       layers.ribbon.setStyle({
         color,
         weight,
-        opacity: !matchesSeverity
+        opacity: !matchesDisplayFilter
           ? 0.12
-          : showTraffic
-            ? isHighlighted
-              ? fullClosed
+          : dimForJunctions
+            ? 0.38
+            : controlledDemoMode
+              ? sharedSegState.usesCameraObservation
                 ? 0.96
-                : 0.94
-              : 0.24
-            : isHighlighted
-              ? 0.52
-              : 0.2,
-        dashArray: fullClosed ? '8, 8' : partialClosed ? '4, 6' : undefined,
+                : 0.72
+              : showTraffic
+                ? isHighlighted
+                  ? fullClosed
+                    ? 0.96
+                    : 0.94
+                  : 0.24
+                : isHighlighted
+                  ? 0.56
+                  : 0.22,
+        dashArray: controlledDemoMode
+          ? sharedSegState.usesCameraObservation
+            ? undefined
+            : '4, 4'
+          : fullClosed
+            ? '8, 8'
+            : partialClosed
+              ? '4, 6'
+              : !metrics && !sharedSegState.usesCameraObservation
+                ? '3, 5'
+                : undefined,
       });
 
       layers.ribbon.setPopupContent(
-        buildSegmentPopupElement(seg, metrics, color, isTelemetryStale),
+        buildSegmentPopupElement(
+          seg,
+          metrics,
+          color,
+          isTelemetryStale,
+          sharedSegState,
+          controlledDemoMode,
+        ),
       );
     }
 
@@ -667,52 +815,122 @@ export function BhopalMap({
       const inArea = !areaNodes || areaNodes.has(node.id);
       const nodeHighlighted = inCorridor && inArea;
 
-      let fillColor = '#38BDF8';
-      if (showSignals && sig) {
-        if (sig.phase === 'ALL_RED') {
-          fillColor = '#7F1D1D';
-        } else if (sig.emergencyPreempted) {
-          fillColor = '#EF4444';
-        } else if (sig.spillbackGated) {
-          fillColor = '#D97706';
-        } else if (sig.phase === 'YELLOW') {
-          fillColor = '#F59E0B';
-        } else {
-          fillColor = sig.activeAxis === 'NS' ? '#16A34A' : '#2563EB';
-        }
-      } else if (!showSignals) {
-        fillColor = '#64748B';
-      }
-
-      const showAreaHalo = Boolean(areaNodes && inArea && !isSelected);
-      layers.halo.setStyle({
-        color: isSelected ? '#22D3EE' : '#38BDF8',
-        fillColor: isSelected ? '#22D3EE' : '#38BDF8',
-        opacity: isSelected ? 0.95 : showAreaHalo ? 0.65 : 0,
-        fillOpacity: isSelected ? 0.25 : showAreaHalo ? 0.14 : 0,
+      const sharedJunction = resolveSharedJunctionState({
+        network,
+        intersectionId: node.id,
+        snapshot,
+        sharedObservation,
+        controlledDemoMode,
+        isTelemetryStale,
       });
 
-      layers.marker.setRadius(
-        isSelected ? 8.5 : showAreaHalo ? 7 : showSignals ? 6 : 4.5,
+      let fillColor = TRAFFIC_COLOR_SPECS.GREY.hex;
+      if (controlledDemoMode) {
+        fillColor = sharedJunction.trafficColor.hex;
+      } else if (dataLayer === 'junction_status') {
+        if (sharedJunction.usesCameraObservation) {
+          fillColor = sharedJunction.trafficColor.hex;
+        } else if (!sig) {
+          fillColor = TRAFFIC_COLOR_SPECS.GREY.hex;
+        } else if (sig.emergencyPreempted || sig.spillbackGated) {
+          fillColor = TRAFFIC_COLOR_SPECS.RED.hex;
+        } else {
+          fillColor = sharedJunction.trafficColor.hex;
+        }
+      } else if (sharedJunction.usesCameraObservation) {
+        fillColor = sharedJunction.trafficColor.hex;
+      } else if (showSignals && sig) {
+        if (sig.phase === 'ALL_RED') {
+          fillColor = '#93000A';
+        } else if (sig.emergencyPreempted) {
+          fillColor = TRAFFIC_COLOR_SPECS.RED.hex;
+        } else if (sig.spillbackGated) {
+          fillColor = '#974800';
+        } else if (sig.phase === 'YELLOW') {
+          fillColor = '#B45309';
+        } else {
+          fillColor = sig.activeAxis === 'NS' ? TRAFFIC_COLOR_SPECS.GREEN.hex : '#0F2942';
+        }
+      } else if (!showSignals) {
+        fillColor = '#5F646D';
+      }
+
+      const isActiveDemoTarget = controlledDemoMode && node.id === CONTROLLED_DEMO_ACTIVE_JUNCTION_ID;
+      const showAreaHalo = Boolean(
+        (areaNodes && inArea && !isSelected) ||
+          sharedJunction.usesCameraObservation ||
+          isActiveDemoTarget,
       );
+      layers.halo.setStyle({
+        color: isSelected
+          ? '#001428'
+          : sharedJunction.usesCameraObservation
+            ? sharedJunction.trafficColor.hex
+            : isActiveDemoTarget
+              ? '#974800'
+              : '#0F2942',
+        fillColor: isSelected
+          ? '#001428'
+          : sharedJunction.usesCameraObservation
+            ? sharedJunction.trafficColor.hex
+            : isActiveDemoTarget
+              ? '#974800'
+              : '#0F2942',
+        opacity: isSelected ? 0.95 : showAreaHalo ? 0.72 : 0,
+        fillOpacity: isSelected ? 0.22 : showAreaHalo ? 0.14 : 0,
+      });
+
+      const baseRadius =
+        dataLayer === 'junction_status'
+          ? isSelected
+            ? 10.5
+            : 8.5
+          : isSelected
+            ? 8.5
+            : sharedJunction.usesCameraObservation || isActiveDemoTarget
+              ? 8
+              : showAreaHalo
+                ? 7
+                : showSignals
+                  ? 6
+                  : 4.5;
+
+      layers.marker.setRadius(baseRadius);
       layers.marker.setStyle({
         color: '#FFFFFF',
-        weight: isSelected ? 2.5 : 1.75,
+        weight: isSelected || sharedJunction.usesCameraObservation || isActiveDemoTarget ? 2.5 : 1.75,
         fillColor,
         fillOpacity: nodeHighlighted ? 0.98 : 0.35,
         opacity: nodeHighlighted ? 1 : 0.45,
       });
 
-      const srcShort =
-        sig?.activeControlSource === 'REAL_CV_INFERENCE'
-          ? 'CV-INF'
-          : sig?.activeControlSource === 'MANUAL'
-            ? 'MANUAL'
-            : 'SIM';
-      const staleTag = isTelemetryStale ? ' · STALE' : '';
-      layers.marker.setTooltipContent(
-        `${node.name}${sig ? ` (${sig.phase === 'ALL_RED' ? 'ALL-RED' : `${sig.activeAxis} ${sig.phase}`} ${sig.remainingSeconds}s · Sim Q:${sig.queueByAxis.NS + sig.queueByAxis.EW} · ${srcShort}${staleTag})` : ''}`,
-      );
+      if (controlledDemoMode) {
+        if (sharedJunction.usesCameraObservation && sharedJunction.cameraObservation) {
+          layers.marker.setTooltipContent(
+            `${node.name} (${sharedJunction.sourceLabel} · ${sharedJunction.cameraObservation.totalCrossings} crossings · In frame: ${sharedJunction.cameraObservation.activeTrackedVehicleCount} · ${sharedJunction.trafficColor.shortLabel})`,
+          );
+        } else {
+          layers.marker.setTooltipContent(
+            `${node.name} (${isActiveDemoTarget ? 'MP Nagar target · ' : ''}${ZERO_OBSERVATIONS_LABEL})`,
+          );
+        }
+      } else {
+        const srcShort = sharedJunction.usesCameraObservation
+          ? sharedJunction.sourceLabel
+          : sig?.activeControlSource === 'REAL_CV_INFERENCE'
+            ? 'CV-INF'
+            : sig?.activeControlSource === 'MANUAL'
+              ? 'MANUAL'
+              : 'SIM';
+        const staleTag = isTelemetryStale && !sharedJunction.usesCameraObservation ? ' · STALE' : '';
+        const camExtra =
+          sharedJunction.usesCameraObservation && sharedJunction.cameraObservation
+            ? ` · ${sharedJunction.cameraObservation.totalCrossings} crossings · ${sharedJunction.trafficColor.shortLabel}`
+            : '';
+        layers.marker.setTooltipContent(
+          `${node.name}${sig ? ` (${sig.phase === 'ALL_RED' ? 'ALL-RED' : `${sig.activeAxis} ${sig.phase}`} ${sig.remainingSeconds}s · Occ ${Math.round(sig.occupancyPct)}% · Q:${sig.queueByAxis.NS + sig.queueByAxis.EW} · ${srcShort}${camExtra}${staleTag})` : ` (${srcShort}${camExtra})`}`,
+        );
+      }
     }
   }, [
     network,
@@ -723,10 +941,13 @@ export function BhopalMap({
     highlightedSegmentIds,
     highlightedIntersectionIds,
     roadSeverityFilter,
+    dataLayer,
     showTraffic,
     showSignals,
     mapZoom,
     isTelemetryStale,
+    sharedObservation,
+    controlledDemoMode,
   ]);
 
   // Layer E (Network Coordination, Corridor Highlight, Congestion Propagation, Routes & Emergencies)
@@ -776,7 +997,7 @@ export function BhopalMap({
       }).addTo(coordGroup);
     }
 
-    if (showCoordination && snapshot) {
+    if (showCoordination && snapshot && !controlledDemoMode) {
       // Neighbor coordination links around the selected junction (distinct cyan/amber dashed overlay)
       if (selectedIntersectionId && snapshot.cityWideCoordination?.neighborMessages) {
         const selectedNode = network.intersections.find(
@@ -798,7 +1019,7 @@ export function BhopalMap({
                 [selectedNode.lat, selectedNode.lng],
               ],
               {
-                color: degraded ? '#F59E0B' : '#06B6D4',
+                color: degraded ? '#974800' : '#0F2942',
                 weight: 2,
                 opacity: 0.78,
                 dashArray: '4, 6',
@@ -810,7 +1031,7 @@ export function BhopalMap({
       }
     }
 
-    if (showEmergencyCorridors && snapshot) {
+    if (showEmergencyCorridors && snapshot && !controlledDemoMode) {
       // Active emergency preemption corridors
       for (const emg of snapshot.activeEmergencies) {
         if (emg.status !== 'active') continue;
@@ -833,7 +1054,7 @@ export function BhopalMap({
     }
 
     // Predictive & Current Congestion Heatmap (native Leaflet translucent circles — zero paid deps)
-    if (showHeatmap && snapshot) {
+    if (showHeatmap && snapshot && !controlledDemoMode) {
       const forecast =
         heatmapMode === 'current'
           ? null
@@ -873,12 +1094,12 @@ export function BhopalMap({
         if (roadSeverityFilter !== 'all' && lvl !== roadSeverityFilter) continue;
         const heatColor =
           score >= 80
-            ? '#DC2626'
+            ? '#BA1A1A'
             : score >= 58
-              ? '#F97316'
+              ? '#C2410C'
               : score >= 34
-                ? '#EAB308'
-                : '#22C55E';
+                ? '#B45309'
+                : '#15803D';
         const radiusMeters = 280 + Math.min(440, score * 4.2);
         L.circle([node.lat, node.lng], {
           radius: radiusMeters,
@@ -901,12 +1122,12 @@ export function BhopalMap({
         if (roadSeverityFilter !== 'all' && lvl !== roadSeverityFilter) continue;
         const heatColor =
           score >= 80
-            ? '#DC2626'
+            ? '#BA1A1A'
             : score >= 58
-              ? '#F97316'
+              ? '#C2410C'
               : score >= 34
-                ? '#EAB308'
-                : '#22C55E';
+                ? '#B45309'
+                : '#15803D';
         const midPt = seg.waypoints[Math.floor(seg.waypoints.length / 2)];
         const circle = L.circle(midPt, {
           radius: 190 + Math.min(260, score * 2.5),
@@ -923,7 +1144,7 @@ export function BhopalMap({
     }
 
     // Congestion propagation bottleneck markers (non-low risk edges)
-    if (showCongestion && snapshot?.cityWideCoordination?.congestionPropagation) {
+    if (showCongestion && !controlledDemoMode && snapshot?.cityWideCoordination?.congestionPropagation) {
       const edges = snapshot.cityWideCoordination.congestionPropagation.propagationEdges;
       const seenSegments = new Set<string>();
       for (const edge of edges) {
@@ -965,6 +1186,7 @@ export function BhopalMap({
     showHeatmap,
     heatmapMode,
     showEmergencyCorridors,
+    controlledDemoMode,
   ]);
 
   // Layer D (Vehicle Movement) — isolated high-frequency update with zoom-aware spatial decluttering
@@ -973,7 +1195,7 @@ export function BhopalMap({
     if (!vehGroup) return;
 
     vehGroup.clearLayers();
-    if (!showVehicles || !snapshot) return;
+    if (!showVehicles || !snapshot || controlledDemoMode) return;
 
     const map = mapRef.current;
     const filtered = snapshot.vehicles.filter((v) =>
@@ -1036,7 +1258,7 @@ export function BhopalMap({
         );
       }
     }
-  }, [snapshot, showVehicles, vehicleCategoryFilter, mapZoom]);
+  }, [snapshot, showVehicles, vehicleCategoryFilter, mapZoom, controlledDemoMode]);
 
   const currentProvider = MAP_TILE_PROVIDERS[providerId];
 
@@ -1187,7 +1409,27 @@ export function BhopalMap({
             </div>
           )}
 
-          {snapshot && (
+          {controlledDemoMode ? (() => {
+            const mpState = resolveSharedJunctionState({
+              network,
+              intersectionId: CONTROLLED_DEMO_ACTIVE_JUNCTION_ID,
+              snapshot,
+              sharedObservation,
+              controlledDemoMode: true,
+            });
+            const observed = mpState.usesCameraObservation && mpState.cameraObservation;
+            return (
+              <div className="inline-flex w-fit flex-wrap items-center gap-1.5 rounded-md bg-[var(--uf-card)]/95 backdrop-blur border border-[var(--uf-border)] px-2.5 py-0.5 text-[11px] font-mono text-[var(--uf-primary)] shadow">
+                <span className="font-semibold">CONTROLLED DEMO · MP NAGAR ONLY</span>
+                <span className="text-[var(--uf-text-secondary)] tabular-nums">
+                  ·{' '}
+                  {observed && mpState.cameraObservation
+                    ? `CAMERA OBSERVED · ${mpState.cameraObservation.totalCrossings} crossings`
+                    : 'AWAITING CAMERA DATA'}
+                </span>
+              </div>
+            );
+          })() : snapshot ? (
             <div className="inline-flex w-fit flex-wrap items-center gap-1.5 rounded-md bg-[var(--uf-card)]/95 backdrop-blur border border-[var(--uf-warning-border)]/70 px-2.5 py-0.5 text-[11px] font-mono text-[var(--uf-warning-fg)] shadow">
               <span className="font-semibold">SIMULATED</span>
               <span className="text-[var(--uf-text-secondary)] tabular-nums">
@@ -1217,39 +1459,118 @@ export function BhopalMap({
                       : 'Offline'}
               </span>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
       {/* Legend + Topology Summary Footer (outside map canvas so intersections remain unobstructed) */}
       <div className="px-3.5 py-2.5 bg-[var(--uf-card)] border-t border-[var(--uf-border)] flex flex-wrap items-center justify-between gap-2.5 text-[11px] text-[var(--uf-text-secondary)] shrink-0">
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-1 bg-[#22C55E] inline-block rounded-full" />
-            <span>Free flow</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-1 bg-[#EAB308] inline-block rounded-full" />
-            <span>Moderate</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-1 bg-[#F97316] inline-block rounded-full" />
-            <span>Heavy</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-1 bg-[#DC2626] inline-block rounded-full" />
-            <span>Severe / Jammed</span>
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[var(--uf-primary)] border border-white inline-block" />
-            <span>Selected</span>
-          </span>
+          {controlledDemoMode ? (
+            <>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 inline-block rounded-full" style={{ backgroundColor: TRAFFIC_COLOR_SPECS.GREY.hex }} />
+                <span>GREY — Awaiting Camera Observation</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 inline-block rounded-full" style={{ backgroundColor: TRAFFIC_COLOR_SPECS.GREEN.hex }} />
+                <span>GREEN — Low Traffic</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 inline-block rounded-full" style={{ backgroundColor: TRAFFIC_COLOR_SPECS.ORANGE.hex }} />
+                <span>ORANGE — Moderate Traffic</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 inline-block rounded-full" style={{ backgroundColor: TRAFFIC_COLOR_SPECS.RED.hex }} />
+                <span>RED — High Traffic</span>
+              </span>
+            </>
+          ) : dataLayer === 'volume' ? (
+            <>
+              <span className="font-semibold text-[var(--uf-text-primary)]">Volume (veh/hr):</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 bg-[#0369A1] inline-block rounded-full" />
+                <span>&lt;120</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 bg-[#B45309] inline-block rounded-full" />
+                <span>120–279</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 bg-[#C2410C] inline-block rounded-full" />
+                <span>280–449</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 bg-[#BA1A1A] inline-block rounded-full" />
+                <span>450+</span>
+              </span>
+            </>
+          ) : dataLayer === 'speed' ? (
+            <>
+              <span className="font-semibold text-[var(--uf-text-primary)]">Speed vs Limit:</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 bg-[#15803D] inline-block rounded-full" />
+                <span>&ge;82%</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 bg-[#B45309] inline-block rounded-full" />
+                <span>60–81%</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 bg-[#C2410C] inline-block rounded-full" />
+                <span>35–59%</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 bg-[#BA1A1A] inline-block rounded-full" />
+                <span>&lt;35%</span>
+              </span>
+            </>
+          ) : dataLayer === 'junction_status' ? (
+            <>
+              <span className="font-semibold text-[var(--uf-text-primary)]">Junction Occupancy:</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#15803D] inline-block" />
+                <span>Smooth (&lt;28%)</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#B45309] inline-block" />
+                <span>Moderate (28–54%)</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#C2410C] inline-block" />
+                <span>Heavy (55–79%)</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#BA1A1A] inline-block" />
+                <span>Severe / Spillback</span>
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 inline-block rounded-full" style={{ backgroundColor: TRAFFIC_COLOR_SPECS.GREEN.hex }} />
+                <span>GREEN — Low Traffic</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 inline-block rounded-full" style={{ backgroundColor: TRAFFIC_COLOR_SPECS.ORANGE.hex }} />
+                <span>ORANGE — Moderate Traffic</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 inline-block rounded-full" style={{ backgroundColor: TRAFFIC_COLOR_SPECS.RED.hex }} />
+                <span>RED — High Traffic</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3.5 h-1.5 inline-block rounded-full" style={{ backgroundColor: TRAFFIC_COLOR_SPECS.GREY.hex }} />
+                <span>GREY — Data Unavailable</span>
+              </span>
+            </>
+          )}
           <span className="text-[var(--uf-text-muted)]">
-            · Monitored roads only (OSM unmonitored roads uncolored)
+            · Derived classifications (not official municipal measurements)
           </span>
         </div>
         <span className="font-mono text-[var(--uf-text-muted)] tabular-nums">
-          {network.intersections.length}J · {network.segments.length}S · {activeCityDef.corridors.length}C · {activeCityDef.zones.length}Z · {currentProvider.shortLabel}
+          {network.intersections.length} junctions · {network.segments.length} roads · {currentProvider.shortLabel}
         </span>
       </div>
     </div>

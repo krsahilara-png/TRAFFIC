@@ -172,7 +172,7 @@ export function AiCopilotDrawer({ open, onClose, onNavigate }: AiCopilotDrawerPr
         aria-hidden="true"
       />
 
-      <aside className="relative z-10 w-full sm:w-[460px] max-w-full h-full bg-[var(--uf-bg)] border-l border-[var(--uf-border)] shadow-2xl flex flex-col">
+      <aside className="relative z-10 w-full sm:w-[460px] max-w-full h-full bg-[var(--uf-bg)] border-l border-[var(--uf-border)] shadow-lg flex flex-col">
         {/* Header */}
         <div className="h-14 px-4 border-b border-[var(--uf-border)] flex items-center justify-between gap-2 shrink-0 bg-[var(--uf-card)]">
           <div className="flex items-center gap-2.5 min-w-0">

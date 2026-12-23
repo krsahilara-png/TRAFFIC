@@ -146,7 +146,7 @@ export function CameraCalibrationWizard({
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--uf-bg)] border border-[var(--uf-border)] shadow-2xl flex flex-col">
+      <div className="relative z-10 w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-lg bg-[var(--uf-bg)] border border-[var(--uf-border)] shadow-lg flex flex-col">
         {/* Header */}
         <div className="px-5 py-4 border-b border-[var(--uf-border)] bg-[var(--uf-card)] flex items-center justify-between gap-3 sticky top-0 z-10">
           <div className="flex items-center gap-2.5 min-w-0">

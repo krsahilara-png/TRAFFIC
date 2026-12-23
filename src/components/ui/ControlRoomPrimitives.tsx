@@ -1,5 +1,5 @@
-import { useEffect, type CSSProperties, type ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Info, RefreshCw, X } from 'lucide-react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Info, RefreshCw, X } from 'lucide-react';
 
 export const CHART_THEME = {
   gridStroke: 'var(--uf-chart-grid)',
@@ -11,7 +11,7 @@ export const CHART_THEME = {
     borderRadius: '8px',
     fontSize: '12px',
     color: 'var(--uf-tooltip-fg)',
-    boxShadow: '0 8px 20px rgba(0, 20, 40, 0.22)',
+    boxShadow: '0 4px 12px rgba(0, 20, 40, 0.12)',
   } satisfies CSSProperties,
   colors: {
     cyan: '#0F766E',
@@ -118,6 +118,125 @@ export function StatusBadge({
   );
 }
 
+export type DataSourceKind = 'verified_real' | 'simulation' | 'unavailable';
+
+const DATA_SOURCE_META: Record<DataSourceKind, { label: string; cls: string; dotCls: string }> = {
+  verified_real: {
+    label: 'Verified Real',
+    cls: 'text-[var(--uf-good-fg)]',
+    dotCls: 'bg-[var(--uf-good)]',
+  },
+  simulation: {
+    label: 'Simulation',
+    cls: 'text-[var(--uf-warning-fg)]',
+    dotCls: 'bg-[var(--uf-secondary)]',
+  },
+  unavailable: {
+    label: 'Unavailable',
+    cls: 'text-[var(--uf-text-muted)]',
+    dotCls: 'bg-[var(--uf-border-strong)]',
+  },
+};
+
+export function DataSourceBadge({
+  source,
+  labelOverride,
+  className = '',
+}: {
+  source: DataSourceKind;
+  labelOverride?: string;
+  className?: string;
+}) {
+  const meta = DATA_SOURCE_META[source];
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 text-[11px] font-medium whitespace-nowrap ${meta.cls} ${className}`}
+    >
+      <span aria-hidden="true" className={`w-1.5 h-1.5 rounded-full shrink-0 ${meta.dotCls}`} />
+      <span>{labelOverride ?? meta.label}</span>
+    </span>
+  );
+}
+
+const STATUS_DOT_CLS: Record<StatusTone, string> = {
+  good: 'bg-[var(--uf-good)]',
+  warning: 'bg-[var(--uf-warning)]',
+  critical: 'bg-[var(--uf-critical)]',
+  info: 'bg-[var(--uf-info)]',
+  neutral: 'bg-[var(--uf-border-strong)]',
+};
+
+const STATUS_TEXT_CLS: Record<StatusTone, string> = {
+  good: 'text-[var(--uf-good-fg)]',
+  warning: 'text-[var(--uf-warning-fg)]',
+  critical: 'text-[var(--uf-error-fg)]',
+  info: 'text-[var(--uf-info-fg)]',
+  neutral: 'text-[var(--uf-text-secondary)]',
+};
+
+export function StatusIndicator({
+  tone = 'neutral',
+  label,
+  className = '',
+}: {
+  tone?: StatusTone;
+  label: string;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 text-[12px] font-semibold whitespace-nowrap ${STATUS_TEXT_CLS[tone]} ${className}`}
+    >
+      <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_CLS[tone]}`} />
+      <span>{label}</span>
+    </span>
+  );
+}
+
+export function SectionHeader({
+  title,
+  subtitle,
+  actions,
+  className = '',
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  actions?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`flex flex-wrap items-start justify-between gap-3 ${className}`}>
+      <div className="min-w-0">
+        <h3 className="font-headline text-[16px] font-semibold text-[var(--uf-text-primary)] leading-snug">
+          {title}
+        </h3>
+        {subtitle && (
+          <div className="text-[13px] text-[var(--uf-text-secondary)] mt-0.5 leading-snug">
+            {subtitle}
+          </div>
+        )}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
+    </div>
+  );
+}
+
+export function FilterBar({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-2 rounded-md border border-[var(--uf-border)] bg-[var(--uf-bg-secondary)] px-3 py-2 text-xs ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function PageHeader({
   title,
   description,
@@ -151,6 +270,112 @@ export function PageHeader({
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
     </header>
+  );
+}
+
+export function OperatorSummaryBar({
+  happening,
+  where,
+  nextStep,
+  tone = 'neutral',
+  className = '',
+}: {
+  happening: ReactNode;
+  where: ReactNode;
+  nextStep: ReactNode;
+  tone?: 'neutral' | 'good' | 'warning' | 'critical';
+  className?: string;
+}) {
+  const accentBorder =
+    tone === 'critical'
+      ? 'border-l-[var(--uf-critical)]'
+      : tone === 'warning'
+        ? 'border-l-[var(--uf-warning)]'
+        : tone === 'good'
+          ? 'border-l-[var(--uf-good)]'
+          : 'border-l-[var(--uf-primary)]';
+
+  return (
+    <div
+      className={`rounded-md border border-[var(--uf-border)] border-l-4 ${accentBorder} bg-[var(--uf-card)] px-4 py-3 grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 ${className}`}
+    >
+      <div className="min-w-0">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--uf-text-muted)]">
+          What is happening
+        </div>
+        <div className="text-[13px] font-medium text-[var(--uf-text-primary)] mt-0.5 leading-snug">
+          {happening}
+        </div>
+      </div>
+      <div className="min-w-0 md:border-l md:border-[var(--uf-border)]/70 md:pl-4">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--uf-text-muted)]">
+          Where to look
+        </div>
+        <div className="text-[13px] font-medium text-[var(--uf-text-primary)] mt-0.5 leading-snug">
+          {where}
+        </div>
+      </div>
+      <div className="min-w-0 md:border-l md:border-[var(--uf-border)]/70 md:pl-4">
+        <div className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--uf-text-muted)]">
+          What to do next
+        </div>
+        <div className="text-[13px] font-medium text-[var(--uf-text-primary)] mt-0.5 leading-snug">
+          {nextStep}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CollapsibleDetails({
+  title = 'Advanced Technical Details',
+  subtitle,
+  defaultOpen = false,
+  children,
+  className = '',
+}: {
+  title?: string;
+  subtitle?: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section
+      className={`rounded-md border border-[var(--uf-border)] bg-[var(--uf-card)] overflow-hidden min-w-0 ${className}`}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[var(--uf-raised)]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          {open ? (
+            <ChevronDown className="w-4 h-4 text-[var(--uf-text-secondary)] shrink-0" />
+          ) : (
+            <ChevronRight className="w-4 h-4 text-[var(--uf-text-secondary)] shrink-0" />
+          )}
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold text-[var(--uf-text-primary)] truncate">
+              {title}
+            </div>
+            {subtitle && (
+              <div className="text-[12px] text-[var(--uf-text-secondary)] truncate">{subtitle}</div>
+            )}
+          </div>
+        </div>
+        <span className="text-[12px] font-medium text-[var(--uf-text-secondary)] shrink-0">
+          {open ? 'Hide' : 'Show'}
+        </span>
+      </button>
+      {open && (
+        <div className="border-t border-[var(--uf-border)] p-4 sm:p-5 space-y-4 bg-[var(--uf-bg-secondary)]/40">
+          {children}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -220,6 +445,8 @@ export function KpiCard({
   footer,
   icon,
   tone = 'default',
+  dataSource,
+  dataSourceLabel,
   className = '',
 }: {
   label: string;
@@ -229,6 +456,8 @@ export function KpiCard({
   footer?: ReactNode;
   icon?: ReactNode;
   tone?: KpiTone;
+  dataSource?: DataSourceKind;
+  dataSourceLabel?: string;
   className?: string;
 }) {
   return (
@@ -255,12 +484,16 @@ export function KpiCard({
           <span className="text-[13px] font-medium text-[var(--uf-text-secondary)]">{unit}</span>
         )}
       </div>
-      {(subtext || footer) && (
-        <div
-          title={typeof subtext === 'string' ? subtext : undefined}
-          className="pt-2 border-t border-[var(--uf-border)]/70 text-[12px] text-[var(--uf-text-secondary)] truncate"
-        >
-          {subtext ?? footer}
+      {(subtext || footer || dataSource) && (
+        <div className="pt-2 border-t border-[var(--uf-border)]/70 flex flex-col gap-1 text-[12px] text-[var(--uf-text-secondary)]">
+          {(subtext || footer) && (
+            <div title={typeof subtext === 'string' ? subtext : undefined} className="truncate">
+              {subtext ?? footer}
+            </div>
+          )}
+          {dataSource && (
+            <DataSourceBadge source={dataSource} labelOverride={dataSourceLabel} />
+          )}
         </div>
       )}
     </div>
@@ -472,6 +705,8 @@ export function ConfirmDialog({
     </div>
   );
 }
+
+export const ConfirmationDialog = ConfirmDialog;
 
 export function SkeletonBlock({ className = 'h-24 w-full' }: { className?: string }) {
   return (

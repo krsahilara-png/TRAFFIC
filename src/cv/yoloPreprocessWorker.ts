@@ -19,8 +19,17 @@ interface PreprocessRequest {
 
 self.onmessage = (event: MessageEvent<PreprocessRequest>) => {
   const { id, rgbaBuffer, inputSize } = event.data;
-  const rgba = new Uint8ClampedArray(rgbaBuffer);
   const planeSize = inputSize * inputSize;
+  const expectedRgba = planeSize * 4;
+  if (!rgbaBuffer || rgbaBuffer.byteLength < expectedRgba) {
+    (self as unknown as DedicatedWorkerGlobalScope).postMessage({
+      id,
+      error: `Worker received invalid RGBA buffer length (${rgbaBuffer?.byteLength ?? 0}), expected ${expectedRgba}.`,
+    });
+    return;
+  }
+
+  const rgba = new Uint8ClampedArray(rgbaBuffer);
   const tensorData = new Float32Array(3 * planeSize);
   const p0 = 0;
   const p1 = planeSize;
@@ -35,7 +44,7 @@ self.onmessage = (event: MessageEvent<PreprocessRequest>) => {
 
   const outBuf = tensorData.buffer;
   (self as unknown as DedicatedWorkerGlobalScope).postMessage(
-    { id, tensorBuffer: outBuf, rgbaBuffer },
-    [outBuf, rgbaBuffer],
+    { id, tensorBuffer: outBuf },
+    [outBuf],
   );
 };

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Activity,
@@ -20,6 +20,7 @@ import {
   Map as MapIcon,
   Menu,
   Network,
+  Presentation,
   Route,
   Server,
   Settings,
@@ -60,12 +61,9 @@ export const PORTAL_THEME_BY_SECTION: Record<NavSectionId, PortalTheme> = {
 };
 
 export type NavGroupId =
-  | 'OVERVIEW'
-  | 'TRAFFIC NETWORK'
-  | 'AI INTELLIGENCE'
-  | 'SIMULATION & TWIN'
-  | 'ANALYTICS & REPORTS'
-  | 'SYSTEM & OPERATIONS';
+  | 'DAILY_OPERATIONS'
+  | 'PLANNING_REPORTS'
+  | 'SYSTEM_ADMIN';
 
 export interface NavItem {
   id: NavSectionId;
@@ -75,37 +73,40 @@ export interface NavItem {
 }
 
 export const NAV_ITEMS: NavItem[] = [
-  { id: 'overview', label: 'Overview Command Center', group: 'OVERVIEW', icon: LayoutDashboard },
+  // Daily Operations (always visible)
+  { id: 'overview', label: 'Overview', group: 'DAILY_OPERATIONS', icon: LayoutDashboard },
+  { id: 'map', label: 'Bhopal Map', group: 'DAILY_OPERATIONS', icon: MapIcon },
+  { id: 'network_intel', label: 'Road Traffic Status', group: 'DAILY_OPERATIONS', icon: Activity },
+  { id: 'intersections', label: 'Junctions', group: 'DAILY_OPERATIONS', icon: GitBranch },
+  { id: 'cameras', label: 'Traffic Cameras', group: 'DAILY_OPERATIONS', icon: Camera },
+  { id: 'signals', label: 'Signal Control', group: 'DAILY_OPERATIONS', icon: SlidersHorizontal },
+  { id: 'emergency', label: 'Emergency Response', group: 'DAILY_OPERATIONS', icon: Siren },
 
-  { id: 'map', label: 'Traffic Map', group: 'TRAFFIC NETWORK', icon: MapIcon },
-  { id: 'intersections', label: 'Intersections', group: 'TRAFFIC NETWORK', icon: GitBranch },
-  { id: 'cameras', label: 'Traffic Cameras', group: 'TRAFFIC NETWORK', icon: Camera },
-  { id: 'signals', label: 'Signal Intelligence', group: 'TRAFFIC NETWORK', icon: SlidersHorizontal },
-  { id: 'coordination', label: 'Corridor Coordination', group: 'TRAFFIC NETWORK', icon: Network },
+  // Planning & Reports (collapsible)
+  { id: 'routes', label: 'Route & Diversions', group: 'PLANNING_REPORTS', icon: Route },
+  { id: 'coordination', label: 'Corridor Flow', group: 'PLANNING_REPORTS', icon: Network },
+  { id: 'digital_twin', label: 'Traffic Scenario Simulator', group: 'PLANNING_REPORTS', icon: GitCompare },
+  { id: 'simulation', label: 'Test Lab', group: 'PLANNING_REPORTS', icon: Sliders },
+  { id: 'analytics', label: 'Reports & Trends', group: 'PLANNING_REPORTS', icon: BarChart3 },
 
-  { id: 'network_intel', label: 'Network Intelligence', group: 'AI INTELLIGENCE', icon: Activity },
-  { id: 'emergency', label: 'Emergency Intelligence', group: 'AI INTELLIGENCE', icon: Siren },
-  { id: 'routes', label: 'Route Planner', group: 'AI INTELLIGENCE', icon: Route },
-
-  { id: 'digital_twin', label: 'Digital Twin', group: 'SIMULATION & TWIN', icon: GitCompare },
-  { id: 'simulation', label: 'Simulation', group: 'SIMULATION & TWIN', icon: Sliders },
-
-  { id: 'analytics', label: 'Executive Analytics', group: 'ANALYTICS & REPORTS', icon: BarChart3 },
-
-  { id: 'operations', label: 'Operations', group: 'SYSTEM & OPERATIONS', icon: Server },
-  { id: 'pilot_ops', label: 'Pilot Operations', group: 'SYSTEM & OPERATIONS', icon: ClipboardCheck },
-  { id: 'command_shell', label: 'Command Shell', group: 'SYSTEM & OPERATIONS', icon: Terminal },
-  { id: 'cities', label: 'Cities', group: 'SYSTEM & OPERATIONS', icon: Building2 },
-  { id: 'settings', label: 'Settings', group: 'SYSTEM & OPERATIONS', icon: Settings },
+  // System & Admin (collapsible)
+  { id: 'operations', label: 'System Health', group: 'SYSTEM_ADMIN', icon: Server },
+  { id: 'pilot_ops', label: 'Pilot Checklist', group: 'SYSTEM_ADMIN', icon: ClipboardCheck },
+  { id: 'command_shell', label: 'Quick Commands', group: 'SYSTEM_ADMIN', icon: Terminal },
+  { id: 'cities', label: 'City Networks', group: 'SYSTEM_ADMIN', icon: Building2 },
+  { id: 'settings', label: 'Settings', group: 'SYSTEM_ADMIN', icon: Settings },
 ];
 
+const NAV_GROUP_LABELS: Record<NavGroupId, string> = {
+  DAILY_OPERATIONS: 'Daily Operations',
+  PLANNING_REPORTS: 'Planning & Reports',
+  SYSTEM_ADMIN: 'System & Admin',
+};
+
 const NAV_GROUP_ORDER: NavGroupId[] = [
-  'OVERVIEW',
-  'TRAFFIC NETWORK',
-  'AI INTELLIGENCE',
-  'SIMULATION & TWIN',
-  'ANALYTICS & REPORTS',
-  'SYSTEM & OPERATIONS',
+  'DAILY_OPERATIONS',
+  'PLANNING_REPORTS',
+  'SYSTEM_ADMIN',
 ];
 
 export type CitySwitcherId = 'bhopal' | 'indore-test' | 'jaipur-test';
@@ -133,6 +134,8 @@ interface CommandShellProps {
   tourActive?: boolean;
   onOpenCopilot?: () => void;
   copilotOpen?: boolean;
+  onOpenPresentationMode?: () => void;
+  presentationModeActive?: boolean;
   children: ReactNode;
 }
 
@@ -158,12 +161,30 @@ export function CommandShell({
   tourActive = false,
   onOpenCopilot,
   copilotOpen = false,
+  onOpenPresentationMode,
+  presentationModeActive = false,
   children,
 }: CommandShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [collapsedTooltip, setCollapsedTooltip] = useState<{ label: string; top: number } | null>(null);
+  const mobileMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const mobileDrawerRef = useRef<HTMLDivElement | null>(null);
+  const wasMobileOpenRef = useRef(false);
+
+  const [expandedGroups, setExpandedGroups] = useState<Record<NavGroupId, boolean>>({
+    DAILY_OPERATIONS: true,
+    PLANNING_REPORTS: false,
+    SYSTEM_ADMIN: false,
+  });
+
+  useEffect(() => {
+    const activeGroup = NAV_ITEMS.find((item) => item.id === activeSection)?.group;
+    if (activeGroup && activeGroup !== 'DAILY_OPERATIONS') {
+      setExpandedGroups((prev) => (prev[activeGroup] ? prev : { ...prev, [activeGroup]: true }));
+    }
+  }, [activeSection]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
@@ -177,18 +198,60 @@ export function CommandShell({
       if (ev.key === 'Escape') {
         setMobileOpen(false);
         setUserMenuOpen(false);
+        return;
+      }
+      if (ev.key === 'Tab' && mobileOpen && mobileDrawerRef.current) {
+        const focusable = Array.from(
+          mobileDrawerRef.current.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => el.offsetParent !== null);
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (ev.shiftKey) {
+          if (!active || active === first || !mobileDrawerRef.current.contains(active)) {
+            ev.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !mobileDrawerRef.current.contains(active)) {
+          ev.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [mobileOpen, userMenuOpen]);
 
+  useEffect(() => {
+    if (mobileOpen) {
+      wasMobileOpenRef.current = true;
+      const frame = window.requestAnimationFrame(() => {
+        const firstFocusable = mobileDrawerRef.current?.querySelector<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        firstFocusable?.focus();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+    if (wasMobileOpenRef.current) {
+      wasMobileOpenRef.current = false;
+      const frame = window.requestAnimationFrame(() => {
+        mobileMenuTriggerRef.current?.focus();
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+    return undefined;
+  }, [mobileOpen]);
+
   const matchedNav = NAV_ITEMS.find((item) => item.id === activeSection) ?? NAV_ITEMS[0];
-  const currentTitle = tourActive ? 'Bhopal Network Tour' : matchedNav.label;
+  const currentTitle = tourActive ? 'Guided Bhopal Tour' : matchedNav.label;
   const highlightedNavId = tourActive ? null : matchedNav.id;
 
   const wsStatusLabel = wsConnected
-    ? 'Live Telemetry'
+    ? 'Live Updates'
     : telemetryAgeSec !== null && telemetryAgeSec < 12
       ? 'Reconnecting'
       : 'Offline';
@@ -292,67 +355,93 @@ export function CommandShell({
           )}
         </div>
 
-        {/* Navigation groups (17 modules across 6 Stitch Government Portal groups) */}
+        {/* Navigation groups (17 modules across 3 calm operator groups) */}
         <nav
-          className="flex-1 overflow-y-auto px-2 py-4 space-y-4"
+          className="flex-1 overflow-y-auto px-2 py-4 space-y-3"
           aria-label="Primary navigation"
           onScroll={() => setCollapsedTooltip(null)}
         >
           {NAV_GROUP_ORDER.map((group) => {
             const items = NAV_ITEMS.filter((i) => i.group === group);
+            const isDaily = group === 'DAILY_OPERATIONS';
+            const groupExpanded = isCollapsed || isDaily || expandedGroups[group];
+            const hasActiveInside = items.some((i) => i.id === highlightedNavId);
             return (
               <div key={group} className="space-y-1">
                 {!isCollapsed ? (
-                  <div className="px-2.5 pb-0.5 text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--uf-text-secondary)]">
-                    {group}
-                  </div>
+                  isDaily ? (
+                    <div className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--uf-text-muted)]">
+                      {NAV_GROUP_LABELS[group]}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      aria-expanded={groupExpanded}
+                      onClick={() =>
+                        setExpandedGroups((prev) => ({ ...prev, [group]: !prev[group] }))
+                      }
+                      className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded text-[11px] font-semibold uppercase tracking-[0.04em] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)] ${
+                        hasActiveInside
+                          ? 'text-[var(--uf-primary)]'
+                          : 'text-[var(--uf-text-muted)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)]'
+                      }`}
+                    >
+                      <span>{NAV_GROUP_LABELS[group]}</span>
+                      {groupExpanded ? (
+                        <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                    </button>
+                  )
                 ) : (
                   <div className="h-px bg-[var(--uf-border)]/70 mx-2 my-2" aria-hidden="true" />
                 )}
-                {items.map((item) => {
-                  const Icon = item.icon;
-                  const active = item.id === highlightedNavId;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      aria-current={active ? 'page' : undefined}
-                      aria-label={item.label}
-                      title={isCollapsed ? item.label : undefined}
-                      onMouseEnter={(e) => {
-                        if (isCollapsed) showTooltipForTarget(item.label, e.currentTarget);
-                      }}
-                      onMouseLeave={() => {
-                        if (isCollapsed) setCollapsedTooltip(null);
-                      }}
-                      onFocus={(e) => {
-                        if (isCollapsed) showTooltipForTarget(item.label, e.currentTarget);
-                      }}
-                      onBlur={() => {
-                        if (isCollapsed) setCollapsedTooltip(null);
-                      }}
-                      onClick={() => {
-                        setCollapsedTooltip(null);
-                        onSelectSection(item.id);
-                        setMobileOpen(false);
-                      }}
-                      className={`w-full flex items-center ${
-                        isCollapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-2 min-h-[36px]'
-                      } rounded text-[13px] transition-colors duration-[120ms] whitespace-nowrap text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)] ${
-                        active
-                          ? 'bg-[var(--uf-active-nav-bg)] text-[var(--uf-active-nav-fg)] font-semibold'
-                          : 'text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] font-medium'
-                      }`}
-                    >
-                      <Icon
-                        className={`w-[17px] h-[17px] shrink-0 ${
-                          active ? 'text-[var(--uf-active-nav-icon)]' : 'text-[var(--uf-text-secondary)]'
+                {groupExpanded &&
+                  items.map((item) => {
+                    const Icon = item.icon;
+                    const active = item.id === highlightedNavId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-current={active ? 'page' : undefined}
+                        aria-label={item.label}
+                        title={isCollapsed ? item.label : undefined}
+                        onMouseEnter={(e) => {
+                          if (isCollapsed) showTooltipForTarget(item.label, e.currentTarget);
+                        }}
+                        onMouseLeave={() => {
+                          if (isCollapsed) setCollapsedTooltip(null);
+                        }}
+                        onFocus={(e) => {
+                          if (isCollapsed) showTooltipForTarget(item.label, e.currentTarget);
+                        }}
+                        onBlur={() => {
+                          if (isCollapsed) setCollapsedTooltip(null);
+                        }}
+                        onClick={() => {
+                          setCollapsedTooltip(null);
+                          onSelectSection(item.id);
+                          setMobileOpen(false);
+                        }}
+                        className={`w-full flex items-center ${
+                          isCollapsed ? 'justify-center px-2 py-2' : 'gap-2.5 px-2.5 py-2 min-h-[36px]'
+                        } rounded text-[13px] transition-colors duration-[120ms] whitespace-nowrap text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)] ${
+                          active
+                            ? 'bg-[var(--uf-active-nav-bg)] text-[var(--uf-active-nav-fg)] font-semibold'
+                            : 'text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] font-medium'
                         }`}
-                      />
-                      {!isCollapsed && <span className="truncate">{item.label}</span>}
-                    </button>
-                  );
-                })}
+                      >
+                        <Icon
+                          className={`w-[17px] h-[17px] shrink-0 ${
+                            active ? 'text-[var(--uf-active-nav-icon)]' : 'text-[var(--uf-text-secondary)]'
+                          }`}
+                        />
+                        {!isCollapsed && <span className="truncate">{item.label}</span>}
+                      </button>
+                    );
+                  })}
               </div>
             );
           })}
@@ -370,9 +459,9 @@ export function CommandShell({
                     : 'Jaipur · Test Fixture'}
               </div>
               <div className="text-[12px] text-[var(--uf-text-secondary)] leading-snug">
-                {network?.intersections.length ?? 14} Intersections · {network?.segments.length ?? 20} Segments · 5 Zones
+                {network?.intersections.length ?? 14} Junctions · {network?.segments.length ?? 20} Main Roads · 5 Zones
               </div>
-              <div className="flex items-center justify-between pt-1 text-[11px] font-mono tabular-nums text-[var(--uf-text-secondary)]">
+              <div className="flex items-center justify-between pt-1 text-[11px] font-medium text-[var(--uf-text-secondary)]">
                 <span className="inline-flex items-center gap-1.5">
                   <span
                     aria-hidden="true"
@@ -380,9 +469,9 @@ export function CommandShell({
                       snapshot?.running ? 'bg-[var(--uf-good)]' : 'bg-[var(--uf-warning)]'
                     }`}
                   />
-                  <span>{snapshot?.running ? 'Sim Running' : 'Sim Paused'}</span>
+                  <span>{snapshot?.running ? 'Running' : 'Paused'}</span>
                 </span>
-                <span className="text-[var(--uf-warning)] font-semibold uppercase">Simulated</span>
+                <span className="text-[var(--uf-warning)] font-semibold">Practice Data</span>
               </div>
             </div>
           ) : (
@@ -432,13 +521,19 @@ export function CommandShell({
 
       {/* Mobile slide-over drawer */}
       {mobileOpen && (
-        <div className="fixed inset-0 z-[1100] lg:hidden flex">
+        <div
+          id="mobile-navigation-drawer"
+          className="fixed inset-0 z-[1100] lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+        >
           <div
             className="fixed inset-0 bg-[var(--uf-backdrop)]"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative w-72 max-w-[86vw] h-full z-10">
+          <div ref={mobileDrawerRef} className="relative w-72 max-w-[86vw] h-full z-10">
             {renderSidebarContent(true)}
           </div>
         </div>
@@ -447,14 +542,17 @@ export function CommandShell({
       {/* Main workspace column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* 64px Clean Government Header Bar */}
-        <header className="sticky top-0 z-30 h-16 bg-[var(--uf-header-bg)] backdrop-blur-sm border-b border-[var(--uf-border)] px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
+        <header className="sticky top-0 z-30 h-16 bg-[var(--uf-sidebar-bg)] border-b border-[var(--uf-border)] px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-3">
           {/* Left: Mobile trigger + Breadcrumb */}
           <div className="flex items-center gap-2.5 min-w-0">
             <button
+              ref={mobileMenuTriggerRef}
               type="button"
               onClick={() => setMobileOpen(true)}
               className="lg:hidden inline-flex items-center justify-center w-9 h-9 -ml-1 rounded border border-[var(--uf-border)] bg-[var(--uf-raised)] text-[var(--uf-text-primary)] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]"
               aria-label="Open navigation menu"
+              aria-expanded={mobileOpen}
+              aria-controls="mobile-navigation-drawer"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -499,12 +597,12 @@ export function CommandShell({
             <button
               type="button"
               onClick={() => onSelectSection('signals')}
-              title="Physical traffic controller actuation is permanently blocked (SAFETY_BLOCK_ENFORCED)"
-              className="hidden md:inline-flex items-center gap-1.5 min-h-[30px] rounded-full bg-[var(--uf-advisory-bg)] border border-[var(--uf-advisory-border)]/40 hover:opacity-90 px-3 py-1 text-[12px] font-semibold text-[var(--uf-advisory-fg)] whitespace-nowrap transition-opacity duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]"
+              title="Safe Mode active: real road signals cannot be changed from this screen (SAFETY_BLOCK_ENFORCED)"
+              className="hidden md:inline-flex items-center gap-1.5 min-h-[34px] rounded bg-[var(--uf-advisory-bg)] border border-[var(--uf-advisory-border)]/50 hover:opacity-90 px-2.5 py-1 text-[12px] font-semibold text-[var(--uf-advisory-fg)] whitespace-nowrap transition-opacity duration-[120ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)]"
             >
               <Lock className="w-3.5 h-3.5 shrink-0" />
               <span className="xl:hidden">Safe Mode</span>
-              <span className="hidden xl:inline">Simulation Safe Mode</span>
+              <span className="hidden xl:inline">Safe Mode (Shadow)</span>
             </button>
 
             {/* Stale Telemetry Role=Status Alert */}
@@ -513,24 +611,24 @@ export function CommandShell({
                 role="status"
                 aria-live="polite"
                 title="STALE TELEMETRY — Live data updates paused or delayed. Showing last known state."
-                className="inline-flex items-center rounded-full border border-[var(--uf-error-border)] bg-[var(--uf-error-bg)] px-3 py-1 font-mono text-[11px] font-semibold tracking-wide text-[var(--uf-error-fg)] whitespace-nowrap"
+                className="inline-flex items-center rounded border border-[var(--uf-error-border)] bg-[var(--uf-error-bg)] px-2.5 py-1 min-h-[34px] font-mono text-[11px] font-semibold tracking-wide text-[var(--uf-error-fg)] whitespace-nowrap"
               >
-                Data Not Updating{telemetryAgeSec !== null ? ` (${telemetryAgeSec}s)` : ''}
+                Delayed{telemetryAgeSec !== null ? ` (${telemetryAgeSec}s)` : ''}
               </span>
             )}
 
             {/* WebSocket Stream State */}
             <div
               title={`Stream (${wsProtocolVersion}) · Reconnects: ${wsReconnectCount} · Last update: ${lastUpdateTime}`}
-              className={`inline-flex items-center gap-1.5 min-h-[30px] rounded-full px-3 py-1 text-[12px] font-semibold whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 min-h-[34px] rounded px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap border ${
                 wsConnected
-                  ? 'bg-[var(--uf-good-bg)] text-[var(--uf-good-fg)]'
-                  : 'bg-[var(--uf-raised)] border border-[var(--uf-border)] text-[var(--uf-text-secondary)]'
+                  ? 'bg-[var(--uf-good-bg)] border-[var(--uf-good-border)]/70 text-[var(--uf-good-fg)]'
+                  : 'bg-[var(--uf-raised)] border-[var(--uf-border)] text-[var(--uf-text-secondary)]'
               }`}
             >
               <span
                 aria-hidden="true"
-                className={`w-2 h-2 rounded-full ${
+                className={`w-1.5 h-1.5 rounded-full ${
                   wsConnected
                     ? 'bg-[var(--uf-good)]'
                     : wsStatusLabel === 'Reconnecting'
@@ -541,12 +639,31 @@ export function CommandShell({
               <span className="hidden sm:inline">{wsStatusLabel}</span>
               <span className="sm:hidden">{wsConnected ? 'Live' : wsStatusLabel}</span>
               <span className="opacity-45 hidden xl:inline" aria-hidden="true">
-                |
+                ·
               </span>
               <span className="font-mono text-[11px] hidden xl:inline tabular-nums">
                 {lastUpdateTime}
               </span>
             </div>
+
+            {onOpenPresentationMode && (
+              <button
+                type="button"
+                onClick={onOpenPresentationMode}
+                aria-label="Open Presentation Mode"
+                aria-pressed={presentationModeActive}
+                title="Guided 4-stage Presentation Mode"
+                className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded border text-[12px] font-semibold transition-colors duration-[120ms] shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--uf-focus)] ${
+                  presentationModeActive
+                    ? 'bg-[var(--uf-primary)] border-[var(--uf-primary)] text-[var(--uf-on-primary)]'
+                    : 'bg-[#001428] border-[#001428] text-white hover:bg-[#0F2942]'
+                }`}
+              >
+                <Presentation className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden md:inline">Presentation Mode</span>
+                <span className="md:hidden">Present</span>
+              </button>
+            )}
 
             {onOpenCopilot && (
               <button
@@ -639,7 +756,7 @@ export function CommandShell({
                         }}
                         className="w-full text-left px-3.5 py-2 text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] transition-colors"
                       >
-                        Multi-City &amp; Session Diagnostics
+                        City Networks
                       </button>
                       <button
                         type="button"
@@ -649,7 +766,7 @@ export function CommandShell({
                         }}
                         className="w-full text-left px-3.5 py-2 text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] transition-colors"
                       >
-                        System Operations &amp; Audit
+                        System Health
                       </button>
                       <button
                         type="button"
@@ -659,7 +776,7 @@ export function CommandShell({
                         }}
                         className="w-full text-left px-3.5 py-2 text-[var(--uf-text-secondary)] hover:text-[var(--uf-text-primary)] hover:bg-[var(--uf-raised)] transition-colors"
                       >
-                        Platform Settings &amp; Auth
+                        Settings &amp; Account
                       </button>
                       <div className="border-t border-[var(--uf-border)] mt-1 pt-1">
                         <button
@@ -680,8 +797,8 @@ export function CommandShell({
               </div>
             ) : (
               <div className="inline-flex items-center gap-1.5">
-                <span className="hidden xl:inline-flex items-center text-[11px] font-mono text-[var(--uf-text-secondary)] px-2.5 py-1 min-h-[34px] rounded border border-[var(--uf-border)] bg-[var(--uf-raised)]">
-                  Guest (Sandbox)
+                <span className="hidden xl:inline-flex items-center text-[11px] font-medium text-[var(--uf-text-secondary)] px-2.5 py-1 min-h-[34px] rounded border border-[var(--uf-border)] bg-[var(--uf-raised)]">
+                  View Only
                 </span>
                 <button
                   type="button"
@@ -701,15 +818,15 @@ export function CommandShell({
           <div className="bg-[var(--uf-pulse-bg)] border-b border-[var(--uf-border)] px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px]">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <span className="font-semibold uppercase tracking-[0.04em] text-[var(--uf-secondary)] shrink-0">
-                City Pulse
+                City Summary
               </span>
               <span className="text-[var(--uf-border-strong)] shrink-0" aria-hidden="true">
                 |
               </span>
               <span className="text-[var(--uf-text-secondary)] truncate tabular-nums">
-                <span className="font-semibold text-[var(--uf-text-primary)]">Network Avg:</span>{' '}
+                <span className="font-semibold text-[var(--uf-text-primary)]">Avg Speed:</span>{' '}
                 {cityPulse.avgSpeed} km/h ·{' '}
-                <span className="font-semibold text-[var(--uf-text-primary)]">Wait Time:</span>{' '}
+                <span className="font-semibold text-[var(--uf-text-primary)]">Avg Wait:</span>{' '}
                 {cityPulse.avgWait} sec
                 {cityPulse.busiest ? (
                   <>
@@ -717,13 +834,13 @@ export function CommandShell({
                     <span className="font-semibold text-[var(--uf-text-primary)]">
                       Busiest Junction:
                     </span>{' '}
-                    {cityPulse.busiest.name} ({cityPulse.busiest.occ}% occ, {cityPulse.busiest.queue} queued)
+                    {cityPulse.busiest.name} ({cityPulse.busiest.occ}% full, {cityPulse.busiest.queue} waiting)
                   </>
                 ) : null}
               </span>
             </div>
-            <span className="font-mono text-[11px] text-[var(--uf-text-secondary)] tabular-nums shrink-0">
-              Data: Simulation Data · {cityPulse.junctionCount} Intersections
+            <span className="text-[11px] font-medium text-[var(--uf-warning-fg)] tabular-nums shrink-0">
+              Simulated · {cityPulse.junctionCount} junctions
             </span>
           </div>
         )}
@@ -751,7 +868,7 @@ export function CommandShell({
           </label>
           <span className="inline-flex items-center gap-1 text-[var(--uf-warning)] font-semibold shrink-0">
             <Lock className="w-3 h-3" />
-            <span>Shadow · Locked</span>
+            <span>Safe Mode</span>
           </span>
           <span className="font-mono text-[var(--uf-text-secondary)] tabular-nums shrink-0">
             {lastUpdateTime}

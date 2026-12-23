@@ -15,10 +15,12 @@ import {
 import {
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
+  CollapsibleDetails,
   DataTableContainer,
   EmptyState,
   KpiCard,
   NoticeBanner,
+  OperatorSummaryBar,
   PageHeader,
   ProvenanceChip,
   SectionCard,
@@ -347,21 +349,21 @@ export function CoordinationPage({
       <PageHeader
         meta={
           <>
-            <span>Bhopal Arterial Mesh</span>
+            <span>Bhopal Main Roads</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">Tick {coord.tick}</span>
+            <span className="font-mono tabular-nums">Step {coord.tick}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">
-              {coord.connectedIntersectionCount} Junctions · {coord.corridorPlans.length} Arterials
+              {coord.connectedIntersectionCount} Junctions · {coord.corridorPlans.length} Roads
             </span>
           </>
         }
-        title="Corridor Coordination & Green-Wave Mesh"
-        description="Multi-intersection neighbor state exchange, dynamic green-wave corridor offsets across 5 Bhopal arterials, congestion propagation, 5-zone demand balancing, and conflict-free emergency corridors."
+        title="Corridor Flow"
+        description="See how traffic lights along Bhopal's main roads work together to keep vehicles moving smoothly and stop jams from spreading."
         badges={
           <>
-            <ProvenanceChip kind="SIMULATED" />
-            <ProvenanceChip kind="SHADOW" />
+            <ProvenanceChip kind="SIMULATED" labelOverride="Practice Data" />
+            <ProvenanceChip kind="SHADOW" labelOverride="Safe Mode" />
           </>
         }
         actions={
@@ -379,8 +381,8 @@ export function CoordinationPage({
               <ShieldCheck className="w-4 h-4" />
               <span>
                 {coord.cooperativeModeEnabled
-                  ? 'Cooperative Coordination: ON'
-                  : 'Individual Adaptive Fallback'}
+                  ? 'Sync Nearby Signals: ON'
+                  : 'Single-Junction Mode'}
               </span>
             </button>
 
@@ -390,7 +392,7 @@ export function CoordinationPage({
               className={BUTTON_SECONDARY}
             >
               <Siren className="w-3.5 h-3.5 text-[var(--uf-error-fg)]" />
-              <span>Emergency Preemption</span>
+              <span>Emergency Route</span>
             </button>
 
             {user && (
@@ -419,12 +421,37 @@ export function CoordinationPage({
         }
       />
 
+      <OperatorSummaryBar
+        tone={
+          coord.congestionPropagation.networkRiskLevel === 'critical'
+            ? 'critical'
+            : coord.congestionPropagation.networkRiskLevel === 'high' || coord.overallStatus !== 'coordinated_active'
+              ? 'warning'
+              : 'good'
+        }
+        happening={
+          coord.cooperativeModeEnabled
+            ? `${coord.corridorPlans.filter((c) => !c.fallbackToIndividual).length} of ${coord.corridorPlans.length} main roads are syncing green lights together.`
+            : 'Signals are running independently at each junction (sync is paused).'
+        }
+        where={
+          coord.congestionPropagation.activeBottlenecks.length > 0
+            ? `${coord.congestionPropagation.activeBottlenecks.length} busy pinch point(s) flagged; jam spread risk is ${coord.congestionPropagation.networkRiskLevel}.`
+            : 'No severe jam spread risk across monitored Bhopal roads.'
+        }
+        nextStep={
+          coord.staleOrDisconnectedLinksCount > 0
+            ? 'Check degraded junction links below; affected roads fall back safely on their own.'
+            : 'Select a main road below to review its green-light timing window.'
+        }
+      />
+
       {/* Top KPI Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <KpiCard
-          label="Coordination Status"
-          value={coord.overallStatus.replace(/_/g, ' ')}
-          subtext={`${coord.freshNeighborLinksCount} fresh / ${coord.staleOrDisconnectedLinksCount} degraded`}
+          label="Sync Status"
+          value={coord.overallStatus === 'coordinated_active' ? 'Active' : coord.overallStatus === 'degraded_partial' ? 'Partial' : 'Fallback'}
+          subtext={`${coord.freshNeighborLinksCount} healthy / ${coord.staleOrDisconnectedLinksCount} delayed`}
           tone={
             coord.overallStatus === 'coordinated_active'
               ? 'good'
@@ -432,12 +459,11 @@ export function CoordinationPage({
                 ? 'warning'
                 : 'critical'
           }
-          className="capitalize"
         />
         <KpiCard
-          label="Propagation Risk"
+          label="Jam Spread Risk"
           value={`${coord.congestionPropagation.networkRiskLevel.toUpperCase()} (${coord.congestionPropagation.networkRiskScore})`}
-          subtext={`${coord.congestionPropagation.propagatingEdgeCount} propagating · ${coord.congestionPropagation.activeBottlenecks.length} bottlenecks`}
+          subtext={`${coord.congestionPropagation.propagatingEdgeCount} roads building up · ${coord.congestionPropagation.activeBottlenecks.length} bottlenecks`}
           tone={
             coord.congestionPropagation.networkRiskLevel === 'critical'
               ? 'critical'
@@ -449,24 +475,24 @@ export function CoordinationPage({
           }
         />
         <KpiCard
-          label="Regional Balance"
-          value={`${coord.regionalBalance.networkDemandUtilizationPct}% util`}
-          subtext={`Imbalance σ: ${coord.regionalBalance.spatialImbalanceIndexPct}%`}
+          label="Area Balance"
+          value={`${coord.regionalBalance.networkDemandUtilizationPct}% load`}
+          subtext={`Difference across zones: ${coord.regionalBalance.spatialImbalanceIndexPct}%`}
           tone="accent"
         />
         <KpiCard
-          label="Green-Wave Corridors"
-          value={`${coord.corridorPlans.filter((c) => !c.fallbackToIndividual).length} / ${coord.corridorPlans.length} active`}
-          subtext={`Mean prog: ${Math.round(
+          label="Synced Roads"
+          value={`${coord.corridorPlans.filter((c) => !c.fallbackToIndividual).length} / ${coord.corridorPlans.length}`}
+          subtext={`Avg green-wave fit: ${Math.round(
             coord.corridorPlans.reduce((s, c) => s + c.effectiveness.progressionIndexPct, 0) /
               Math.max(1, coord.corridorPlans.length),
           )}%`}
           tone="good"
         />
         <KpiCard
-          label="Safety Interlocks"
-          value={coord.safetyInvariantsVerified ? 'VERIFIED (0 viol)' : `${coord.activeSafetyViolations} VIOL`}
-          subtext="3s YEL · 2s ALL-RED · 15–55s GRN"
+          label="Safety Limits"
+          value={coord.safetyInvariantsVerified ? 'OK (0 issues)' : `${coord.activeSafetyViolations} issue(s)`}
+          subtext="3s Yellow · 2s All-Red · 15–55s Green"
           tone={coord.safetyInvariantsVerified ? 'good' : 'critical'}
         />
       </div>
@@ -703,16 +729,13 @@ export function CoordinationPage({
       )}
 
       {/* Neighbor Fault Resilience Tester */}
-      <SectionCard
-        title={
-          <span className="flex items-center gap-2">
-            <WifiOff className="w-4 h-4 text-[var(--uf-warning-fg)]" />
-            <span>Stale / Disconnected Network Fallback Test</span>
-          </span>
-        }
-        subtitle="Simulate communication staleness (>25s) or link loss to verify automatic safe reversion to individual adaptive control."
+      <CollapsibleDetails
+        title="Connection Fallback Test (Advanced)"
+        subtitle="Simulate a delayed or offline junction link to check safe fallback behavior"
+        defaultOpen={false}
       >
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <WifiOff className="w-4 h-4 text-[var(--uf-warning-fg)] shrink-0" />
           <select
             value={faultTargetId}
             onChange={(e) => setFaultTargetId(e.target.value)}
@@ -730,8 +753,8 @@ export function CoordinationPage({
             onChange={(e) => setFaultStatus(e.target.value as 'stale' | 'disconnected')}
             className={`${SELECT_CLS} w-auto min-w-[180px]`}
           >
-            <option value="stale">Stale State (&gt;25s)</option>
-            <option value="disconnected">Disconnected Node</option>
+            <option value="stale">Delayed Signal Data (&gt;25s)</option>
+            <option value="disconnected">Offline Junction Link</option>
           </select>
 
           <button
@@ -741,7 +764,7 @@ export function CoordinationPage({
             className="inline-flex items-center justify-center gap-1.5 min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#B45309] hover:bg-[#92400E] text-white text-xs font-semibold whitespace-nowrap shrink-0 disabled:opacity-50"
           >
             <AlertTriangle className="w-3.5 h-3.5" />
-            <span>Inject Fault</span>
+            <span>Test Fault</span>
           </button>
           <button
             type="button"
@@ -750,10 +773,10 @@ export function CoordinationPage({
             className={BUTTON_SECONDARY}
           >
             <RefreshCw className="w-3.5 h-3.5" />
-            <span>Clear Faults</span>
+            <span>Clear Tests</span>
           </button>
         </div>
-      </SectionCard>
+      </CollapsibleDetails>
 
       {/* Congestion Propagation + Regional Traffic Demand Balancing */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
@@ -1081,15 +1104,10 @@ export function CoordinationPage({
       </div>
 
       {/* Explainable Coordination Decisions & PostgreSQL Archive */}
-      <SectionCard
-        title="Explainable Multi-Intersection Coordination Decisions"
-        subtitle="Participating junctions, selected offsets/timings, rejected alternatives, active safety constraints, and expected vs. observed outcomes."
-        right={
-          <span className="font-mono text-xs text-[var(--uf-text-secondary)]">
-            Cloud SQL: {savedPlans.length} plans · {savedCorridorOpts.length} corridors ·{' '}
-            {savedNetworkSnapshots.length} snapshots · {savedEmergencyPlans.length} emergency
-          </span>
-        }
+      <CollapsibleDetails
+        title="Advanced Decision Explanations & Saved Archive"
+        subtitle={`Cloud SQL: ${savedPlans.length} plans · ${savedCorridorOpts.length} corridors · ${savedNetworkSnapshots.length} snapshots · ${savedEmergencyPlans.length} emergency`}
+        defaultOpen={false}
       >
         <div className="space-y-3 text-xs">
           {coord.latestExplanations.slice(0, 3).map((exp) => (
@@ -1151,7 +1169,7 @@ export function CoordinationPage({
             </div>
           ))}
         </div>
-      </SectionCard>
+      </CollapsibleDetails>
     </div>
   );
 }

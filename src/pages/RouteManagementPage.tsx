@@ -8,6 +8,7 @@ import {
   EmptyState,
   INPUT_CLS,
   NoticeBanner,
+  OperatorSummaryBar,
   PageHeader,
   ProvenanceChip,
   SectionCard,
@@ -70,6 +71,7 @@ export function RouteManagementPage({
   const [closureBusy, setClosureBusy] = useState(false);
   const [reopeningId, setReopeningId] = useState<string | null>(null);
   const [confirmReopenId, setConfirmReopenId] = useState<string | null>(null);
+  const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [closureError, setClosureError] = useState<string | null>(null);
   const [closureNotice, setClosureNotice] = useState<string | null>(null);
 
@@ -96,8 +98,13 @@ export function RouteManagementPage({
     }
   };
 
-  const handleAddClosure = async (e: React.FormEvent) => {
+  const handleAddClosure = (e: React.FormEvent) => {
     e.preventDefault();
+    setConfirmCloseOpen(true);
+  };
+
+  const executeAddClosure = async () => {
+    setConfirmCloseOpen(false);
     setClosureBusy(true);
     setClosureError(null);
     setClosureNotice(null);
@@ -176,19 +183,19 @@ export function RouteManagementPage({
       <PageHeader
         meta={
           <>
-            <span>Bhopal Graph Routing</span>
+            <span>Bhopal Road Network</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">{network.intersections.length} Junctions</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">{activeClosures.length} Active Closures</span>
           </>
         }
-        title="Dynamic Routing, Predictive ETA & Road Closures"
-        description={`Closure-aware Dijkstra & A* routing with BPR congestion delay · ${activeClosures.length} active closures · ${snapshot?.summary.reroutedTrips ?? 0} rerouted trips.`}
+        title="Route & Diversions"
+        description={`Plan the fastest route around closed or busy Bhopal roads. ${activeClosures.length} road(s) closed · ${snapshot?.summary.reroutedTrips ?? 0} simulated trips diverted.`}
         badges={
           <>
-            <ProvenanceChip kind="SIMULATED" />
-            <ProvenanceChip kind="OSM" />
+            <ProvenanceChip kind="SIMULATED" labelOverride="Practice Data" />
+            <ProvenanceChip kind="OSM" labelOverride="Real Map" />
           </>
         }
         actions={
@@ -198,8 +205,8 @@ export function RouteManagementPage({
               value={activeTab}
               onChange={setActiveTab}
               items={[
-                { id: 'routing', label: 'Routing & Closures' },
-                { id: 'road_health', label: 'Road Health & Maintenance' },
+                { id: 'routing', label: 'Routes & Closures' },
+                { id: 'road_health', label: 'Road Condition & Maintenance' },
               ]}
             />
             <button
@@ -211,6 +218,28 @@ export function RouteManagementPage({
               <span>Open Traffic Map</span>
             </button>
           </div>
+        }
+      />
+
+      <OperatorSummaryBar
+        tone={activeClosures.length > 0 ? 'warning' : 'good'}
+        happening={
+          activeClosures.length > 0
+            ? `${activeClosures.length} road closure(s) active; vehicles are diverting automatically.`
+            : 'All 20 monitored Bhopal road segments are currently open.'
+        }
+        where={
+          activeClosures.length > 0
+            ? activeClosures
+                .slice(0, 2)
+                .map((c) => network.segments.find((s) => s.id === c.segmentId)?.name ?? c.segmentId)
+                .join(', ')
+            : 'Check any junction pair below to preview travel times.'
+        }
+        nextStep={
+          activeClosures.length > 0
+            ? 'Review active closures on the right or reopen cleared roads.'
+            : 'Pick start and end junctions to test a route, or block a road for maintenance.'
         }
       />
 
@@ -227,8 +256,8 @@ export function RouteManagementPage({
         {/* Route & Predictive ETA Calculator */}
         <SectionCard
           className="xl:col-span-6"
-          title="Shortest-Time Route & Predictive ETA Engine"
-          subtitle="BPR congestion + downstream signal wait estimation"
+          title="Find Fastest Route & Travel Time"
+          subtitle="Includes current traffic delay and signal wait estimates"
         >
           <form onSubmit={handleComputeRoute} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -265,18 +294,18 @@ export function RouteManagementPage({
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <SegmentedTabs
-                ariaLabel="Routing algorithm"
+                ariaLabel="Route preference"
                 value={algorithm}
                 onChange={setAlgorithm}
                 items={[
-                  { id: 'astar', label: 'A* (Heuristic)' },
-                  { id: 'dijkstra', label: 'Dijkstra' },
+                  { id: 'astar', label: 'Fastest Estimate' },
+                  { id: 'dijkstra', label: 'Shortest Time' },
                 ]}
               />
 
               <button type="submit" disabled={routeLoading} className={BUTTON_PRIMARY}>
                 <Navigation className="w-3.5 h-3.5" />
-                <span>{routeLoading ? 'Computing...' : 'Compute Predictive Route'}</span>
+                <span>{routeLoading ? 'Finding...' : 'Find Route'}</span>
               </button>
             </div>
           </form>
@@ -306,7 +335,7 @@ export function RouteManagementPage({
                       </div>
                     </div>
                     <div className="bg-[var(--uf-bg-secondary)] border border-[var(--uf-border)] rounded-lg p-3">
-                      <div className="text-[var(--uf-text-secondary)]">BPR Delay</div>
+                      <div className="text-[var(--uf-text-secondary)]">Traffic Delay</div>
                       <div className="mt-1 text-base font-mono tabular-nums font-semibold text-[var(--uf-warning-fg)]">
                         +{route.congestionDelaySeconds}s
                       </div>
@@ -321,7 +350,7 @@ export function RouteManagementPage({
 
                   <div className="text-xs space-y-1.5">
                     <div className="text-[var(--uf-text-secondary)] font-medium">
-                      Corridor Sequence ({route.nodeIds.length} junctions · {route.algorithm.toUpperCase()})
+                      Corridor Sequence ({route.nodeIds.length} junctions · {route.algorithm === 'astar' ? 'Fastest Estimate' : 'Shortest Time'})
                     </div>
                     <div className="text-[var(--uf-text-primary)] leading-relaxed">
                       {route.nodeIds.map(nameOfNode).join(' → ')}
@@ -344,11 +373,10 @@ export function RouteManagementPage({
                     <div className="border-t border-[var(--uf-border)] pt-4 space-y-2.5 text-xs">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-semibold text-[var(--uf-text-primary)]">
-                          Cooperative Corridor Load Redistribution
+                          Alternate Route Suggestions
                         </span>
-                        <span className="font-mono text-[11px] text-[var(--uf-accent)]">
-                          Hysteresis: ≥{balancedPlan.hysteresisThresholdPct}% /{' '}
-                          {balancedPlan.hysteresisCooldownTicks}-tick guard
+                        <span className="font-mono text-[11px] text-[var(--uf-text-muted)]" title="Minimum difference before switching recommended route">
+                          Switch guard: ≥{balancedPlan.hysteresisThresholdPct}%
                         </span>
                       </div>
                       <p className="text-[11px] text-[var(--uf-text-secondary)] leading-relaxed">
@@ -362,8 +390,8 @@ export function RouteManagementPage({
                           >
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="font-mono font-semibold text-[var(--uf-text-primary)]">
-                                Route Option #{alt.routeIndex + 1} · Share {alt.assignedSharePct}%
-                                {alt.recommended ? ' [PRIMARY]' : ''}
+                                Option #{alt.routeIndex + 1} · {alt.assignedSharePct}% traffic share
+                                {alt.recommended ? ' (Recommended)' : ''}
                               </span>
                               <button
                                 type="button"
@@ -377,8 +405,8 @@ export function RouteManagementPage({
                               </button>
                             </div>
                             <div className="font-mono tabular-nums text-[11px] text-[var(--uf-text-secondary)]">
-                              ETA {alt.predictedEtaSec}s · Cap-Adj Cost {alt.capacityAdjustedCostSec}s ·
-                              Mean Occ {alt.meanOccupancyPct}% · Min Recv Cap{' '}
+                              ETA {alt.predictedEtaSec}s · Adj. Time {alt.capacityAdjustedCostSec}s ·
+                              Avg Load {alt.meanOccupancyPct}% · Road Space{' '}
                               {alt.minDownstreamCapacityPct}%
                             </div>
                             <div className="text-[11px] text-[var(--uf-text-primary)]">
@@ -399,8 +427,8 @@ export function RouteManagementPage({
         {/* Road Closure & Dynamic Rerouting Panel */}
         <SectionCard
           className="xl:col-span-6"
-          title="Road Closure & Dynamic Diversion Manager"
-          subtitle="Block or throttle Bhopal segments with immediate diversion"
+          title="Road Closures & Diversions"
+          subtitle="Close or restrict a road segment to test diversion routes"
         >
           <form onSubmit={handleAddClosure} className="space-y-4">
             <div className="space-y-3 text-xs">
@@ -509,6 +537,19 @@ export function RouteManagementPage({
         </SectionCard>
       </div>
       )}
+
+      <ConfirmDialog
+        open={confirmCloseOpen}
+        title="Apply road closure?"
+        description={`Mark "${network.segments.find((s) => s.id === closureSegmentId)?.name ?? closureSegmentId}" as ${closureSeverity === 'full' ? 'fully closed' : 'partially closed (50% capacity)'} for "${closureReason}"? Simulated vehicles will divert automatically.`}
+        confirmLabel={closureBusy ? 'Applying...' : 'Apply Closure'}
+        tone="destructive"
+        busy={closureBusy}
+        onConfirm={() => void executeAddClosure()}
+        onCancel={() => {
+          if (!closureBusy) setConfirmCloseOpen(false);
+        }}
+      />
 
       <ConfirmDialog
         open={confirmReopenId !== null}

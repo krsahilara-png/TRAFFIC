@@ -13,10 +13,10 @@ export const UNMATCHED_LOCATION_MESSAGE =
   'Location not available in current Bhopal network coverage.';
 
 export const CONGESTION_HEX_COLORS: Record<CongestionLevel, string> = {
-  free: '#22C55E',
-  moderate: '#EAB308',
-  heavy: '#F97316',
-  gridlock: '#DC2626',
+  free: '#15803D',
+  moderate: '#B45309',
+  heavy: '#C2410C',
+  gridlock: '#BA1A1A',
 };
 
 export const CONGESTION_LABELS: Record<CongestionLevel, string> = {

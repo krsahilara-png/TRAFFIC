@@ -13,7 +13,9 @@ import {
 import {
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
+  CollapsibleDetails,
   NoticeBanner,
+  OperatorSummaryBar,
   PageHeader,
   ProvenanceChip,
   SectionCard,
@@ -118,52 +120,97 @@ export function SettingsPage({
   return (
     <div className="space-y-6 max-w-4xl">
       <PageHeader
-        title="Platform Settings & Backend Diagnostics"
-        description="Live 4-layer diagnostics across Express API, WebSocket 2.0-delta telemetry, Cloud SQL PostgreSQL, and Firebase Authentication."
+        title="Settings"
+        description="Manage your account sign-in and check whether core UrbanFlow services are connected."
         meta={
           <>
-            <span>Cloud SQL PostgreSQL ({health?.schemaTableCount ?? 27} tables)</span>
+            <span>Database Connected: {health?.databaseStatus === 'connected' ? 'Yes' : 'Checking'}</span>
             <span aria-hidden="true">·</span>
-            <span>Keyless OpenStreetMap</span>
+            <span>Real Road Map (OpenStreetMap)</span>
             <span aria-hidden="true">·</span>
-            <span>Firebase Auth</span>
+            <span>Google Sign-In</span>
           </>
         }
-        badges={<ProvenanceChip kind="DB" labelOverride="CLOUD SQL DIAGNOSTICS" />}
+        badges={<ProvenanceChip kind="DB" labelOverride="System Settings" />}
       />
 
-      {/* Authoritative Stack & Live 4-Layer Diagnostics */}
-      <SectionCard
-        title="Live Backend Status & Verification"
-        subtitle={
-          <span>
-            Real-time status reported by Express (<code className="text-[var(--uf-text-primary)]">/api/health</code>
-            ), WebSocket stream, Cloud SQL PostgreSQL, and Firebase Authentication.
-          </span>
+      <OperatorSummaryBar
+        tone={
+          !health || health.status !== 'ok' || !wsConnected
+            ? 'warning'
+            : 'good'
         }
+        happening={
+          user
+            ? `Signed in as ${user.email ?? 'Operator'}. Saving reports and logs is enabled.`
+            : 'Viewing in safe guest mode (practice data works; saving requires sign-in).'
+        }
+        where={`Server: ${health?.status === 'ok' ? 'Healthy' : 'Checking'} · Live Updates: ${wsConnected ? 'Connected' : 'Reconnecting'} · Database: ${health?.databaseStatus === 'connected' ? 'Connected' : 'Checking'}.`}
+        nextStep={
+          user
+            ? 'No action needed. Open Advanced Diagnostics below only if troubleshooting.'
+            : 'Sign in with Google below if you need to save reports or logs.'
+        }
+      />
+
+      {/* Operator Auth & Persistence */}
+      <SectionCard
+        title="Your Account"
+        subtitle="Guests can safely explore the map, simulation, and camera viewer. Sign in with Google to save reports, closures, and incidents."
         right={
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={probing}
-              onClick={() => void handleManualProbe(false)}
-              className={BUTTON_SECONDARY}
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${probing ? 'animate-spin' : ''}`} />
-              <span>Check API</span>
+          user ? (
+            <button type="button" onClick={onSignOut} className={BUTTON_SECONDARY}>
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
             </button>
-            <button
-              type="button"
-              disabled={probing}
-              onClick={() => void handleManualProbe(true)}
-              className={BUTTON_PRIMARY}
-            >
-              <Database className="w-3.5 h-3.5" />
-              <span>{probing ? 'Probing...' : 'Probe Cloud SQL'}</span>
+          ) : (
+            <button type="button" onClick={onSignIn} className={BUTTON_PRIMARY}>
+              <LogIn className="w-3.5 h-3.5" />
+              <span>Sign In with Google</span>
             </button>
-          </div>
+          )
         }
       >
+        {user ? (
+          <NoticeBanner tone="success">
+            <span className="font-mono">
+              Signed in: {user.email}
+            </span>
+          </NoticeBanner>
+        ) : (
+          <NoticeBanner tone="warning">
+            You are viewing in read-only mode. Traffic map, simulation, and camera tools work normally; sign in to save records.
+          </NoticeBanner>
+        )}
+        {dbError && <NoticeBanner tone="error">{dbError}</NoticeBanner>}
+      </SectionCard>
+
+      {/* Authoritative Stack & Live 4-Layer Diagnostics */}
+      <CollapsibleDetails
+        title="Advanced Backend Diagnostics (4 Layers)"
+        subtitle="Check API server, live update stream, database connection, and sign-in status"
+        defaultOpen={false}
+      >
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            disabled={probing}
+            onClick={() => void handleManualProbe(false)}
+            className={BUTTON_SECONDARY}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${probing ? 'animate-spin' : ''}`} />
+            <span>Check Server</span>
+          </button>
+          <button
+            type="button"
+            disabled={probing}
+            onClick={() => void handleManualProbe(true)}
+            className={BUTTON_PRIMARY}
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>{probing ? 'Checking...' : 'Check Database'}</span>
+          </button>
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
           {/* 1. Express API */}
           <div className="bg-[var(--uf-bg)] border border-[var(--uf-border)] rounded-lg p-3.5 space-y-2">
@@ -255,55 +302,18 @@ export function SettingsPage({
             </dd>
           </div>
         </dl>
-      </SectionCard>
-
-      {/* Operator Auth & Persistence */}
-      <SectionCard
-        title="Operator Session & Cloud SQL Persistence"
-        subtitle={
-          <span>
-            Anonymous visitors run safely in isolated per-tab simulation sandboxes. Sign in via Firebase Authentication (Google) to authorize private{' '}
-            <code className="text-[var(--uf-text-primary)]">/api/db/*</code> writes and persist operational records to Cloud SQL PostgreSQL.
-          </span>
-        }
-        right={
-          user ? (
-            <button type="button" onClick={onSignOut} className={BUTTON_SECONDARY}>
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out</span>
-            </button>
-          ) : (
-            <button type="button" onClick={onSignIn} className={BUTTON_PRIMARY}>
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Sign In with Google</span>
-            </button>
-          )
-        }
-      >
-        {user ? (
-          <NoticeBanner tone="success">
-            <span className="font-mono">
-              Verified Firebase session: {user.email} · UID {user.uid}
-            </span>
-          </NoticeBanner>
-        ) : (
-          <NoticeBanner tone="warning">
-            Operator is signed out. Simulation, CV video inference, and Bhopal map run normally,
-            while private PostgreSQL endpoints return HTTP 401 until signed in.
-          </NoticeBanner>
-        )}
-        {dbError && <NoticeBanner tone="error">{dbError}</NoticeBanner>}
-      </SectionCard>
+      </CollapsibleDetails>
 
       {/* Authoritative Architecture & Map Provenance */}
-      <SectionCard
-        title={
-          <span className="inline-flex items-center gap-2">
-            <MapIcon className="w-4 h-4 text-[var(--uf-accent-bright)] shrink-0" />
-            <span>Authoritative Stack: Cloud SQL PostgreSQL + Firebase Auth + Keyless OSM Map</span>
-          </span>
-        }
+      <CollapsibleDetails
+        title="Technical Stack & Developer Info"
+        subtitle="Cloud SQL PostgreSQL, Firebase Auth, OpenStreetMap, and backend commands"
+        defaultOpen={false}
       >
+        <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--uf-text-primary)]">
+          <MapIcon className="w-4 h-4 text-[var(--uf-accent-bright)] shrink-0" />
+          <span>Authoritative Stack: Cloud SQL PostgreSQL + Firebase Auth + Keyless OSM Map</span>
+        </div>
         <p className="text-xs text-[var(--uf-text-secondary)] leading-relaxed">
           UrbanFlow serves its authoritative full-stack API via Express + WebSocket backed solely by
           Cloud SQL PostgreSQL (27 indexed tables via Drizzle ORM) and Firebase Authentication as
@@ -323,7 +333,7 @@ uvicorn app.main:app --app-dir backend --reload --port 8000
 # Build & run production Node.js + Cloud SQL PostgreSQL server
 npm run build && NODE_ENV=production npm start`}
         </pre>
-      </SectionCard>
+      </CollapsibleDetails>
     </div>
   );
 }

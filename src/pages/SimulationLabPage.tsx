@@ -6,15 +6,16 @@ import {
   History,
   RotateCcw,
   Save,
-  Sliders,
 } from 'lucide-react';
 import {
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
+  CollapsibleDetails,
   DataTableContainer,
   EmptyState,
   INPUT_CLS,
   NoticeBanner,
+  OperatorSummaryBar,
   PageHeader,
   ProvenanceChip,
   SectionCard,
@@ -402,33 +403,44 @@ export function SimulationLabPage({
       <PageHeader
         meta={
           <>
-            <span>Deterministic Lab (Mulberry32)</span>
+            <span>Repeatable Traffic Tests</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono">Active Config {snapshot?.explainableAi?.activeConfigVersion ?? 'v0-baseline'}</span>
+            <span className="font-mono">Active Setting: {snapshot?.explainableAi?.activeConfigVersion ?? 'v0-baseline'}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">Safety Bounds 15s–55s</span>
+            <span className="font-mono tabular-nums">Green Limits 15s–55s</span>
           </>
         }
-        title="Simulation & Parameter Tuning Lab"
-        description="Seed-locked PRNG (Mulberry32) scenario execution, bounded parameter optimization with safety bounds (15s–55s green), and versioned Cloud SQL rollback."
+        title="Test Lab"
+        description="Run repeatable practice tests to compare fixed-timer traffic lights against automatic signal timing under different traffic loads."
         badges={
           <>
-            <ProvenanceChip kind="SIMULATED" />
-            <ProvenanceChip kind="SHADOW" />
+            <ProvenanceChip kind="SIMULATED" labelOverride="Practice Data" />
+            <ProvenanceChip kind="SHADOW" labelOverride="Safe Mode" />
           </>
         }
+      />
+
+      <OperatorSummaryBar
+        tone="neutral"
+        happening={
+          latestBenchmark
+            ? `Last test ("${latestBenchmark.name}") measured ${latestBenchmark.waitReductionPct}% wait-time change vs. fixed timers.`
+            : 'No comparison test run yet in this session.'
+        }
+        where="Results compare average wait time, trip speed, and longest vehicle line side by side."
+        nextStep={'Choose a traffic load and click "Run Test" to compare strategies. Advanced tuning is tucked below.'}
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         <SectionCard
           className="xl:col-span-5"
-          title="Experiment Configuration"
-          subtitle="Deterministic arrival schedule & live demand scaling"
+          title="Test Setup"
+          subtitle="Pick a traffic load and signal strategy to test"
         >
           <form onSubmit={handleRunExperiment} className="space-y-4">
             <div className="space-y-3.5 text-xs">
               <label className="space-y-1 block">
-                <span className="text-[var(--uf-text-secondary)]">Experiment Label</span>
+                <span className="text-[var(--uf-text-secondary)]">Test Run Name</span>
                 <input
                   type="text"
                   required
@@ -440,7 +452,9 @@ export function SimulationLabPage({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="space-y-1 block">
-                  <span className="text-[var(--uf-text-secondary)]">Random Seed</span>
+                  <span className="text-[var(--uf-text-secondary)]" title="Use the same code to repeat the exact same test traffic">
+                    Repeat Code (Seed)
+                  </span>
                   <input
                     type="number"
                     value={seed}
@@ -450,7 +464,7 @@ export function SimulationLabPage({
                 </label>
 
                 <label className="space-y-1 block">
-                  <span className="text-[var(--uf-text-secondary)]">Simulation Steps</span>
+                  <span className="text-[var(--uf-text-secondary)]">Test Length (Steps)</span>
                   <input
                     type="number"
                     min={30}
@@ -464,7 +478,7 @@ export function SimulationLabPage({
 
               <label className="space-y-1.5 block">
                 <div className="flex justify-between text-[var(--uf-text-secondary)]">
-                  <span>Traffic Demand Multiplier</span>
+                  <span>Traffic Load</span>
                   <span className="font-mono tabular-nums text-[var(--uf-accent)]">{demand.toFixed(2)}x</span>
                 </div>
                 <input
@@ -479,7 +493,7 @@ export function SimulationLabPage({
               </label>
 
               <label className="space-y-1 block">
-                <span className="text-[var(--uf-text-secondary)]">Challenger Strategy vs. Fixed-Time</span>
+                <span className="text-[var(--uf-text-secondary)]">Compare With Fixed Timers</span>
                 <select
                   value={adaptiveMode}
                   onChange={(e) =>
@@ -487,9 +501,9 @@ export function SimulationLabPage({
                   }
                   className={SELECT_CLS}
                 >
-                  <option value="coordinated">Adaptive + Coordinated Green Wave + Spillback Guard</option>
-                  <option value="adaptive">Adaptive Queue-Weighted Only</option>
-                  <option value="drl_experimental">Experimental DRL Linear Value Policy (Test Stub)</option>
+                  <option value="coordinated">Synced Green Wave + Queue Block Protection</option>
+                  <option value="adaptive">Automatic (Queue-Based Only)</option>
+                  <option value="drl_experimental">Test Rule (Not Trained AI)</option>
                 </select>
               </label>
             </div>
@@ -501,7 +515,7 @@ export function SimulationLabPage({
             <div className="flex flex-wrap items-center gap-2.5">
               <button type="submit" disabled={running} className={BUTTON_PRIMARY + ' flex-1'}>
                 <FlaskConical className="w-4 h-4" />
-                <span>{running ? 'Simulating...' : 'Run Deterministic Benchmark'}</span>
+                <span>{running ? 'Running Test...' : 'Run Test'}</span>
               </button>
               <button
                 type="button"
@@ -664,36 +678,30 @@ export function SimulationLabPage({
       </div>
 
       {/* Module 6: Controlled Adaptive Parameter Optimization & Rollback */}
-      <SectionCard
-        title={
-          <span className="flex items-center gap-2">
-            <Sliders className="w-4 h-4 text-[var(--uf-accent-bright)]" />
-            <span>Controlled Adaptive Parameter Optimization &amp; Config Versioning</span>
-          </span>
-        }
-        subtitle={`Bounded simulation/replay tuning · Safety interlocks (15s–55s green, 3s Yellow, 2s All-Red, ≥80% spillback gate) immutable · Live version: ${snapshot?.explainableAi?.activeConfigVersion ?? 'v0-baseline'}`}
-        right={
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={runningOpt}
-              onClick={handleRunOptimization}
-              className={BUTTON_PRIMARY}
-            >
-              <FlaskConical className="w-3.5 h-3.5" />
-              <span>{runningOpt ? 'Evaluating Candidates...' : 'Run Bounded Optimization'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleResetParametersToBaseline}
-              className={BUTTON_SECONDARY}
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Rollback to v0 Baseline</span>
-            </button>
-          </div>
-        }
+      <CollapsibleDetails
+        title="Advanced Signal Tuning & Saved Versions"
+        subtitle={`Safety-bounded tuning (15s–55s green, 3s yellow, 2s all-red) · Active: ${snapshot?.explainableAi?.activeConfigVersion ?? 'v0-baseline'}`}
+        defaultOpen={false}
       >
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            disabled={runningOpt}
+            onClick={handleRunOptimization}
+            className={BUTTON_PRIMARY}
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            <span>{runningOpt ? 'Testing Options...' : 'Find Best Safe Settings'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleResetParametersToBaseline}
+            className={BUTTON_SECONDARY}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Restore Default (v0)</span>
+          </button>
+        </div>
         {optFeedback && (
           <NoticeBanner tone={optFeedback.type}>{optFeedback.text}</NoticeBanner>
         )}
@@ -1007,7 +1015,7 @@ export function SimulationLabPage({
             </div>
           </div>
         </div>
-      </SectionCard>
+      </CollapsibleDetails>
     </div>
   );
 }

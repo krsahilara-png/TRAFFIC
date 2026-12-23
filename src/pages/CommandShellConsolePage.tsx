@@ -4,6 +4,7 @@ import type { CitySwitcherId } from '../components/CommandShell.tsx';
 import {
   BUTTON_PRIMARY,
   BUTTON_SECONDARY,
+  OperatorSummaryBar,
   PageHeader,
   ProvenanceChip,
   SectionCard,
@@ -442,21 +443,21 @@ export function CommandShellConsolePage({
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Command Shell"
-        description="Operator CLI console for live simulation telemetry inspection, closure-aware routing, city scope validation, and backend health checks."
+        title="Quick Commands"
+        description="Click any shortcut button below to quickly check traffic status, list junctions, test a route, or check system health — no typing required."
         meta={
           <>
-            <span>Scope: {selectedCityId === 'bhopal' ? 'Bhopal (Operational)' : `${selectedCityId} (Test Fixture)`}</span>
+            <span>City: {selectedCityId === 'bhopal' ? 'Bhopal (Active)' : `${selectedCityId} (Practice Only)`}</span>
             <span aria-hidden="true">·</span>
-            <span>SAFETY_BLOCK Shadow Lock Active</span>
+            <span>Safe Mode Locked</span>
             <span aria-hidden="true">·</span>
-            <span>{cmdHistory.length} session command(s)</span>
+            <span>{cmdHistory.length} command(s) run</span>
           </>
         }
         badges={
           <>
-            <ProvenanceChip kind="SIMULATED" />
-            <ProvenanceChip kind="SHADOW" />
+            <ProvenanceChip kind="SIMULATED" labelOverride="Practice Data" />
+            <ProvenanceChip kind="SHADOW" labelOverride="Safe Mode" />
           </>
         }
         actions={
@@ -466,19 +467,26 @@ export function CommandShellConsolePage({
             className={BUTTON_SECONDARY}
           >
             <Eraser className="w-3.5 h-3.5" />
-            <span>Clear Transcript</span>
+            <span>Clear Output</span>
           </button>
         }
+      />
+
+      <OperatorSummaryBar
+        tone="neutral"
+        happening="Ready to run read-only status checks and practice simulation commands."
+        where="All command outputs appear in the window below. Real street signals cannot be changed here."
+        nextStep='Click "status", "alerts", or "health" below to inspect the system right away.'
       />
 
       <SectionCard
         title={
           <span className="flex items-center gap-2">
             <Terminal className="w-4 h-4 text-[var(--uf-accent-bright)]" />
-            <span>Interactive Control Room Terminal</span>
+            <span>Shortcut Buttons &amp; Command Box</span>
           </span>
         }
-        subtitle="Use ↑ / ↓ arrows for command history. Click any preset action to run immediately."
+        subtitle="Click any button to run immediately, or type a command below (↑ / ↓ shows previous commands)."
       >
         {/* Quick command presets */}
         <div className="flex flex-wrap gap-1.5">

@@ -30,6 +30,7 @@ import {
   DataTableContainer,
   EmptyState,
   NoticeBanner,
+  OperatorSummaryBar,
   PageHeader,
   ProvenanceChip,
   SectionCard,
@@ -387,8 +388,8 @@ export function AnalyticsPage({
         const m = snapshot?.segmentMetrics[seg.id];
         return {
           corridor: seg.name.split(' ')[0] + ' ' + (seg.name.split(' ')[1] ?? ''),
-          density: m?.densityVehPerKm ?? 0,
-          speed: m?.avgSpeedKmh ?? seg.speedLimitKmh,
+          density: m ? m.densityVehPerKm : null,
+          speed: m ? m.avgSpeedKmh : null,
         };
       }),
     [network.segments, snapshot],
@@ -399,33 +400,33 @@ export function AnalyticsPage({
       <PageHeader
         meta={
           <>
-            <span>Bhopal Simulation Evaluation</span>
+            <span>Bhopal Traffic Reports</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">{network.intersections.length} Junctions</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">{historySeries.length} Live Telemetry Ticks</span>
+            <span className="font-mono tabular-nums">{historySeries.length} Recorded Updates</span>
           </>
         }
-        title="Traffic Analytics & Benchmarking"
-        description={`Seed-locked control evaluation across ${network.intersections.length} Bhopal intersections and ${historySeries.length} live telemetry ticks.`}
+        title="Reports & Trends"
+        description={`Review traffic trends and side-by-side comparison tests across ${network.intersections.length} Bhopal junctions. No fabricated data is shown.`}
         badges={
           <>
-            <ProvenanceChip kind="SIMULATED" />
+            <ProvenanceChip kind="SIMULATED" labelOverride="Practice Data" />
             <ProvenanceChip
               kind="CAMERA"
-              labelOverride={`CAMERA (${snapshot?.predictiveControl?.activeCameraIntersections.length ?? 0})`}
+              labelOverride={`CAMERAS (${snapshot?.predictiveControl?.activeCameraIntersections.length ?? 0})`}
             />
           </>
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <SegmentedTabs
-              ariaLabel="Analytics view"
+              ariaLabel="Reports view"
               value={viewMode}
               onChange={setViewMode}
               items={[
-                { id: 'executive', label: 'Executive Summary' },
-                { id: 'benchmarks', label: 'Benchmarks & Accuracy' },
+                { id: 'executive', label: 'Simple Summary' },
+                { id: 'benchmarks', label: 'Detailed Tests & Accuracy' },
               ]}
             />
             {viewMode === 'benchmarks' && onNavigate && (
@@ -435,18 +436,18 @@ export function AnalyticsPage({
                 className={BUTTON_SECONDARY}
               >
                 <Sliders className="w-3.5 h-3.5 text-[var(--uf-accent-bright)]" />
-                <span>Tuning &amp; Rollback Lab</span>
+                <span>Open Test Lab</span>
               </button>
             )}
             {viewMode === 'benchmarks' && (
               <>
                 <button type="button" onClick={handleExportCsv} className={BUTTON_SECONDARY}>
                   <Download className="w-3.5 h-3.5" />
-                  <span>Export CSV</span>
+                  <span>Download CSV</span>
                 </button>
                 <button type="button" onClick={handleExportJson} className={BUTTON_SECONDARY}>
                   <Download className="w-3.5 h-3.5" />
-                  <span>Export JSON</span>
+                  <span>Download JSON</span>
                 </button>
                 <button
                   type="button"
@@ -455,12 +456,23 @@ export function AnalyticsPage({
                   className={BUTTON_PRIMARY}
                 >
                   <FlaskConical className="w-3.5 h-3.5" />
-                  <span>{runningBench ? `Running ${stepsFilter} Steps...` : 'Run Fixed vs Adaptive'}</span>
+                  <span>{runningBench ? `Running ${stepsFilter} Steps...` : 'Compare Fixed vs Auto'}</span>
                 </button>
               </>
             )}
           </div>
         }
+      />
+
+      <OperatorSummaryBar
+        tone="neutral"
+        happening={
+          latestBenchmark
+            ? `Latest comparison shows ${latestBenchmark.waitReductionPct}% wait-time change on practice traffic.`
+            : `Tracking ${historySeries.length} live updates across ${network.intersections.length} Bhopal junctions.`
+        }
+        where="Stay on Simple Summary for quick charts, or switch to Detailed Tests & Accuracy for full numbers."
+        nextStep="Use Download CSV/JSON to share reports, or run a comparison test inside Detailed Tests & Accuracy."
       />
 
       {viewMode === 'executive' ? (
@@ -533,17 +545,28 @@ export function AnalyticsPage({
           ) : (
             <div className="h-64 min-w-0">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={historySeries}>
+                <LineChart data={historySeries} margin={{ top: 8, right: 12, left: 0, bottom: 16 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
-                  <XAxis dataKey="tick" stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
-                  <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
-                  <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                  <Legend wrapperStyle={{ fontSize: '12px' }} />
+                  <XAxis
+                    dataKey="tick"
+                    stroke={CHART_THEME.axisStroke}
+                    tick={CHART_THEME.axisTick}
+                    label={{ value: 'Simulation step', position: 'insideBottom', offset: -8, fontSize: 11, fill: 'var(--uf-chart-tick)' }}
+                  />
+                  <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} width={42} />
+                  <Tooltip
+                    contentStyle={CHART_THEME.tooltipStyle}
+                    formatter={(val: unknown, name: unknown) => [
+                      String(name).includes('Speed') ? `${val} km/h` : `${val} sec`,
+                      String(name),
+                    ]}
+                  />
+                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }} />
                   <Line
                     type="monotone"
                     dataKey="avgSpeedKmh"
                     name="Avg Speed (km/h)"
-                    stroke={CHART_THEME.colors.cyan}
+                    stroke={CHART_THEME.colors.blue}
                     strokeWidth={2}
                     dot={false}
                   />
@@ -563,11 +586,11 @@ export function AnalyticsPage({
 
         <SectionCard
           title="Corridor Density & Speed Snapshot (Top 10 Arterials)"
-          subtitle="Simulated vehicles/km vs. average corridor speed"
+          subtitle="Simulated vehicles/km vs. average corridor speed (km/h)"
         >
           <div className="h-64 min-w-0">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={corridorDensityData}>
+              <BarChart data={corridorDensityData} margin={{ top: 8, right: 12, left: 0, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={CHART_THEME.gridStroke} />
                 <XAxis
                   dataKey="corridor"
@@ -578,9 +601,15 @@ export function AnalyticsPage({
                   textAnchor="end"
                   height={48}
                 />
-                <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} />
-                <Tooltip contentStyle={CHART_THEME.tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
+                <YAxis stroke={CHART_THEME.axisStroke} tick={CHART_THEME.axisTick} width={42} />
+                <Tooltip
+                  contentStyle={CHART_THEME.tooltipStyle}
+                  formatter={(val: unknown, name: unknown) => [
+                    String(name).includes('Density') ? `${val} veh/km` : `${val} km/h`,
+                    String(name),
+                  ]}
+                />
+                <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '6px' }} />
                 <Bar dataKey="density" name="Density (veh/km)" fill={CHART_THEME.colors.blue} radius={[4, 4, 0, 0]} />
                 <Bar dataKey="speed" name="Avg Speed (km/h)" fill={CHART_THEME.colors.green} radius={[4, 4, 0, 0]} />
               </BarChart>

@@ -116,22 +116,276 @@ export function validateVideoMetadata(meta: Pick<VideoMetadata, 'durationSeconds
   return { ok: true };
 }
 
+export interface VideoFrameGuardLike {
+  readyState: number;
+  videoWidth: number;
+  videoHeight: number;
+  seeking?: boolean;
+  error?: { code?: number; message?: string } | null;
+  networkState?: number;
+  currentSrc?: string;
+  src?: string;
+  srcObject?: unknown;
+}
+
+export interface DecoderRecoveryState {
+  stageKey: number;
+  hasError: boolean;
+  isDecodeError: boolean;
+  isRecovering: boolean;
+  decodeErrorCount: number;
+  lastErrorStageKey: number | null;
+  lastErrorCode: number | null;
+  lastErrorMessage: string | null;
+  recoveryAttempts: number;
+}
+
+export const MAX_RECOMMENDED_DECODE_RETRIES = 2;
+
+export function createDecoderRecoveryState(): DecoderRecoveryState {
+  return {
+    stageKey: 0,
+    hasError: false,
+    isDecodeError: false,
+    isRecovering: false,
+    decodeErrorCount: 0,
+    lastErrorStageKey: null,
+    lastErrorCode: null,
+    lastErrorMessage: null,
+    recoveryAttempts: 0,
+  };
+}
+
+export function isDecodeMediaError(
+  error: { code?: number; message?: string } | null | undefined,
+): boolean {
+  if (!error) return false;
+  if (error.code === 3) return true;
+  const msg = String(error.message ?? '').toUpperCase();
+  return msg.includes('MEDIA_ERR_DECODE') || msg.includes('PIPELINE_ERROR_DECODE');
+}
+
+export function canExtractFrameFromVideo(
+  video: VideoFrameGuardLike | null | undefined,
+  options?: { mediaErrorActive?: boolean; isRecovering?: boolean },
+): { ok: boolean; reason: string | null } {
+  if (!video) return { ok: false, reason: 'No video element attached.' };
+  if (options?.mediaErrorActive) {
+    return { ok: false, reason: 'Video decoder error is active.' };
+  }
+  if (options?.isRecovering) {
+    return { ok: false, reason: 'Video decoder recovery is in progress.' };
+  }
+  if (video.error) {
+    return { ok: false, reason: `Video element reported error code ${video.error.code ?? 'unknown'}.` };
+  }
+  if (video.seeking) {
+    return { ok: false, reason: 'Video element is currently seeking.' };
+  }
+  if (video.networkState === 3 && !video.srcObject) {
+    return { ok: false, reason: 'Video element has no active media source (NETWORK_NO_SOURCE).' };
+  }
+  if (video.readyState < 2) {
+    return { ok: false, reason: `Video frame not decoded yet (readyState=${video.readyState}).` };
+  }
+  if (video.videoWidth < MIN_VIDEO_WIDTH || video.videoHeight < MIN_VIDEO_HEIGHT) {
+    return {
+      ok: false,
+      reason: `Video dimensions ${video.videoWidth}x${video.videoHeight} are below ${MIN_VIDEO_WIDTH}x${MIN_VIDEO_HEIGHT}.`,
+    };
+  }
+  return { ok: true, reason: null };
+}
+
+export function transitionDecoderOnError(
+  state: DecoderRecoveryState,
+  error: { code?: number; message?: string } | null | undefined,
+  formattedError: string,
+): { nextState: DecoderRecoveryState; ignoredDuplicate: boolean; isDecode: boolean } {
+  // Ignore duplicate trailing error events emitted by the exact same failed video element instance.
+  if (state.hasError && state.lastErrorStageKey === state.stageKey) {
+    return { nextState: state, ignoredDuplicate: true, isDecode: state.isDecodeError };
+  }
+  const isDecode = isDecodeMediaError(error) || formattedError.toUpperCase().includes('MEDIA_ERR_DECODE') || formattedError.toUpperCase().includes('PIPELINE_ERROR_DECODE');
+  return {
+    ignoredDuplicate: false,
+    isDecode,
+    nextState: {
+      ...state,
+      hasError: true,
+      isDecodeError: isDecode,
+      isRecovering: false,
+      decodeErrorCount: isDecode ? state.decodeErrorCount + 1 : state.decodeErrorCount,
+      lastErrorStageKey: state.stageKey,
+      lastErrorCode: typeof error?.code === 'number' ? error.code : null,
+      lastErrorMessage: formattedError,
+    },
+  };
+}
+
+export function transitionDecoderOnReloadStart(state: DecoderRecoveryState): DecoderRecoveryState {
+  return {
+    ...state,
+    stageKey: state.stageKey + 1,
+    hasError: false,
+    isDecodeError: false,
+    isRecovering: true,
+    recoveryAttempts: state.recoveryAttempts + 1,
+  };
+}
+
+export function transitionDecoderOnFrameReady(state: DecoderRecoveryState): DecoderRecoveryState {
+  return {
+    ...state,
+    hasError: false,
+    isDecodeError: false,
+    isRecovering: false,
+  };
+}
+
+export function transitionDecoderOnNewFile(state: DecoderRecoveryState): DecoderRecoveryState {
+  return {
+    stageKey: state.stageKey + 1,
+    hasError: false,
+    isDecodeError: false,
+    isRecovering: false,
+    decodeErrorCount: 0,
+    lastErrorStageKey: null,
+    lastErrorCode: null,
+    lastErrorMessage: null,
+    recoveryAttempts: 0,
+  };
+}
+
+export function formatDecodeRecoveryMessage(params: {
+  mediaErrStr: string;
+  decodeErrorCount: number;
+  isDecode: boolean;
+}): string {
+  const { mediaErrStr, decodeErrorCount, isDecode } = params;
+  if (!isDecode) {
+    return mediaErrStr
+      ? `Video playback error: ${mediaErrStr}. Confirm codec support (H.264/AAC MP4, VP8/VP9 WebM, or OGG) or inspect the Media Diagnostics panel below.`
+      : 'Browser emitted a video error event without a MediaError code. Inspect the Media Diagnostics panel below.';
+  }
+  if (decodeErrorCount >= MAX_RECOMMENDED_DECODE_RETRIES) {
+    return `Video decoder failed repeatedly (${decodeErrorCount}×: ${mediaErrStr}). Previously accepted counts remain retained (not live). Try Switch to Smooth Video, Reload Video, or re-encode the clip as standard H.264/AAC MP4 (yuv420p) or VP8/VP9 WebM.`;
+  }
+  return `Video decoder interrupted (${mediaErrStr}). Inference paused and prior counts retained. Click Reload Video to rebuild the decoder or Switch to Smooth Video.`;
+}
+
+export interface WaitVideoTargetLike {
+  readyState: number;
+  videoWidth: number;
+  videoHeight: number;
+  error?: { code?: number; message?: string } | null;
+  addEventListener: (type: string, listener: () => void, options?: { once?: boolean }) => void;
+  removeEventListener: (type: string, listener: () => void) => void;
+}
+
+/**
+ * Waits until a video element has a decoded playable frame (readyState >= 2, valid dimensions, no error).
+ * Rejects/returns { ready: false } immediately on 'error' or timeout, and always cleans up listeners & timers.
+ */
+export async function waitForDecodedVideoFrame(
+  video: WaitVideoTargetLike,
+  options?: {
+    timeoutMs?: number;
+    setTimer?: (cb: () => void, ms: number) => number;
+    clearTimer?: (id: number) => void;
+  },
+): Promise<{ ready: boolean; reason: 'ready' | 'error' | 'timeout' }> {
+  if (video.error) {
+    return { ready: false, reason: 'error' };
+  }
+  if (video.readyState >= 2 && video.videoWidth >= MIN_VIDEO_WIDTH && video.videoHeight >= MIN_VIDEO_HEIGHT) {
+    return { ready: true, reason: 'ready' };
+  }
+  const timeoutMs = options?.timeoutMs ?? 2500;
+  const setTimer =
+    options?.setTimer ??
+    ((cb: () => void, ms: number) =>
+      (typeof window !== 'undefined' ? window.setTimeout(cb, ms) : Number(setTimeout(cb, ms))));
+  const clearTimer =
+    options?.clearTimer ??
+    ((id: number) => {
+      if (typeof window !== 'undefined') window.clearTimeout(id);
+      else clearTimeout(id);
+    });
+
+  return new Promise<{ ready: boolean; reason: 'ready' | 'error' | 'timeout' }>((resolve) => {
+    let settled = false;
+    let timerId: number | null = null;
+
+    const cleanup = () => {
+      video.removeEventListener('loadeddata', onFrameReady);
+      video.removeEventListener('canplay', onFrameReady);
+      video.removeEventListener('error', onError);
+      if (timerId !== null) {
+        clearTimer(timerId);
+        timerId = null;
+      }
+    };
+
+    const finish = (result: { ready: boolean; reason: 'ready' | 'error' | 'timeout' }) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(result);
+    };
+
+    const onFrameReady = () => {
+      if (video.error) {
+        finish({ ready: false, reason: 'error' });
+        return;
+      }
+      if (
+        video.readyState >= 2 &&
+        video.videoWidth >= MIN_VIDEO_WIDTH &&
+        video.videoHeight >= MIN_VIDEO_HEIGHT
+      ) {
+        finish({ ready: true, reason: 'ready' });
+      }
+    };
+
+    const onError = () => {
+      finish({ ready: false, reason: 'error' });
+    };
+
+    video.addEventListener('loadeddata', onFrameReady);
+    video.addEventListener('canplay', onFrameReady);
+    video.addEventListener('error', onError, { once: true });
+
+    timerId = setTimer(() => {
+      if (video.error) {
+        finish({ ready: false, reason: 'error' });
+      } else if (
+        video.readyState >= 2 &&
+        video.videoWidth >= MIN_VIDEO_WIDTH &&
+        video.videoHeight >= MIN_VIDEO_HEIGHT
+      ) {
+        finish({ ready: true, reason: 'ready' });
+      } else {
+        finish({ ready: false, reason: 'timeout' });
+      }
+    }, timeoutMs);
+  });
+}
+
 /**
  * Extracts raw RGBA ImageData from an active HTMLVideoElement onto an offscreen canvas.
- * Throws cleanly if the video has not decoded a playable frame.
+ * Throws cleanly if the video has an error, is seeking, or has not decoded a playable frame.
  */
 export function extractFrameFromVideo(
   video: HTMLVideoElement,
   scratchCanvas: HTMLCanvasElement,
 ): { imageData: ImageData; width: number; height: number; timestampSec: number } {
+  const guard = canExtractFrameFromVideo(video);
+  if (!guard.ok) {
+    throw new Error(guard.reason ?? 'Video frame not ready for extraction.');
+  }
   const width = video.videoWidth;
   const height = video.videoHeight;
-
-  if (video.readyState < 2 || width < MIN_VIDEO_WIDTH || height < MIN_VIDEO_HEIGHT) {
-    throw new Error(
-      `Video frame not ready for extraction (readyState=${video.readyState}, ${width}x${height}).`,
-    );
-  }
 
   if (scratchCanvas.width !== width || scratchCanvas.height !== height) {
     scratchCanvas.width = width;
@@ -170,14 +424,12 @@ export function extractLetterboxedFrameFromVideo(
   timestampSec: number;
   extractMs: number;
 } {
+  const guard = canExtractFrameFromVideo(video);
+  if (!guard.ok) {
+    throw new Error(guard.reason ?? 'Video frame not ready for extraction.');
+  }
   const srcWidth = video.videoWidth;
   const srcHeight = video.videoHeight;
-
-  if (video.readyState < 2 || srcWidth < MIN_VIDEO_WIDTH || srcHeight < MIN_VIDEO_HEIGHT) {
-    throw new Error(
-      `Video frame not ready for extraction (readyState=${video.readyState}, ${srcWidth}x${srcHeight}).`,
-    );
-  }
 
   const t0 = performance.now();
   if (scratchCanvas.width !== inputSize || scratchCanvas.height !== inputSize) {
@@ -200,6 +452,12 @@ export function extractLetterboxedFrameFromVideo(
   ctx.drawImage(video, 0, 0, srcWidth, srcHeight, transform.padX, transform.padY, resizedW, resizedH);
 
   const imageData = ctx.getImageData(0, 0, inputSize, inputSize);
+  const expectedRgba = inputSize * inputSize * 4;
+  if (imageData.data.length < expectedRgba) {
+    throw new Error(
+      `Canvas getImageData returned invalid RGBA buffer length (${imageData.data.length}), expected ${expectedRgba}.`,
+    );
+  }
   return {
     rgba: imageData.data,
     srcWidth,
